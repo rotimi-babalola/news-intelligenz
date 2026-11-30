@@ -58,6 +58,32 @@ Each file owns one concern. Split a file when it grows a second responsibility i
 
 Every worker goes through the runner: it supplies a filter and a handler, and never calls `completeJob` or `failJob` itself.
 
+### `src/extract` module layout
+
+`src/extract` is a folder; do not recreate a flat `src/extract.ts` beside it.
+
+- `index.ts` — article fetch, host allowlist, HTML text extraction, and text hashing.
+- `repository.ts` — publication version persistence (`storeExtractedText`, `recordExtractionFailure`).
+
+Import through `../extract/index`.
+
+### `src/import` module layout
+
+`src/import` is the news/search ingestion path. It shares the job queue and `Run` with the DIP pipeline, not its records.
+
+- `db/` — every news-domain Prisma read and write, split by entity; import through `db/index`.
+- `service.ts` — intake, search collection, job processing, drains, and verification.
+- `publication.ts` — publication identity resolution and extraction job specs.
+- `types.ts` — intake and search collection types.
+- `util.ts` — pure provider and feed helpers only; no Prisma client.
+
+### Shared code patterns
+
+- Export only what another file imports. Drop `export` when a symbol is used only in its own file, and delete it when nothing references it. Framework-convention exports such as `proxy` in `proxy.ts` are exceptions because the framework loads them by name.
+- Versioned records go through `captureVersion` in `src/versioning.ts`; callers supply the record writes and post-version work instead of re-implementing hash comparison and `P2002` handling.
+- Outbound fetches use `defaultFetch` and `fetchWithRedirects` from `src/url-safety.ts`. Keep permanent-failure classifiers per source: their failure sets differ, so merging them changes retry policy.
+- Isolated test databases build the schema URL with `new URL` and `searchParams`; never concatenate `?schema=`. A base `DATABASE_URL` with existing query parameters otherwise falls back to the `public` schema.
+
 ### Parliamentary research
 
 For questions about DIP proceedings, steps, or documents, check for the `news-intelligenz` MCP server and use its `get_proceeding`, `search_dip_evidence`, or `get_document_pages` tool first, as appropriate. See the MCP setup in `README.md`. If the server is unavailable, the record is missing, or fresh information is needed, consult official DIP sources and say explicitly why the MCP server could not answer.
