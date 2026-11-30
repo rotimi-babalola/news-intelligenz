@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import pg from "pg";
-import { fetchArticleHtml } from "../src/extract.js";
+import { fetchArticleHtml } from "../src/extract/index.js";
 import { storeExtractedText } from "../src/extract/repository.js";
 import {
   collect,

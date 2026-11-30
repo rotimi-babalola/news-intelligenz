@@ -6,8 +6,8 @@ export const FETCH_USER_AGENT =
 const MAX_REDIRECTS = 3;
 
 type Headers = { get(name: string): string | null };
-export type FetchResponse = { status: number; headers: Headers };
-export type FetchInit = {
+type FetchResponse = { status: number; headers: Headers };
+type FetchInit = {
   signal: AbortSignal;
   headers: Record<string, string>;
 };
@@ -18,10 +18,20 @@ export type FetchFn<R extends FetchResponse> = (
 
 export type ResolveHost = (hostname: string) => Promise<string[]>;
 
-export type GuardedFetchResult<T> =
+// Transport for fetchWithRedirects: manual redirects so the guard, not fetch,
+// follows and rechecks every hop.
+export function defaultFetch(url: string, init?: FetchInit) {
+  return fetch(url, {
+    signal: init?.signal,
+    headers: init?.headers ?? {},
+    redirect: "manual",
+  });
+}
+
+type GuardedFetchResult<T> =
   { ok: true; finalUrl: string; value: T } | { ok: false; reason: string };
 
-export type GuardedFetchOptions<R extends FetchResponse, T> = {
+type GuardedFetchOptions<R extends FetchResponse, T> = {
   fetchFn: FetchFn<R>;
   headers: Record<string, string>;
   timeoutMs: number;

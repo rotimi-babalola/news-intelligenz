@@ -92,8 +92,8 @@ async function storeStepsPage(
       { doc, raw, fundstelleRest, index },
       parent.electoralTerm,
     );
-    if (outcome.duplicate) continue;
-    if (outcome.versionAdded) versionsAdded += 1;
+    if (outcome.status === "duplicate") continue;
+    if (outcome.status === "added") versionsAdded += 1;
     // Document references persist eagerly with the step; PDF bytes are never
     // fetched here. Only new or changed hot-subset references queue document
     // work; older references wait for an on-demand request (later slice).

@@ -7,7 +7,7 @@ import {
   isChangedText,
   isExtractionPermitted,
   textHash,
-} from "../src/extract.js";
+} from "../src/extract/index.js";
 import { isBlockedDestination } from "../src/url-safety.js";
 
 function stubFetch(

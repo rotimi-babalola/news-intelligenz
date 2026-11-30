@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { publicNewsFeeds } from "./sources";
+import { publicNewsFeeds } from "../sources";
 import {
   FETCH_USER_AGENT,
+  defaultFetch,
   fetchWithRedirects,
   type ResolveHost,
-} from "./url-safety";
+} from "../url-safety";
 
 // Private-use permission gate: full-text retention is permitted only for
 // hosts on the allowlist. Defaults to the configured public-news feed hosts;
@@ -36,7 +37,7 @@ export function isExtractionPermitted(
   return allowedHosts.has(host);
 }
 
-export const MAX_HTML_BYTES = 1_000_000;
+const MAX_HTML_BYTES = 1_000_000;
 const ARTICLE_FETCH_TIMEOUT_MS = 15_000;
 
 export type FetchResult =
@@ -50,17 +51,6 @@ type FetchFn = (
   headers: { get(name: string): string | null };
   text(): Promise<string>;
 }>;
-
-function defaultFetch(
-  url: string,
-  init?: { signal: AbortSignal; headers: Record<string, string> },
-) {
-  return fetch(url, {
-    signal: init?.signal,
-    headers: init?.headers ?? {},
-    redirect: "manual",
-  });
-}
 
 // Fetch only the directly linked resource: manual redirect handling with a
 // bound, same-guard rechecks per hop, and no credentialed/private targets.

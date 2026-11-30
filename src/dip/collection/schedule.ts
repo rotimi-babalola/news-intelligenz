@@ -48,7 +48,7 @@ export function defaultRunId(now: Date): string {
   return `dip-${now.toISOString().replace(/[-:.]/g, "")}`;
 }
 
-export type BackfillWindow = { start?: Date; end: Date };
+type BackfillWindow = { start?: Date; end: Date };
 
 // Operator-selected window for a missed or failed period. DIP_BACKFILL_FROM /
 // DIP_BACKFILL_TO accept anything Date.parse handles; an omitted end means now.

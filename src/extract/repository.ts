@@ -1,19 +1,13 @@
 import type { Prisma, PrismaClient } from "../generated/prisma/client";
 import { canonicalArticleUrl } from "../identity";
-import { textHash } from "../extract";
+import { textHash } from "../extract/index";
+import { captureVersion } from "../versioning";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
-export type StoreOutcome =
+type StoreOutcome =
   | { stored: true; versionNo: number }
   | { stored: false; reason: "unchanged" | string };
-
-export function listVersions(client: Client, publicationId: string) {
-  return client.publicationVersion.findMany({
-    where: { publicationId },
-    orderBy: [{ versionNo: "asc" }],
-  });
-}
 
 // Restart-safe single-transaction store: identity learned during extraction
 // (the redirect-resolved final URL) is reconciled before any write; text that
@@ -51,28 +45,33 @@ export async function storeExtractedText(
     }
   }
   const hash = textHash(args.text);
-  const latest = await client.publicationVersion.findFirst({
-    where: { publicationId: args.publicationId },
-    orderBy: [{ versionNo: "desc" }],
-    select: { versionNo: true, textHash: true },
-  });
-  if (latest?.textHash === hash) {
-    await client.publication.update({
-      where: { id: args.publicationId },
-      data: { contentAvailability: "full_text", extractionError: null },
-    });
-    return { stored: false, reason: "unchanged" };
-  }
-  const versionNo = (latest?.versionNo ?? 0) + 1;
-  await client.publicationVersion.create({
-    data: {
-      publicationId: args.publicationId,
-      versionNo,
-      text: args.text,
-      textHash: hash,
-      finalUrl: args.finalUrl,
+  const outcome = await captureVersion(hash, {
+    createVersion: (versionNo) =>
+      client.publicationVersion.create({
+        data: {
+          publicationId: args.publicationId,
+          versionNo,
+          text: args.text,
+          textHash: hash,
+          finalUrl: args.finalUrl,
+        },
+      }),
+    latestVersion: async () => {
+      const current = await client.publicationVersion.findFirst({
+        where: { publicationId: args.publicationId },
+        orderBy: [{ versionNo: "desc" }],
+        select: { versionNo: true, textHash: true },
+      });
+      return current
+        ? { versionNo: current.versionNo, contentHash: current.textHash }
+        : null;
     },
   });
+  await client.publication.update({
+    where: { id: args.publicationId },
+    data: { contentAvailability: "full_text", extractionError: null },
+  });
+  if (outcome.status !== "added") return { stored: false, reason: "unchanged" };
   if (canonicalFinal) {
     await client.publicationIdentifier.upsert({
       where: {
@@ -91,11 +90,7 @@ export async function storeExtractedText(
       update: {},
     });
   }
-  await client.publication.update({
-    where: { id: args.publicationId },
-    data: { contentAvailability: "full_text", extractionError: null },
-  });
-  return { stored: true, versionNo };
+  return { stored: true, versionNo: outcome.versionNo };
 }
 
 export function recordExtractionFailure(

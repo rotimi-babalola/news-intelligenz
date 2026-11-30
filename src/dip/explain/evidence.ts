@@ -56,7 +56,7 @@ export type DocumentVariants = Awaited<
   ReturnType<typeof latestDocumentContents>
 >;
 
-export function citedDocumentIds(dossier: Dossier) {
+function citedDocumentIds(dossier: Dossier) {
   return [
     ...new Set(
       dossier.evidence.flatMap((hit) =>

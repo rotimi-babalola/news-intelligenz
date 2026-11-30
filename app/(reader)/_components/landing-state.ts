@@ -31,7 +31,7 @@ export type LandingState =
   | { status: "idle"; question: string; error: ErrorCode | null }
   | { status: "searching"; question: string };
 
-export type LandingAction =
+type LandingAction =
   | { type: "questionChanged"; value: string }
   | { type: "submitEmpty" }
   | { type: "searchStarted" }

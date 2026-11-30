@@ -6,7 +6,7 @@ import {
   type Evidence,
 } from "./types";
 
-export type ExpectedFact = {
+type ExpectedFact = {
   text: string;
   terms: string[];
   evidenceIds: string[];
@@ -24,7 +24,7 @@ export type AnswerLabel = {
 
 export type FailureCause = "retrieval" | "dossier" | "synthesis";
 
-export type FactScore = ExpectedFact & {
+type FactScore = ExpectedFact & {
   covered: boolean;
   cited: boolean;
   cause: FailureCause | null;

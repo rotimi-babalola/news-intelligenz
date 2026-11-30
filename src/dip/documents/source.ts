@@ -3,7 +3,7 @@ import { findDocumentPage, listDocumentSections } from "../db/index";
 import { loadDocumentCitation, STALE_REVISION_REASON } from "./citation";
 import { toSection } from "./sections";
 
-export const MISSING_PDF_REASON = "The PDF has not been processed.";
+const MISSING_PDF_REASON = "The PDF has not been processed.";
 
 export function sourceDocumentUrl(
   referenceId: string,

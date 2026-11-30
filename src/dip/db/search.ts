@@ -43,7 +43,7 @@ export function saveDipEmbedding(
   );
 }
 
-export type DipSearchRow = {
+type DipSearchRow = {
   entity: ParliamentaryEntity;
   apiId: string;
   versionNo: number;

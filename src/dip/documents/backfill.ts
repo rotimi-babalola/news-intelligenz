@@ -18,7 +18,7 @@ import { fetchDocumentPdf } from "./pdf";
 // their source url. Archive them in place and record the key. The object key
 // is content-addressed, so a url whose bytes changed no longer matches the
 // stored hash and must not be uploaded under that key.
-export type BackfillResult = {
+type BackfillResult = {
   archived: number;
   skipped: number;
   failed: number;
