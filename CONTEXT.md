@@ -24,7 +24,7 @@ _Avoid_: Bundestag updates (when referring to the full scope)
 A parliamentary matter followed across its individual steps, which may have an overall summary and state of deliberation. It is distinct from the documents about it.
 
 **Proceeding selection**:
-The act of choosing the parliamentary proceeding a reader's question is about, either from a clear match or from the candidates offered when the match is ambiguous.
+The act of resolving a reader's question to the parliamentary proceedings that answer it: every proceeding whose strongest evidence clears the floor for the question's language, strongest first, capped so one answer stays readable. The reader is not asked to choose a proceeding.
 
 **Proceeding step (Vorgangsposition)**:
 An individual documented step within a parliamentary proceeding, attributed to a parliamentary institution and providing evidence of the proceeding's development.

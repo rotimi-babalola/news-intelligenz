@@ -1,18 +1,18 @@
 import Link from "next/link";
-import type { AskMessages, Locale } from "../../../src/i18n";
+import { plural, type AskMessages, type Locale } from "../../../src/i18n";
 import styles from "../reader.module.css";
 
 type AskViewProps = {
   language: Locale;
   question: string;
-  hasProceeding: boolean;
+  proceedingCount: number;
   messages: AskMessages;
 };
 
 export function AskView({
   language,
   question,
-  hasProceeding,
+  proceedingCount,
   messages,
 }: AskViewProps) {
   return (
@@ -38,8 +38,10 @@ export function AskView({
           <p className={styles.stubMeta}>{messages.missing}</p>
         )}
 
-        {hasProceeding ? (
-          <p className={styles.stubMeta}>{messages.selected}</p>
+        {proceedingCount > 0 ? (
+          <p className={styles.stubMeta}>
+            {plural(language, proceedingCount, messages.selected)}
+          </p>
         ) : null}
 
         <Link className={styles.backLink} href="/">

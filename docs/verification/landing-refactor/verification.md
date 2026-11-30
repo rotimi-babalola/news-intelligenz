@@ -1,5 +1,9 @@
 # Landing page controller/view refactor verification
 
+> Superseded by #149 (30 November 2026): the proceeding picker, its `picker`
+> state, `searchSucceeded(candidates)`, `searchSelected` and `pickerDismissed`
+> were removed. This report records the #129 branch as verified at that time.
+
 Branch: `129-build-the-landing-page-and-proceeding-selection-flow`
 Scope: architecture refactor only. No visual redesign, copy change, API change or #149 work.
 
