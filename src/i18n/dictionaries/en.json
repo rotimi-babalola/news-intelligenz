@@ -1,6 +1,10 @@
 {
   "landing": {
     "languageLabel": "Language",
+    "themeLabel": "Colour theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
     "title": "Understand what the Bundestag is deciding.",
     "lede": "Ask in German or English, and every answer cites the official record.",
     "label": "Your question",

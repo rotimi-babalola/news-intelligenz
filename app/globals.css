@@ -1,51 +1,36 @@
 @import "tailwindcss";
 
+/*
+ * One colour layer for the whole app. Every colour comes from the --ka-* tokens
+ * below; app/source reads the same tokens as Tailwind utilities through
+ * @theme inline, and [data-theme="dark"] overrides the tokens rather than the
+ * components. test/theme-tokens.test.ts enforces both rules.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-canvas: var(--ka-canvas);
+  --color-surface: var(--ka-surface);
+  --color-ground: var(--ka-stone);
+  --color-ink: var(--ka-ink);
+  --color-muted: var(--ka-muted);
+  --color-hairline: var(--ka-hairline);
+  --color-accent: var(--ka-accent);
+  --color-warn: var(--ka-warn);
+  --color-warn-surface: var(--ka-warn-surface);
+  --color-warn-line: var(--ka-warn-line);
 }
 
+/* Klarantwort reader tokens. Roles are fixed; only the values change per theme. */
 :root {
-  --background: #ffffff;
-  --foreground: #1c1917;
-  --primary: #1c1917;
-  --primary-foreground: #fafaf9;
-  --secondary: #f5f5f4;
-  --secondary-foreground: #1c1917;
-  --muted: #f5f5f4;
-  --muted-foreground: #78716c;
-  --accent: #f5f5f4;
-  --accent-foreground: #1c1917;
-  --destructive: #dc2626;
-  --destructive-foreground: #fafaf9;
-  --border: #e7e5e4;
-  --input: #e7e5e4;
-  --ring: #1c1917;
-}
+  color-scheme: light;
 
-/* Klarantwort reader tokens. Tailwind/shadcn tokens stay above. */
-:root {
   --ka-canvas: #ffffff;
+  --ka-surface: #ffffff;
   --ka-ink: #212121;
   --ka-primary: #17171c;
-  --ka-deep-green: #003c33;
+  --ka-accent: #003c33;
   --ka-stone: #eeece7;
   --ka-pale-green: #edfce9;
   --ka-hairline: #d9d9dd;
-  --ka-field-line: #e5e7eb;
   --ka-muted: #616161;
   --ka-slate: #75758a;
   --ka-blue: #1863dc;
@@ -54,6 +39,9 @@
   --ka-on-dark: #ffffff;
   --ka-on-dark-soft: #c7c7ce;
   --ka-error: #b30000;
+  --ka-warn: #78350f;
+  --ka-warn-surface: #fffbeb;
+  --ka-warn-line: #fcd34d;
 
   --ka-radius-xs: 4px;
   --ka-radius-sm: 8px;
@@ -81,6 +69,37 @@
   --ka-font-body: "Inter", Arial, ui-sans-serif, system-ui, sans-serif;
 }
 
+/*
+ * Dark is a second palette, not an inversion. canvas and stone are the ink
+ * surfaces the light theme only uses for bands; surface lifts one step off the
+ * ground so cards keep their elevation; accent turns mint because #003c33 sits
+ * at 1.3:1 on ink; primary flips to paper because "highest-contrast pill" is a
+ * role and the button must stay the loudest thing on the page.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ka-canvas: #17171c;
+  --ka-surface: #232329;
+  --ka-ink: #eeece7;
+  --ka-primary: #eeece7;
+  --ka-accent: #7fd8bd;
+  --ka-stone: #1b1b21;
+  --ka-pale-green: #1c3b33;
+  --ka-hairline: #3a3a44;
+  --ka-muted: #a6a6b0;
+  --ka-slate: #6b6b78;
+  --ka-blue: #7aa2ff;
+  --ka-focus: #4c6ee6;
+  --ka-focus-input: #c9a6e0;
+  --ka-on-dark: #17171c;
+  --ka-on-dark-soft: #3f3f47;
+  --ka-error: #ff9b9b;
+  --ka-warn: #f3d59a;
+  --ka-warn-surface: #2b2318;
+  --ka-warn-line: #6a5326;
+}
+
 /* Global fallbacks shared by the reader and the source views. */
 :root {
   font-family:
@@ -92,7 +111,7 @@
 }
 
 :focus-visible {
-  outline: 3px solid #996100;
+  outline: 3px solid var(--ka-focus);
   outline-offset: 4px;
 }
 
@@ -106,5 +125,13 @@ section {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Without a fill, the pressed pill loses its only selected cue in this mode. */
+@media (forced-colors: active) {
+  [data-pill] button[aria-pressed="true"] {
+    outline: 2px solid;
+    outline-offset: -2px;
   }
 }

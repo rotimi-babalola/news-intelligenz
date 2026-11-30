@@ -20,17 +20,17 @@ export default async function SourceProceedingPage({
     const timeline = await getProceeding(prisma, id);
     if (!timeline) notFound();
     return (
-      <div className="min-h-screen bg-stone-100 text-stone-900 antialiased">
+      <div className="min-h-screen bg-ground text-ink antialiased">
         <main className="mx-auto max-w-3xl space-y-6 px-6 py-8">
           <header>
-            <p className="text-xs font-semibold tracking-[0.14em] text-emerald-900">
+            <p className="text-xs font-semibold tracking-[0.14em] text-accent">
               NEWS INTELLIGENZ / SOURCE
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">
               {timeline.proceeding?.title ?? "Proceeding record missing"}
             </h1>
             {timeline.proceeding && (
-              <p className="mt-2 text-sm text-stone-600">
+              <p className="mt-2 text-sm text-muted">
                 {timeline.proceeding.type}
                 {timeline.proceeding.deliberationState
                   ? ` · ${timeline.proceeding.deliberationState}`
@@ -38,14 +38,14 @@ export default async function SourceProceedingPage({
               </p>
             )}
             {timeline.proceeding?.summary && (
-              <p className="mt-3 text-sm leading-relaxed text-stone-700">
+              <p className="mt-3 text-sm leading-relaxed text-ink">
                 {timeline.proceeding.summary}
               </p>
             )}
           </header>
 
           {timeline.parentMissing && (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="rounded-lg border border-warn-line bg-warn-surface p-4 text-sm text-warn">
               The parent proceeding record is not stored. Only its documented
               steps are available.
             </p>
@@ -62,15 +62,15 @@ export default async function SourceProceedingPage({
                   return (
                     <li
                       key={step.apiId}
-                      className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+                      className="rounded-xl border border-hairline bg-surface p-4 shadow-sm"
                     >
                       <Link
                         href={sourceStepUrl(step.apiId)}
-                        className="font-medium text-emerald-900 underline-offset-4 hover:underline"
+                        className="font-medium text-accent underline-offset-4 hover:underline"
                       >
                         {step.title}
                       </Link>
-                      <p className="mt-1 text-xs text-stone-500">
+                      <p className="mt-1 text-xs text-muted">
                         {step.institution} · {step.label}
                         {date ? ` · ${date}` : ""}
                       </p>
@@ -80,7 +80,7 @@ export default async function SourceProceedingPage({
                             href={sourceDocumentUrl(step.document.referenceId, {
                               stepId: step.apiId,
                             })}
-                            className="text-emerald-900 underline underline-offset-2"
+                            className="text-accent underline underline-offset-2"
                           >
                             Document {step.document.number}
                           </Link>
@@ -91,7 +91,7 @@ export default async function SourceProceedingPage({
                 })}
               </ol>
             ) : (
-              <p className="text-sm text-stone-500">
+              <p className="text-sm text-muted">
                 No proceeding steps are stored.
               </p>
             )}

@@ -1,6 +1,10 @@
 {
   "landing": {
     "languageLabel": "Sprache",
+    "themeLabel": "Farbschema",
+    "themeSystem": "System",
+    "themeLight": "Hell",
+    "themeDark": "Dunkel",
     "title": "Verstehen, was der Bundestag entscheidet.",
     "lede": "Fragen Sie auf Deutsch oder Englisch, und jede Antwort nennt die amtliche Quelle.",
     "label": "Ihre Frage",
