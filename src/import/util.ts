@@ -47,4 +47,3 @@ export function isPermanentFailure(reason: string): boolean {
     reason.includes("Unsupported")
   );
 }
-
