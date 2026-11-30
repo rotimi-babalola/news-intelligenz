@@ -1,0 +1,55 @@
+{
+  "landing": {
+    "languageLabel": "Sprache",
+    "title": "Verstehen, was der Bundestag entscheidet.",
+    "lede": "Fragen Sie auf Deutsch oder Englisch, und jede Antwort nennt die amtliche Quelle.",
+    "label": "Ihre Frage",
+    "placeholder": "Frage eingeben",
+    "submit": "Fragen",
+    "searchingButton": "Suche läuft",
+    "examplesLabel": "Oder beginnen Sie mit einer dieser Fragen",
+    "examples": [
+      "Welche Vorhaben sollen die Baukosten für Wohnungen senken?",
+      "Wie sollen die Stromnetzentgelte ab 2029 neu geordnet werden?",
+      "Wie nahmen Menschen mit Migrationshintergrund 2024 an Arbeitsförderung teil?"
+    ],
+    "searching": "Vorgänge werden durchsucht…",
+    "chooseStatus": {
+      "one": "1 Vorgang passt. Wählen Sie ihn aus.",
+      "other": "{count} Vorgänge passen. Wählen Sie einen aus."
+    },
+    "pickerTitle": "Vorgang auswählen",
+    "recordNote": null,
+    "searchProceedings": "Vorgänge durchsuchen",
+    "noCandidate": "Kein Vorgang passt.",
+    "close": "Schließen",
+    "retry": "Erneut versuchen",
+    "untitled": "Vorgang ohne Titel",
+    "errors": {
+      "empty": "Geben Sie zuerst eine Frage ein.",
+      "network": "Die Suche ist gerade nicht erreichbar. Versuchen Sie es erneut.",
+      "no_match": "Kein Vorgang passt zu dieser Frage. Versuchen Sie andere Wörter.",
+      "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
+      "forbidden": "Die Suche ist nur auf dieser lokalen Seite verfügbar.",
+      "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
+      "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
+    },
+    "command": {
+      "loading": "Wird geladen",
+      "noResults": "Keine Treffer",
+      "count": {
+        "one": "1 Vorgang",
+        "other": "{count} Vorgänge"
+      }
+    },
+    "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."
+  },
+  "ask": {
+    "title": "Die Antwortseite wird gerade gebaut.",
+    "note": "Der Ablauf von der Startseite ist fertig. Die belegte Antwort erscheint hier im nächsten Schritt.",
+    "questionLabel": "Ihre Frage",
+    "selected": "Ein Vorgang wurde ausgewählt.",
+    "missing": "Es wurde keine Frage übergeben.",
+    "back": "Eine andere Frage stellen"
+  }
+}

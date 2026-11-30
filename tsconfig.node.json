@@ -6,6 +6,7 @@
     "strict": true,
     "types": ["node"],
     "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
     "outDir": "dist",
     "rootDir": ".",
     "skipLibCheck": true

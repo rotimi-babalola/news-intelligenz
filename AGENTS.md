@@ -12,6 +12,10 @@ Use the five default triage labels. See `docs/agents/triage-labels.md`.
 
 Use the single-context layout at the repo root. See `docs/agents/domain.md`.
 
+### Frontend pages
+
+Reader pages use a page controller hook, a pure reducer state file, presentational components, and shared typed JSON messages in `src/i18n`. See `docs/agents/frontend.md`.
+
 ### `docs` layout
 
 `docs` is organised by purpose. Do not add markdown files at its root; put a file in the folder that owns the subject, and keep relative links working when a file moves.
