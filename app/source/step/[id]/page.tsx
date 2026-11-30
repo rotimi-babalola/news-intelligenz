@@ -39,38 +39,38 @@ export default async function SourceStepPage({
       : [];
     const date = dateText(step.documentDate);
     return (
-      <div className="min-h-screen bg-stone-100 text-stone-900 antialiased">
+      <div className="min-h-screen bg-ground text-ink antialiased">
         <main className="mx-auto max-w-3xl space-y-6 px-6 py-8">
           <nav aria-label="Source navigation" className="text-sm">
             <Link
               href={sourceProceedingUrl(proceedingApiId)}
-              className="font-medium text-emerald-900 underline-offset-4 hover:underline"
+              className="font-medium text-accent underline-offset-4 hover:underline"
             >
               ← Back to the proceeding timeline
             </Link>
           </nav>
 
           <header>
-            <p className="text-xs font-semibold tracking-[0.14em] text-emerald-900">
+            <p className="text-xs font-semibold tracking-[0.14em] text-accent">
               NEWS INTELLIGENZ / SOURCE
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">
               {step.title}
             </h1>
-            <p className="mt-2 text-sm text-stone-600">
+            <p className="mt-2 text-sm text-muted">
               {institutionNames[step.institution] ?? step.institution} ·{" "}
               {step.label}
               {date ? ` · ${date}` : ""}
             </p>
             {proceeding && (
-              <p className="mt-1 text-sm text-stone-500">
+              <p className="mt-1 text-sm text-muted">
                 Proceeding: {proceeding.title}
               </p>
             )}
           </header>
 
           {parentMissing && (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="rounded-lg border border-warn-line bg-warn-surface p-4 text-sm text-warn">
               The parent proceeding record is not stored. Only this step and its
               document reference are available.
             </p>
@@ -78,7 +78,7 @@ export default async function SourceStepPage({
 
           <section
             aria-labelledby="step-text-heading"
-            className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm"
+            className="rounded-xl border border-hairline bg-surface p-5 shadow-sm"
           >
             <h2 id="step-text-heading" className="text-lg font-semibold">
               Step text
@@ -88,7 +88,7 @@ export default async function SourceStepPage({
                 {step.text}
               </p>
             ) : (
-              <p className="mt-3 text-sm text-stone-500">
+              <p className="mt-3 text-sm text-muted">
                 No step text is stored for this step.
               </p>
             )}
@@ -96,7 +96,7 @@ export default async function SourceStepPage({
 
           <section
             aria-labelledby="documents-heading"
-            className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm"
+            className="rounded-xl border border-hairline bg-surface p-5 shadow-sm"
           >
             <h2 id="documents-heading" className="text-lg font-semibold">
               Document reference
@@ -105,7 +105,7 @@ export default async function SourceStepPage({
               <div className="mt-3 space-y-2 text-sm">
                 <p className="font-medium">{document.number}</p>
                 {dateText(document.date) && (
-                  <p className="text-stone-500">
+                  <p className="text-muted">
                     Document date: {dateText(document.date)}
                   </p>
                 )}
@@ -114,7 +114,7 @@ export default async function SourceStepPage({
                     href={sourceDocumentUrl(document.referenceId, {
                       stepId: step.apiId,
                     })}
-                    className="font-medium text-emerald-900 underline underline-offset-2"
+                    className="font-medium text-accent underline underline-offset-2"
                   >
                     View stored document pages
                   </Link>
@@ -123,7 +123,7 @@ export default async function SourceStepPage({
                       href={document.pdfUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-medium text-emerald-900 underline underline-offset-2"
+                      className="font-medium text-accent underline underline-offset-2"
                     >
                       Open PDF
                     </a>
@@ -142,11 +142,11 @@ export default async function SourceStepPage({
                               page: section.startPage,
                               stepId: step.apiId,
                             })}
-                            className="text-emerald-900 underline underline-offset-2"
+                            className="text-accent underline underline-offset-2"
                           >
                             {section.label} · {section.title}
                           </Link>{" "}
-                          <span className="text-stone-500">
+                          <span className="text-muted">
                             (pages {section.startPage}–{section.endPage})
                           </span>
                         </li>
@@ -156,7 +156,7 @@ export default async function SourceStepPage({
                 )}
               </div>
             ) : (
-              <p className="mt-3 text-sm text-stone-500">
+              <p className="mt-3 text-sm text-muted">
                 No document reference is stored for this step.
               </p>
             )}

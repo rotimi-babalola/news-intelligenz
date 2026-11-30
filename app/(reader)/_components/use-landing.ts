@@ -15,6 +15,8 @@ import {
   type Locale,
 } from "../../../src/i18n";
 import { useLanguage } from "../../../src/i18n/use-language";
+import type { Theme } from "../../../src/theme";
+import { useTheme } from "../../theme-provider";
 import {
   canSearch,
   currentError,
@@ -31,6 +33,7 @@ export type LandingController = {
   state: LandingState;
   language: Locale;
   messages: LandingMessages;
+  theme: Theme;
   error: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
@@ -38,6 +41,7 @@ export type LandingController = {
   onRetry: () => void;
   onExample: (value: string) => void;
   onLanguageChange: (language: Locale) => void;
+  onThemeChange: (theme: Theme) => void;
   onCompositionStart: () => void;
   onCompositionEnd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -46,6 +50,7 @@ export type LandingController = {
 export function useLanding(): LandingController {
   const router = useRouter();
   const { language, chooseLanguage } = useLanguage();
+  const { theme, chooseTheme } = useTheme();
   const [state, dispatch] = useReducer(landingReducer, initialLandingState());
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -142,6 +147,7 @@ export function useLanding(): LandingController {
     state,
     language,
     messages: copy,
+    theme,
     error: errorCode ? copy.errors[errorCode] : null,
     inputRef,
     onQuestionChange: changeQuestion,
@@ -153,6 +159,7 @@ export function useLanding(): LandingController {
     onRetry: startSearch,
     onExample: chooseExample,
     onLanguageChange: chooseLanguage,
+    onThemeChange: chooseTheme,
     onCompositionStart: () => {
       composingRef.current = true;
     },

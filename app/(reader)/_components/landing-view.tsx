@@ -1,12 +1,14 @@
 import styles from "../reader.module.css";
 import { Examples } from "./examples";
 import { QuestionForm } from "./question-form";
+import { ThemeMenu } from "./theme-menu";
 import type { LandingController } from "./use-landing";
 
 export function LandingView({
   state,
   language,
   messages,
+  theme,
   error,
   inputRef,
   onQuestionChange,
@@ -14,6 +16,7 @@ export function LandingView({
   onRetry,
   onExample,
   onLanguageChange,
+  onThemeChange,
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
@@ -27,25 +30,38 @@ export function LandingView({
           <a className={styles.brand} href="#top">
             Klarantwort
           </a>
-          <div
-            className={styles.lang}
-            role="group"
-            aria-label={messages.languageLabel}
-          >
-            <button
-              type="button"
-              aria-pressed={language === "en"}
-              onClick={() => onLanguageChange("en")}
+          <div className={styles.controls}>
+            <div
+              className={styles.pillGroup}
+              data-pill
+              role="group"
+              aria-label={messages.languageLabel}
             >
-              EN
-            </button>
-            <button
-              type="button"
-              aria-pressed={language === "de"}
-              onClick={() => onLanguageChange("de")}
-            >
-              DE
-            </button>
+              <button
+                type="button"
+                aria-pressed={language === "en"}
+                onClick={() => onLanguageChange("en")}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                aria-pressed={language === "de"}
+                onClick={() => onLanguageChange("de")}
+              >
+                DE
+              </button>
+            </div>
+            <ThemeMenu
+              theme={theme}
+              label={messages.themeLabel}
+              labels={{
+                system: messages.themeSystem,
+                light: messages.themeLight,
+                dark: messages.themeDark,
+              }}
+              onChange={onThemeChange}
+            />
           </div>
         </div>
       </header>
