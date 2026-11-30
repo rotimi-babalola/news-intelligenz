@@ -1,0 +1,34 @@
+# Frontend pages
+
+The reader pages are split into four parts. Keep the split when changing them.
+
+## Shared localization
+
+Localization is not owned by a route group. It lives in `src/i18n` so other routes reuse the same catalog and helpers:
+
+- `dictionaries/en.json`, `de.json` — copy grouped by page: `{ "landing": { ... }, "ask": { ... } }`. Add a new page group there, not a new setup.
+- `catalog.ts` — types derived from `en.json` and the `messages` lookup.
+- `format.ts` — `format()`, `plural()` with `Intl.PluralRules`, and `formatDate()` with `Intl.DateTimeFormat`.
+- `types.ts` — `Locale`, `isLocale`, `ERROR_CODES` and `ErrorCode`.
+- `use-language.ts` — the client language hook: reads and writes `localStorage`, sets `document.documentElement.lang`, and exposes `chooseLanguage`.
+- `index.ts` — the server-safe public entry for catalogs, types and formatters.
+
+## Page controller and view
+
+- **Controller** — a hook beside the page (`use-landing.ts`) owns page effects: `fetch` and `AbortController`, router navigation, abort handling and focus coordination. It calls `useLanguage()` for language persistence instead of writing storage itself. It returns state, messages and handlers, and contains no JSX.
+- **State** — a separate `landing-state.ts` holds the discriminated-union state, actions, pure reducer and selectors. The reducer never fetches, reads storage or touches the DOM.
+- **View** — `landing-view.tsx` and its focused components receive values, messages and callbacks only. No fetch, router, storage, translation lookup or business decisions. Keep each component under roughly 200 lines.
+- **Page-level state** — one `useReducer` per page. `useState` is only for genuinely local ephemeral UI, with a comment justifying it. Locale state belongs to `useLanguage`, not the page reducer.
+
+## Message rules
+
+- JSON holds strings, arrays, plural forms and nulls. Never functions.
+- Plural and count copy uses `{ "one": ..., "other": ... }`; `plural()` selects with `Intl.PluralRules` and interpolates `{count}`.
+- Dates use `Intl.DateTimeFormat` through `formatDate()`.
+- Types are derived from `en.json` in `catalog.ts`, so a missing key in code is a `tsc` failure.
+
+## Parity check
+
+`test/landing-messages.test.ts` compares the English and German key paths, value shapes and `{placeholder}` sets, and requires every `ErrorCode` in both catalogs. A missing or extra key fails `pnpm test`; a missing key in code fails `pnpm check`.
+
+Run `pnpm check`, `pnpm test` and `pnpm build` before shipping a reader page.

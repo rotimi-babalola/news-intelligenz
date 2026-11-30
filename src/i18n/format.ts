@@ -1,0 +1,32 @@
+import type { Locale } from "./types";
+
+export type CountMessages = { one: string; other: string };
+
+export type Variables = Record<string, string | number>;
+
+const locale = (language: Locale) => (language === "de" ? "de-DE" : "en-GB");
+
+export function format(template: string, vars?: Variables): string {
+  if (!vars) return template;
+  return Object.entries(vars).reduce(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+    template,
+  );
+}
+
+export function plural(
+  language: Locale,
+  count: number,
+  forms: CountMessages,
+): string {
+  const category = new Intl.PluralRules(locale(language)).select(count);
+  return format(category === "one" ? forms.one : forms.other, { count });
+}
+
+export function formatDate(value: string, language: Locale): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale(language), {
+    dateStyle: "medium",
+  }).format(date);
+}

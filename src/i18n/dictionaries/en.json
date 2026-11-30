@@ -1,0 +1,55 @@
+{
+  "landing": {
+    "languageLabel": "Language",
+    "title": "Understand what the Bundestag is deciding.",
+    "lede": "Ask in German or English, and every answer cites the official record.",
+    "label": "Your question",
+    "placeholder": "Type your question",
+    "submit": "Ask",
+    "searchingButton": "Searching",
+    "examplesLabel": "Or start with one of these",
+    "examples": [
+      "Which plans aim to lower housing costs?",
+      "How should electricity grid charges be reorganised from 2029?",
+      "How many people with a migration background joined employment support measures in 2024?"
+    ],
+    "searching": "Searching proceedings…",
+    "chooseStatus": {
+      "one": "1 proceeding matches. Choose it.",
+      "other": "{count} proceedings match. Choose one."
+    },
+    "pickerTitle": "Choose the proceeding",
+    "recordNote": "Official record titles, types and statuses are shown in German. Your answer will be in English.",
+    "searchProceedings": "Search proceedings",
+    "noCandidate": "No proceeding matches.",
+    "close": "Close",
+    "retry": "Try again",
+    "untitled": "Untitled proceeding",
+    "errors": {
+      "empty": "Enter a question first.",
+      "network": "The search is unavailable right now. Try again.",
+      "no_match": "No proceeding matched this question. Try different words.",
+      "invalid_request": "Enter a question of up to 1,000 characters.",
+      "forbidden": "Search is only available from this local page.",
+      "proceeding_missing": "The proceeding record for this timeline is missing.",
+      "search_failed": "The search failed. Try again."
+    },
+    "command": {
+      "loading": "Loading",
+      "noResults": "No results",
+      "count": {
+        "one": "1 proceeding",
+        "other": "{count} proceedings"
+      }
+    },
+    "footer": "Answers grounded in official DIP records."
+  },
+  "ask": {
+    "title": "The answer page is being built.",
+    "note": "The landing flow is in place. The cited answer will render here in the next step.",
+    "questionLabel": "Your question",
+    "selected": "A proceeding was selected.",
+    "missing": "No question was provided.",
+    "back": "Ask another question"
+  }
+}
