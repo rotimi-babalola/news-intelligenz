@@ -4,9 +4,16 @@ import {
 } from "../constants";
 import type { BriefLanguage, Dossier } from "../explain/types";
 
+// Strongest evidence first, then the api id so the order is stable.
+const strongestFirst = (a: Dossier, b: Dossier) =>
+  b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
+  a.apiId.localeCompare(b.apiId, "en", { numeric: true });
+
 export type ProceedingSelection =
   | { kind: "selected"; dossiers: Dossier[] }
-  | { kind: "none"; dossiers: Dossier[] };
+  | { kind: "below_floor" }
+  | { kind: "parent_missing" }
+  | { kind: "no_match" };
 
 // Dossiers arrive in composite search order. Orphan timelines have no
 // proceeding to answer from, so they stay out. Ranked by strongest evidence
@@ -21,13 +28,27 @@ export function selectProceedings(
   const floor = PROCEEDING_EVIDENCE_FLOOR[language];
   const included = answerable
     .filter((dossier) => dossier.ranking.strongestEvidence >= floor)
-    .sort(
-      (a, b) =>
-        b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
-        a.apiId.localeCompare(b.apiId, "en", { numeric: true }),
-    )
+    .sort(strongestFirst)
     .slice(0, MULTI_PROCEEDING_LIMIT);
-  return included.length
-    ? { kind: "selected", dossiers: included }
-    : { kind: "none", dossiers: answerable };
+  if (included.length) return { kind: "selected", dossiers: included };
+  if (answerable.length) return { kind: "below_floor" };
+  return dossiers.some((dossier) => dossier.parentMissing)
+    ? { kind: "parent_missing" }
+    : { kind: "no_match" };
+}
+
+// Reader-supplied ids must all rank in the search results. The order is the
+// same as a cold request, so the answer does not depend on the URL's parameter
+// order.
+export function requestedProceedings(
+  dossiers: Dossier[],
+  requested: string[],
+): Dossier[] | null {
+  const included = requested
+    .flatMap((id) => {
+      const dossier = dossiers.find((item) => item.apiId === id);
+      return dossier ? [dossier] : [];
+    })
+    .sort(strongestFirst);
+  return included.length === requested.length ? included : null;
 }

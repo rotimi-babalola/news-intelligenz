@@ -95,6 +95,24 @@ test("a cited step appears once across sections", () => {
   assert.deepEqual(urls, ["step:1", "step:9", "step:2"]);
 });
 
+test("distinct claims from one source stay together inside a section", () => {
+  // A page can state several relevant facts; only a repeat across sections is
+  // dropped.
+  const answer = groupedAnswer("en", [
+    section(
+      "1",
+      brief("1", [
+        claim("Rent support rose.", "step:9"),
+        claim("Rent support fell again.", "step:9"),
+      ]),
+    ),
+  ]);
+  assert.deepEqual(
+    answer.sections[0]?.answer.shortAnswer?.map((entry) => entry.text),
+    ["Rent support rose.", "Rent support fell again."],
+  );
+});
+
 test("a section emptied by deduplication is dropped", () => {
   const shared = claim("Both records cite this step.", "step:9");
   const answer = groupedAnswer("en", [

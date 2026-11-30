@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MULTI_PROCEEDING_LIMIT } from "../../../src/dip/constants";
 import { isLocale, messages, type Locale } from "../../../src/i18n";
 import { AskView } from "./ask-view";
 
@@ -15,7 +16,10 @@ function single(value: string | string[] | undefined) {
 // /ask?q=… has none and resolves the same capped set server-side.
 function proceedingIds(value: string | string[] | undefined) {
   const values = Array.isArray(value) ? value : value ? [value] : [];
-  return values.filter((item) => /^\d+$/.test(item));
+  return [...new Set(values.filter((item) => /^\d+$/.test(item)))].slice(
+    0,
+    MULTI_PROCEEDING_LIMIT,
+  );
 }
 
 export default async function AskPage({

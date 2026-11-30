@@ -40,23 +40,15 @@ test("English and German catalogs carry the same keys and value shapes", () => {
   const de = leaves(read("de"));
   assert.deepEqual([...en.keys()].sort(), [...de.keys()].sort());
   for (const [path, value] of en) {
-    if (path === "landing.recordNote") continue;
     assert.equal(kind(de.get(path) as Json), kind(value), path);
   }
-});
-
-test("German has no record note, matching the English-only dialog note", () => {
-  const de = read("de") as unknown as {
-    landing: { recordNote: Json };
-  };
-  assert.equal(de.landing.recordNote, null);
 });
 
 test("interpolation placeholders match across languages", () => {
   const en = leaves(read("en"));
   const de = leaves(read("de"));
   for (const [path, value] of en) {
-    if (typeof value !== "string" || path === "landing.recordNote") continue;
+    if (typeof value !== "string") continue;
     const other = de.get(path);
     assert.equal(typeof other, "string", path);
     assert.deepEqual(placeholders(other as string), placeholders(value), path);
@@ -79,10 +71,9 @@ test("every error code has copy in both catalogs", () => {
   }
 });
 
-test("catalog leaves are strings, arrays or the English-only null note", () => {
+test("catalog leaves are strings or string arrays", () => {
   for (const language of ["en", "de"] as const) {
     for (const [path, value] of leaves(read(language))) {
-      if (path === "landing.recordNote") continue;
       assert.ok(
         typeof value === "string" ||
           (Array.isArray(value) &&
@@ -95,31 +86,20 @@ test("catalog leaves are strings, arrays or the English-only null note", () => {
 
 test("plural copy interpolates the count with Intl.PluralRules", () => {
   const en = read("en") as unknown as {
-    landing: {
-      chooseStatus: { one: string; other: string };
-      command: { count: { one: string; other: string } };
-    };
+    ask: { selected: { one: string; other: string } };
   };
   const de = read("de") as unknown as typeof en;
 
   assert.equal(
-    plural("en", 1, en.landing.chooseStatus),
-    "1 proceeding matches. Choose it.",
+    plural("en", 1, en.ask.selected),
+    "Answering from 1 proceeding.",
   );
   assert.equal(
-    plural("en", 10, en.landing.chooseStatus),
-    "10 proceedings match. Choose one.",
+    plural("en", 10, en.ask.selected),
+    "Answering from 10 proceedings.",
   );
-  assert.equal(
-    plural("de", 1, de.landing.chooseStatus),
-    "1 Vorgang passt. Wählen Sie ihn aus.",
-  );
-  assert.equal(
-    plural("de", 10, de.landing.chooseStatus),
-    "10 Vorgänge passen. Wählen Sie einen aus.",
-  );
-  assert.equal(plural("en", 1, en.landing.command.count), "1 proceeding");
-  assert.equal(plural("de", 3, de.landing.command.count), "3 Vorgänge");
+  assert.equal(plural("de", 1, de.ask.selected), "Antwort aus 1 Vorgang.");
+  assert.equal(plural("de", 3, de.ask.selected), "Antwort aus 3 Vorgängen.");
 });
 
 test("dates use Intl and pass unparseable values through unchanged", () => {

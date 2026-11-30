@@ -14,17 +14,7 @@
       "How many people with a migration background joined employment support measures in 2024?"
     ],
     "searching": "Searching proceedings…",
-    "chooseStatus": {
-      "one": "1 proceeding matches. Choose it.",
-      "other": "{count} proceedings match. Choose one."
-    },
-    "pickerTitle": "Choose the proceeding",
-    "recordNote": "Official record titles, types and statuses are shown in German. Your answer will be in English.",
-    "searchProceedings": "Search proceedings",
-    "noCandidate": "No proceeding matches.",
-    "close": "Close",
     "retry": "Try again",
-    "untitled": "Untitled proceeding",
     "errors": {
       "empty": "Enter a question first.",
       "network": "The search is unavailable right now. Try again.",
@@ -33,14 +23,6 @@
       "forbidden": "Search is only available from this local page.",
       "proceeding_missing": "The proceeding record for this timeline is missing.",
       "search_failed": "The search failed. Try again."
-    },
-    "command": {
-      "loading": "Loading",
-      "noResults": "No results",
-      "count": {
-        "one": "1 proceeding",
-        "other": "{count} proceedings"
-      }
     },
     "footer": "Answers grounded in official DIP records."
   },

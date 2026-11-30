@@ -76,6 +76,8 @@ type ReaderGroupedAnswer = {
 - Answer status: `abstain` when no section survives, `supported` when every
   surviving section is supported, `partial` otherwise. The answer-level
   limitation uses the same sentences as a single answer.
+- If one section fails to generate, the remaining sections are still returned;
+  the request fails only when every included section fails.
 - An issue that several proceedings answer never asks the reader to choose one.
   When nothing clears the evidence floor, the whole answer abstains with the
   existing limitation sentence.

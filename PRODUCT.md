@@ -26,7 +26,7 @@ Questions arrive in German or English. DIP proceedings have a type, a deliberati
 
 - `/api/ask` accepts a question, a language and zero to three proceeding ids. It returns one grouped answer whose sections are grouped by proceeding, or a typed error. Omitting the ids resolves the same capped set server-side.
 - Every question navigates to `/ask`. A question that several proceedings answer is answered from up to three of them in one cited answer; a question that none can answer abstains with the limitation copy.
-- English/German toggle. Native HTML, forms and status regions; the pinned `@ui-sdk/react` picker remains only as an optional "narrow to one proceeding" control on `/ask`.
+- English/German toggle. Native HTML, forms and status regions; no component dependency.
 - Search failures need an error with retry; the searching state is a live status.
 - Usable at 320 px, keyboard-only, IME-safe submit, visible focus.
 - No accounts, saved history or editorial news.

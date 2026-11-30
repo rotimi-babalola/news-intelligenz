@@ -1,5 +1,4 @@
 /* Hallmark · v2.0.0 · theme: Cohere (by request, DESIGN.md) · genre: modern-minimal · job: ask a question · posture: restrained · surface: absolute · hero: counter · nav: edge-aligned wordmark and language toggle · footer: colophon on ink */
-/* Hallmark · pre-emit critique: P5 H4 E5 S5 R5 V4 · weakest: H, the picker is a second decision surface, so its dialog title steps down from the hero instead of repeating it */
 
 .page {
   min-height: 100dvh;
@@ -17,21 +16,16 @@
 
 .page *,
 .page *::before,
-.page *::after,
-.dialog *,
-.dialog *::before,
-.dialog *::after {
+.page *::after {
   box-sizing: border-box;
 }
 
-.page ::selection,
-.dialog ::selection {
+.page ::selection {
   background: var(--ka-pale-green);
   color: var(--ka-ink);
 }
 
-.page :focus-visible,
-.dialog :focus-visible {
+.page :focus-visible {
   outline: 3px solid var(--ka-focus);
   outline-offset: 2px;
 }
@@ -293,172 +287,6 @@
   font-size: 14px;
 }
 
-.dialog {
-  display: flex;
-  flex-direction: column;
-  inset: 0 !important;
-  width: min(640px, calc(100% - 32px));
-  max-height: min(80dvh, 720px);
-  margin: auto !important;
-  padding: var(--ka-space-lg);
-  border: 1px solid var(--ka-hairline);
-  border-radius: var(--ka-radius-md);
-  background: var(--ka-canvas);
-  color: var(--ka-ink);
-  overflow: hidden;
-}
-
-.backdrop {
-  inset: 0 !important;
-  background: color-mix(in srgb, var(--ka-ink) 45%, transparent);
-}
-
-.dialogHeader {
-  display: flex;
-  gap: var(--ka-space-md);
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-.dialogTitle {
-  font-family: var(--font-space-grotesk), var(--ka-font-display);
-  font-size: 26px;
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  overflow-wrap: break-word;
-  min-width: 0;
-}
-
-.dialogDescription {
-  margin-top: var(--ka-space-xs);
-  max-width: 54ch;
-  color: var(--ka-muted);
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.dialogQuestion {
-  margin-top: var(--ka-space-md);
-}
-
-.dialogQuestionLabel {
-  display: block;
-  color: var(--ka-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.dialogQuestionText {
-  display: block;
-  margin-top: var(--ka-space-2xs);
-  font-size: 18px;
-  line-height: 1.4;
-  overflow-wrap: break-word;
-}
-
-.dialogNote {
-  margin-top: var(--ka-space-xs);
-  max-width: 60ch;
-  color: var(--ka-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.close {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--ka-hairline);
-  border-radius: var(--ka-radius-pill);
-  background: transparent;
-  color: var(--ka-ink);
-  cursor: pointer;
-}
-
-.close:active {
-  opacity: 0.82;
-}
-
-.command {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  margin-top: var(--ka-space-md);
-}
-
-.commandInput {
-  width: 100%;
-  height: 48px;
-  padding: 0 var(--ka-space-md);
-  border: 1px solid var(--ka-field-line);
-  border-radius: var(--ka-radius-xs);
-  background: var(--ka-canvas);
-  color: var(--ka-ink);
-  font-family: var(--font-inter), var(--ka-font-body);
-  font-size: 16px;
-}
-
-.commandInput::placeholder {
-  color: var(--ka-muted);
-  opacity: 1;
-}
-
-.commandInput:focus-visible {
-  outline: 3px solid var(--ka-focus-input);
-  outline-offset: 2px;
-}
-
-.commandList {
-  flex: 1;
-  min-height: 0;
-  max-height: min(45dvh, 360px);
-  margin: var(--ka-space-xs) 0 0;
-  padding: 0;
-  overflow-y: auto;
-  border-top: 1px solid var(--ka-hairline);
-}
-
-.commandItem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ka-space-2xs);
-  padding: var(--ka-space-sm) var(--ka-space-xs);
-  border-bottom: 1px solid var(--ka-hairline);
-  border-radius: var(--ka-radius-xs);
-  cursor: pointer;
-}
-
-.commandItem[data-highlighted] {
-  background: var(--ka-pale-green);
-}
-
-.candidateTitle {
-  font-size: 17px;
-  line-height: 1.35;
-  overflow-wrap: break-word;
-  min-width: 0;
-}
-
-.candidateMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ka-space-xs) var(--ka-space-sm);
-  color: var(--ka-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.commandEmpty {
-  padding: var(--ka-space-lg) var(--ka-space-xs);
-  color: var(--ka-muted);
-  font-size: 14px;
-}
-
 .stub {
   padding-block: var(--ka-space-4xl);
   max-width: 760px;
@@ -546,20 +374,6 @@
   .brand {
     font-size: 18px;
   }
-
-  .dialog {
-    width: calc(100% - 24px);
-    max-height: calc(100dvh - 24px);
-    padding: var(--ka-space-md);
-  }
-
-  .dialogTitle {
-    font-size: 22px;
-  }
-
-  .commandList {
-    max-height: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -569,10 +383,7 @@
 
   .page *,
   .page *::before,
-  .page *::after,
-  .dialog *,
-  .dialog *::before,
-  .dialog *::after {
+  .page *::after {
     transition: none !important;
     animation: none !important;
   }

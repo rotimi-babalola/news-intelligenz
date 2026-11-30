@@ -14,17 +14,7 @@
       "Wie nahmen Menschen mit Migrationshintergrund 2024 an Arbeitsförderung teil?"
     ],
     "searching": "Vorgänge werden durchsucht…",
-    "chooseStatus": {
-      "one": "1 Vorgang passt. Wählen Sie ihn aus.",
-      "other": "{count} Vorgänge passen. Wählen Sie einen aus."
-    },
-    "pickerTitle": "Vorgang auswählen",
-    "recordNote": null,
-    "searchProceedings": "Vorgänge durchsuchen",
-    "noCandidate": "Kein Vorgang passt.",
-    "close": "Schließen",
     "retry": "Erneut versuchen",
-    "untitled": "Vorgang ohne Titel",
     "errors": {
       "empty": "Geben Sie zuerst eine Frage ein.",
       "network": "Die Suche ist gerade nicht erreichbar. Versuchen Sie es erneut.",
@@ -33,14 +23,6 @@
       "forbidden": "Die Suche ist nur auf dieser lokalen Seite verfügbar.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
       "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
-    },
-    "command": {
-      "loading": "Wird geladen",
-      "noResults": "Keine Treffer",
-      "count": {
-        "one": "1 Vorgang",
-        "other": "{count} Vorgänge"
-      }
     },
     "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."
   },

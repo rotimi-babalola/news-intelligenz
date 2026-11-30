@@ -8,8 +8,15 @@ import {
 import { generateProceedingBrief } from "../../../src/dip/explain/index";
 import type { Dossier } from "../../../src/dip/explain/types";
 import { searchProceedingDossiers } from "../../../src/dip/search/dossiers";
-import { selectProceedings } from "../../../src/dip/search/selection";
-import { inferLanguage, groupedAnswer } from "../../../src/reader/index";
+import {
+  requestedProceedings,
+  selectProceedings,
+} from "../../../src/dip/search/selection";
+import {
+  groupedAnswer,
+  inferLanguage,
+  toReaderProceeding,
+} from "../../../src/reader/index";
 import { isLocalPageRequest } from "../local-page";
 
 const bodySchema = z.object({
@@ -35,21 +42,14 @@ function failure(code: ErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 
-const proceedingSummary = (dossier: Dossier) => ({
-  apiId: dossier.apiId,
-  title: dossier.title,
-  type: dossier.type,
-  deliberationState: dossier.deliberationState,
-  lastActivity: dossier.lastActivity,
-});
-
 export async function POST(request: Request) {
   if (!isLocalPageRequest(request))
     return failure("forbidden", "Local page request required.", 403);
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     const tooMany = parsed.error.issues.some(
-      (issue) => issue.path[0] === "proceedingApiIds",
+      (issue) =>
+        issue.path[0] === "proceedingApiIds" && issue.code === "too_big",
     );
     return failure(
       "invalid_request",
@@ -79,53 +79,35 @@ export async function POST(request: Request) {
       // follow-up phrased far from the record gets proceeding_not_found.
       // Retrieve within the pinned proceeding when the reader thread needs the
       // pin to survive any follow-up.
-      included = requested
-        .flatMap((id) => {
-          const dossier = dossiers.find((item) => item.apiId === id);
-          return dossier ? [dossier] : [];
-        })
-        // Same order as a cold request: strongest evidence first, so the
-        // answer does not depend on the URL's parameter order.
-        .sort(
-          (a, b) =>
-            b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
-            a.apiId.localeCompare(b.apiId, "en", { numeric: true }),
-        );
-      if (included.length !== requested.length)
+      const pinned = requestedProceedings(dossiers, requested);
+      if (!pinned)
         return failure(
           "proceeding_not_found",
           `One of the selected proceedings was not among the top ${PROCEEDING_SELECTION_LIMIT} results for this question. Try a question closer to its title.`,
           404,
         );
+      included = pinned;
     } else {
       const selection = selectProceedings(dossiers, language);
-      if (selection.kind === "none") {
-        if (!selection.dossiers.length) {
-          // An orphan timeline matched, but no proceeding can be explained.
-          if (dossiers.some((item) => item.parentMissing))
-            return failure(
-              "proceeding_missing",
-              "The proceeding record for this timeline is missing; no explainer can be offered.",
-              404,
-            );
-          return failure(
-            "no_match",
-            "No proceeding matched this question.",
-            404,
-          );
-        }
-        // Answerable records exist but none clears the floor: abstain with the
-        // existing limitation copy rather than asking the reader to choose.
-        included = [];
-      } else included = selection.dossiers;
+      if (selection.kind === "parent_missing")
+        return failure(
+          "proceeding_missing",
+          "The proceeding record for this timeline is missing; no explainer can be offered.",
+          404,
+        );
+      if (selection.kind === "no_match")
+        return failure("no_match", "No proceeding matched this question.", 404);
+      // `below_floor` abstains with the existing limitation copy rather than
+      // asking the reader to choose.
+      included = selection.kind === "selected" ? selection.dossiers : [];
     }
 
-    // One brief per included proceeding, generated in parallel and merged
-    // without new prose: groupedAnswer only reuses claims each brief already
-    // verified and cited.
-    const sections = await Promise.all(
+    // One brief per included proceeding, generated in parallel. A failed
+    // section is dropped so the others still answer; the request fails only
+    // when every included section fails.
+    const generated = await Promise.allSettled(
       included.map(async (dossier) => ({
-        proceeding: proceedingSummary(dossier),
+        proceeding: toReaderProceeding(dossier),
         brief: await generateProceedingBrief(client, {
           question,
           language,
@@ -133,6 +115,16 @@ export async function POST(request: Request) {
         }),
       })),
     );
+    const sections = generated.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (included.length && !sections.length) {
+      const failed = generated.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      throw failed?.reason ?? new Error("Brief generation failed.");
+    }
     return Response.json({
       kind: "answer",
       answer: groupedAnswer(language, sections),

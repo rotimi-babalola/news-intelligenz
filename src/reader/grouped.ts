@@ -1,5 +1,9 @@
 import { limitationFor, type buildBrief } from "../dip/explain/brief";
-import type { AnswerConfidence, BriefLanguage } from "../dip/explain/types";
+import type {
+  AnswerConfidence,
+  BriefLanguage,
+  Dossier,
+} from "../dip/explain/types";
 import { readerAnswer, type ReaderAnswer, type ReaderClaim } from "./answer";
 
 type Brief = ReturnType<typeof buildBrief>;
@@ -26,26 +30,34 @@ export type ReaderGroupedAnswer = {
   limitation: string | null;
 };
 
+export function toReaderProceeding(dossier: Dossier): ReaderProceeding {
+  return {
+    apiId: dossier.apiId,
+    title: dossier.title,
+    type: dossier.type,
+    deliberationState: dossier.deliberationState,
+    lastActivity: dossier.lastActivity,
+  };
+}
+
 export function groupedAnswer(
   language: BriefLanguage,
   items: Array<{ proceeding: ReaderProceeding; brief: Brief }>,
 ): ReaderGroupedAnswer {
-  // A step or page cited by two proceedings is the same source, so it is shown
-  // once, under the strongest proceeding that cited it. A section left with no
-  // claims does not appear at all.
+  // A source cited by an earlier, stronger section is shown once, under that
+  // section. Claims inside one section stay together: readerAnswer already
+  // removed repeats, and one page can hold several distinct facts.
   const cited = new Set<string>();
-  const dedupe = (claims: ReaderClaim[] | undefined) =>
-    (claims ?? []).filter((claim) => {
-      if (cited.has(claim.citation.url)) return false;
-      cited.add(claim.citation.url);
-      return true;
-    });
   const sections = items.flatMap(({ proceeding, brief }) => {
     const answer = readerAnswer(brief);
-    const shortAnswer = dedupe(answer.shortAnswer);
-    const context = dedupe(answer.context);
-    const timeline = dedupe(answer.timeline);
+    const keep = (claims: ReaderClaim[] | undefined) =>
+      (claims ?? []).filter((claim) => !cited.has(claim.citation.url));
+    const shortAnswer = keep(answer.shortAnswer);
+    const context = keep(answer.context);
+    const timeline = keep(answer.timeline);
     if (!shortAnswer.length && !context.length && !timeline.length) return [];
+    for (const claim of [...shortAnswer, ...context, ...timeline])
+      cited.add(claim.citation.url);
     return [
       {
         proceeding,

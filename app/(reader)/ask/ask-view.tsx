@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { plural } from "../../../src/i18n/format";
-import type { AskMessages, Locale } from "../../../src/i18n";
+import { plural, type AskMessages, type Locale } from "../../../src/i18n";
 import styles from "../reader.module.css";
 
 type AskViewProps = {

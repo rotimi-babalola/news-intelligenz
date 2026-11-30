@@ -58,6 +58,22 @@ test("ask rejects more than three proceeding ids", async () => {
   });
 });
 
+test("ask reports a malformed proceeding id without the cap message", async () => {
+  const response = await POST(
+    request("http://localhost:3000", {
+      question: "Housing?",
+      proceedingApiIds: ["abc"],
+    }),
+  );
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: {
+      code: "invalid_request",
+      message: "Enter a question of up to 1,000 characters.",
+    },
+  });
+});
+
 for (const { name, url, message } of [
   {
     name: "missing",
