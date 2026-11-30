@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { retryJob } from "../src/admin/service.js";
+import { retryJob } from "../src/operations/retry.js";
 import { embeddingConfig } from "../src/dip/search/embedding.js";
 import {
   drainDipEmbeddings,

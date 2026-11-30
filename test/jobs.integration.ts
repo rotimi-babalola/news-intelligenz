@@ -514,9 +514,9 @@ test("rate-limited failures resume after the provider delay", async () => {
   }
 });
 
-test("the admin service exposes exhausted jobs and retries them deliberately", async () => {
+test("the operator retry service retries an exhausted job deliberately", async () => {
   const { prisma, done } = await isolatedDb();
-  const { getNewsOverview, retryJob } = await import("../src/admin/service.js");
+  const { retryJob } = await import("../src/operations/retry.js");
   try {
     await collectIntake(prisma, "admin-retry", xml(["op"]), feed);
     const job = await prisma.processingJob.findFirstOrThrow({
@@ -526,12 +526,19 @@ test("the admin service exposes exhausted jobs and retries them deliberately", a
       where: { id: job.id },
       data: { status: "exhausted", attempts: 5, lastError: "operator case" },
     });
-    const overview = await getNewsOverview("admin-retry");
-    assert.equal(overview.counts.exhausted, 1);
-    assert.ok(
-      overview.attention.some(
-        (entry) => entry.id === job.id && entry.status === "exhausted",
-      ),
+    assert.equal(
+      await prisma.processingJob.count({
+        where: { runId: "admin-retry", status: "exhausted" },
+      }),
+      1,
+    );
+    assert.equal(
+      (
+        await prisma.processingJob.findFirstOrThrow({
+          where: { runId: "admin-retry", status: "exhausted" },
+        })
+      ).id,
+      job.id,
     );
     await retryJob(job.id);
     assert.equal(

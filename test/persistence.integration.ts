@@ -49,7 +49,7 @@ async function startNext(env: NodeJS.ProcessEnv) {
       throw new Error(`Next exited ${child.exitCode}: ${output}`);
     }
     try {
-      const response = await fetch(`${url}/admin`);
+      const response = await fetch(`${url}/`);
       if (response.status === 200) {
         await response.text();
         break;
@@ -130,32 +130,14 @@ test("PostgreSQL retains candidates and distinct discoveries; replay is idempote
       return result;
     };
     const saved = await snapshot();
-    let initialPage: string;
     try {
-      const entry = await (await fetch(`${server.url}/admin`)).text();
-      assert.match(entry, /\/admin\/news/);
-      assert.match(entry, /\/admin\/dip/);
-      const dipPage = await (await fetch(`${server.url}/admin/dip`)).text();
-      assert.match(dipPage, /DIP import runs/);
-      assert.match(dipPage, /No DIP runs yet/);
-      assert.match(dipPage, /\/admin\/news/);
-      const crossKind = await fetch(`${server.url}/admin/dip?run=first`);
-      assert.equal(crossKind.status, 200);
-      await crossKind.text();
-      const response = await fetch(`${server.url}/admin/news`);
-      assert.equal(response.status, 200);
-      initialPage = await response.text();
-      assert.match(initialPage, /Öffentliche Anhörung: Wohnen &amp; Städte/);
-      assert.match(initialPage, /Committee discusses healthcare access/);
-      assert.match(initialPage, /Invalid publication date/);
-      assert.match(initialPage, /not-a-date/);
-      assert.match(initialPage, /Metadata only/);
+      assert.equal((await fetch(`${server.url}/`)).status, 200);
       assert.equal((await fetch(`${server.url}/missing`)).status, 404);
       assert.equal((await fetch(server.url, { method: "POST" })).status, 405);
       const denied = await new Promise<number | undefined>(
         (resolve, reject) => {
           get(
-            `${server.url}/admin`,
+            `${server.url}/`,
             { headers: { Host: "attacker.example" } },
             (response) => {
               response.resume();
@@ -177,20 +159,6 @@ test("PostgreSQL retains candidates and distinct discoveries; replay is idempote
         saved,
         "a restarted server replays without altering any row",
       );
-      assert.equal(
-        await (await fetch(`${server.url}/admin/news`)).text(),
-        initialPage,
-      );
-      const stuck = await prisma.processingJob.findFirstOrThrow({
-        where: { runId: "first" },
-      });
-      await prisma.processingJob.update({
-        where: { id: stuck.id },
-        data: { status: "exhausted", attempts: 5, lastError: "operator case" },
-      });
-      const jobsPage = await (await fetch(`${server.url}/admin/news`)).text();
-      assert.match(jobsPage, new RegExp(stuck.id));
-      assert.match(jobsPage, /Retry<\/button>/);
     } finally {
       await server.stop();
     }
@@ -263,25 +231,6 @@ test("PostgreSQL retains candidates and distinct discoveries; replay is idempote
     await prisma.$executeRawUnsafe(
       `DROP FUNCTION ${schema}.reject_candidate()`,
     );
-    await collect(
-      prisma,
-      "html",
-      xml.replace(
-        "Öffentliche Anhörung: Wohnen &amp; Städte",
-        "&lt;script&gt;alert(1)&lt;/script&gt;",
-      ),
-      fixtureFeed,
-    );
-    server = await startNext(env);
-    try {
-      const page = await (
-        await fetch(`${server.url}/admin/news?run=html`)
-      ).text();
-      assert.match(page, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-      assert.ok(!page.includes("<script>alert(1)</script>"));
-    } finally {
-      await server.stop();
-    }
     await prisma.$disconnect();
   } finally {
     process.env.DATABASE_URL = baseUrl;

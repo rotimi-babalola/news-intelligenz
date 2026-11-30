@@ -6,7 +6,7 @@ News Intelligenz helps immigrants living in Germany understand parliamentary act
 
 ## What works today
 
-DIP collection, local retrieval, and lazy linked-PDF processing. There is no user-facing site yet. The surfaces that exist are the `curl` and `pnpm` workflows below, the operator admin pages under `/admin`, and a read-only MCP server that lets a local LLM client search cited DIP evidence. Dated evaluation reports under [`docs/evaluation`](docs/evaluation) record the retrieval, citation and abstention measurements behind each decision.
+DIP collection, local retrieval, and lazy linked-PDF processing. There is no user-facing site yet. The surfaces that exist are the `curl` and `pnpm` workflows below, read-only source views for cited records, and a read-only MCP server that lets a local LLM client search cited DIP evidence. Dated evaluation reports under [`docs/evaluation`](docs/evaluation) record the retrieval, citation and abstention measurements behind each decision.
 
 The [current architecture](docs/architecture/phase-1-architecture.md) describes the target, and the [documentation](#documentation) list is the shortest route into the design decisions.
 
@@ -190,8 +190,10 @@ curl -X POST http://127.0.0.1:3000/api/collect-fixture \
   -d '{"runId":"f001"}'
 ```
 
-Open [the local admin page](http://127.0.0.1:3000/admin). The fixture produces two valid
-publications (German and English) and one rejected candidate.
+Open the local status report with `pnpm status:collection`. The fixture produces
+two valid publications (German and English) and one rejected candidate. Runs,
+candidates and discoveries remain in PostgreSQL; `pnpm studio` opens Prisma
+Studio when you need to inspect individual rows.
 
 Collection runs through the API, one call per feed, so each feed's results and
 failures stay visible:
@@ -208,10 +210,9 @@ failures stay visible:
 Request bodies and query strings are validated with Zod; invalid requests get
 HTTP 400 with the details, while collection failures surface as HTTP 500.
 
-Each run appears alongside the others and the
-page labels each input. Select a run to inspect its
-candidates, validation errors and discovery history. The page shows up to 100
-records per section; all records remain in PostgreSQL. Extracted article text is
+Each run appears alongside the others and remains in PostgreSQL. `pnpm status:collection`
+prints run and job counts plus exhausted jobs; all records remain inspectable in
+Prisma Studio. Extracted article text is
 versioned; feed descriptions are never retained. The app is bound to `127.0.0.1` and refuses
 non-local hosts; deployed
 authentication and hosting belong to later tickets.
@@ -240,7 +241,7 @@ publisher-scoped GUIDs or exact original URLs, without headline matching.
 Conflicting identity evidence rejects the candidate for inspection. Permitted
 article text is fetched and versioned, and resolved URLs become identity evidence.
 
-Stop the admin with Ctrl-C. `docker compose down` stops PostgreSQL while keeping
+Stop the dev server with Ctrl-C. `docker compose down` stops PostgreSQL while keeping
 its named volume; `docker compose up -d --wait` restores access to the saved data.
 Do not add `--volumes` unless you intend to delete that data. The schema is owned
 by Prisma; `pnpm exec prisma migrate reset` resets a disposable database to the
@@ -343,8 +344,8 @@ independent recovery for the two DIP endpoints. No scheduler is wired in the
 current repository. `POST /api/collect-dip` can be called manually with a
 configured `BUNDESTAG_API_KEY`, a unique `runId`, an `electoralTerm`, and
 `"source":"live"`. DIP records persist even if embedding or PDF processing
-later fails. The admin at `/admin/dip` inspects records, document references,
-jobs, and failures.
+later fails. `pnpm status:collection` inspects counts, checkpoints, gaps, and
+failed jobs.
 
 Multilingual retrieval uses local Ollama and pgvector. Linked PDFs are queued
 independently for recent document dates or on demand. Future English explainers

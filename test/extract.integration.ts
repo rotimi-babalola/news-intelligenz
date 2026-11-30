@@ -281,7 +281,8 @@ test("slow article fetch completes before the write transaction starts", async (
 
 test("operator re-extract recovers a publication stuck metadata-only", async () => {
   const { prisma, done } = await isolatedDb();
-  const { reextractPublication } = await import("../src/admin/service.js");
+  const { reextractPublication } =
+    await import("../src/operations/reextract.js");
   try {
     await collect(
       prisma,

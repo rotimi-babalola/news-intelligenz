@@ -20,7 +20,7 @@ Proceeding-centric explainers built from stored DIP evidence, not news summarisa
 
 ## Operating Context
 
-Questions arrive in German or English. DIP proceedings have a type, a deliberation state, a last activity date and ordered steps; steps link to Drucksachen and Plenarprotokolle, and cited PDF pages are stored. The reader interface is local-only today. Operators keep `/admin` and `/admin/briefs-test`.
+Questions arrive in German or English. DIP proceedings have a type, a deliberation state, a last activity date and ordered steps; steps link to Drucksachen and Plenarprotokolle, and cited PDF pages are stored. The reader interface is local-only today. Operators use `pnpm status:collection` for collection state and `pnpm test:brief` for a proceeding brief.
 
 ## Capabilities and Constraints
 

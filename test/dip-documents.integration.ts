@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { retryJob } from "../src/admin/service.js";
+import { retryJob } from "../src/operations/retry.js";
 import {
   backfillDocumentObjects,
   queueUnprocessedDocuments,
