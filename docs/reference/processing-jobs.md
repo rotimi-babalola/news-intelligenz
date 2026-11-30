@@ -111,10 +111,11 @@ existing rows needed no migration.
 
 ## Operator recovery
 
-The local admin `#jobs` section shows pending (including claimed),
-retrying and exhausted counts plus the retrying/exhausted rows with their
-last errors. Retrying jobs resume on their own; each exhausted row has a
-Retry button that resets its budget and immediately reprocesses its run.
+`pnpm status:collection` shows pending (including claimed), retrying and
+exhausted counts plus the exhausted rows with their last errors. Retrying jobs
+resume on their own; an exhausted job is retried deliberately through
+`retryJob` in `src/operations/retry.ts`, which resets its budget and immediately
+reprocesses its run.
 
 ## Service layout
 

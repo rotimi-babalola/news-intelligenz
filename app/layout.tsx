@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
-import "../src/admin.css";
 
 export const metadata: Metadata = {
   title: "Klarantwort",

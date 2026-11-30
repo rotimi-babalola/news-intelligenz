@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { retryJob } from "../src/admin/service.js";
+import { retryJob } from "../src/operations/retry.js";
 import { processNextDipEmbedding } from "../src/dip/jobs/embedding.js";
 import { enqueueDipReindex } from "../src/dip/jobs/reindex.js";
 import { collectVorgang } from "../src/dip/collection/proceedings.js";

@@ -36,7 +36,7 @@
   --ring: #1c1917;
 }
 
-/* Klarantwort reader tokens. The admin keeps the shadcn tokens above. */
+/* Klarantwort reader tokens. Tailwind/shadcn tokens stay above. */
 :root {
   --ka-canvas: #ffffff;
   --ka-ink: #212121;
@@ -79,4 +79,32 @@
   --ka-font-display:
     "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
   --ka-font-body: "Inter", Arial, ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Global fallbacks shared by the reader and the source views. */
+:root {
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+
+:focus-visible {
+  outline: 3px solid #996100;
+  outline-offset: 4px;
+}
+
+section {
+  scroll-margin-top: 140px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }
