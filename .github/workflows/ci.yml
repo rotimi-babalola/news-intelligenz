@@ -92,7 +92,7 @@ jobs:
           curl -fsS -X POST http://127.0.0.1:3000/api/collect-fixture \
             -H 'Content-Type: application/json' \
             -d '{"runId":"ci-smoke"}' | grep -q '"status":"completed"'
-          curl -fsS http://127.0.0.1:3000/admin | grep -q "News Intelligenz"
+          curl -fsS http://127.0.0.1:3000/admin | grep -q "News imports"
           [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/missing)" = "404" ]
           [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/)" = "405" ]
           [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:3000/)" = "403" ]
