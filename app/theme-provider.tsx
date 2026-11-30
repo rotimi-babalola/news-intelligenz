@@ -1,13 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   THEME_STORAGE_KEY,
   isTheme,
   resolveTheme,
-  type ResolvedTheme,
   type Theme,
-} from "../../../src/theme";
+} from "../src/theme";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -20,10 +27,9 @@ function readStoredTheme(): Theme | null {
   }
 }
 
-function applyTheme(theme: Theme): ResolvedTheme {
+function applyTheme(theme: Theme): void {
   const resolved = resolveTheme(theme, window.matchMedia(DARK_QUERY).matches);
   document.documentElement.dataset.theme = resolved;
-  return resolved;
 }
 
 type ThemeController = {
@@ -31,7 +37,16 @@ type ThemeController = {
   chooseTheme: (theme: Theme) => void;
 };
 
+const ThemeContext = createContext<ThemeController | null>(null);
+
 export function useTheme(): ThemeController {
+  const controller = useContext(ThemeContext);
+  if (!controller) throw new Error("useTheme requires ThemeProvider");
+  return controller;
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  // Theme preference belongs to the persistent app shell, across route changes.
   const [theme, setTheme] = useState<Theme>("system");
   // The inline script already painted the stored theme; this ref keeps the
   // system listener and the first apply on the same value as that paint.
@@ -61,5 +76,9 @@ export function useTheme(): ThemeController {
     }
   }, []);
 
-  return { theme, chooseTheme };
+  return (
+    <ThemeContext.Provider value={{ theme, chooseTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
 }

@@ -16,7 +16,7 @@ import {
 } from "../../../src/i18n";
 import { useLanguage } from "../../../src/i18n/use-language";
 import type { Theme } from "../../../src/theme";
-import { useTheme } from "./use-theme";
+import { useTheme } from "../../theme-provider";
 import {
   canSearch,
   currentError,

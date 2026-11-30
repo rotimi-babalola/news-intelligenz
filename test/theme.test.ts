@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import {
   THEMES,
   THEME_SCRIPT,
@@ -23,11 +24,43 @@ test("isTheme accepts exactly the listed themes", () => {
     assert.equal(isTheme(value), false, String(value));
 });
 
-test("the pre-paint script reads the same key and resolves the same values", () => {
-  assert.ok(THEME_SCRIPT.includes(JSON.stringify(THEME_STORAGE_KEY)));
-  assert.ok(THEME_SCRIPT.includes('"(prefers-color-scheme: dark)"'));
-  assert.ok(
-    THEME_SCRIPT.includes('"light"') && THEME_SCRIPT.includes('"dark"'),
-  );
-  assert.ok(THEME_SCRIPT.includes("document.documentElement.dataset.theme"));
+function runThemeScript(
+  stored: string | null,
+  prefersDark: boolean,
+  blocked = false,
+) {
+  const document = { documentElement: { dataset: { theme: "light" } } };
+  runInNewContext(THEME_SCRIPT, {
+    document,
+    localStorage: {
+      getItem(key: string) {
+        assert.equal(key, THEME_STORAGE_KEY);
+        if (blocked) throw new Error("Storage denied");
+        return stored;
+      },
+    },
+    window: {
+      matchMedia(query: string) {
+        assert.equal(query, "(prefers-color-scheme: dark)");
+        return { matches: prefersDark };
+      },
+    },
+  });
+  return document.documentElement.dataset.theme;
+}
+
+test("the pre-paint script resolves stored preferences and defaults to system", () => {
+  for (const stored of [...THEMES, null, "invalid"]) {
+    for (const prefersDark of [false, true]) {
+      assert.equal(
+        runThemeScript(stored, prefersDark),
+        resolveTheme(isTheme(stored) ? stored : "system", prefersDark),
+      );
+    }
+  }
+});
+
+test("the pre-paint script follows the system when storage access is denied", () => {
+  assert.equal(runThemeScript(null, true, true), "dark");
+  assert.equal(runThemeScript(null, false, true), "light");
 });
