@@ -49,8 +49,8 @@
     "note": "The landing flow is in place. The cited answer will render here in the next step.",
     "questionLabel": "Your question",
     "selected": {
-      "one": "1 proceeding matched.",
-      "other": "{count} proceedings matched."
+      "one": "Answering from 1 proceeding.",
+      "other": "Answering from {count} proceedings."
     },
     "missing": "No question was provided.",
     "back": "Ask another question"

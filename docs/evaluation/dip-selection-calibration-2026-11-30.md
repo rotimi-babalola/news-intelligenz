@@ -158,3 +158,7 @@ exact rather than approximate.
 - Whether the English floor holds on a larger sample; the observed margin is
   narrow.
 - Token cost per answer, once the provider exposes usage.
+- The answer shows at most three sections. The page must say how many
+  proceedings matched and let the reader reach the rest; the count and the
+  higher cap are part of the answer page, tracked on
+  [#130](https://github.com/rotimi-babalola/news-intelligenz/issues/130).

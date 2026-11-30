@@ -79,6 +79,9 @@ type ReaderGroupedAnswer = {
 - An issue that several proceedings answer never asks the reader to choose one.
   When nothing clears the evidence floor, the whole answer abstains with the
   existing limitation sentence.
+- The cap is a reading length, not a match count. The page states how many
+  proceedings matched and how many it shows, and lets the reader reach the
+  rest; it never presents the capped number as the total.
 
 The floors, cap and ranking are calibrated in
 [`docs/evaluation/dip-selection-calibration-2026-11-30.md`](../evaluation/dip-selection-calibration-2026-11-30.md).

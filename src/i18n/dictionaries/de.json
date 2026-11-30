@@ -49,8 +49,8 @@
     "note": "Der Ablauf von der Startseite ist fertig. Die belegte Antwort erscheint hier im nächsten Schritt.",
     "questionLabel": "Ihre Frage",
     "selected": {
-      "one": "1 Vorgang passt.",
-      "other": "{count} Vorgänge passen."
+      "one": "Antwort aus 1 Vorgang.",
+      "other": "Antwort aus {count} Vorgängen."
     },
     "missing": "Es wurde keine Frage übergeben.",
     "back": "Eine andere Frage stellen"
