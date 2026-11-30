@@ -80,7 +80,7 @@ Import through `../extract/index`.
 ### Shared code patterns
 
 - Export only what another file imports. Drop `export` when a symbol is used only in its own file, and delete it when nothing references it. Framework-convention exports such as `proxy` in `proxy.ts` are exceptions because the framework loads them by name.
-- Versioned records go through `captureVersion` in `src/versioning.ts`; callers supply the record writes and post-version work instead of re-implementing hash comparison and `P2002` handling.
+- Versioned records go through `captureVersion` in `src/versioning.ts`; the helper owns hash comparison and `P2002` handling and returns the version status and number. Callers own record creation, metadata writes, and post-version work.
 - Outbound fetches use `defaultFetch` and `fetchWithRedirects` from `src/url-safety.ts`. Keep permanent-failure classifiers per source: their failure sets differ, so merging them changes retry policy.
 - Isolated test databases build the schema URL with `new URL` and `searchParams`; never concatenate `?schema=`. A base `DATABASE_URL` with existing query parameters otherwise falls back to the `public` schema.
 

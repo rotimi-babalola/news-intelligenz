@@ -43,9 +43,9 @@ Completion or failure from an old owner is a no-op. Workers report `stale` (or o
 
 ## Candidate and relevance decisions
 
-A candidate's _derived_ processing state is `invalid`, `valid-unresolved`, or `resolved` from `errors` and `publicationId` (`src/import/candidate.repository.ts`, `src/import/service.ts`). Parse-invalid candidates get no job; valid feed candidates get a resolve job; a successful resolution links the publication and discovery in one transaction. Exhausted resolution leaves a valid-looking candidate without a publication, counted invalid at run finalization.
+A candidate's _derived_ processing state is `invalid`, `valid-unresolved`, or `resolved` from `errors` and `publicationId` (`src/import/db/candidates.ts`, `src/import/service.ts`). Parse-invalid candidates get no job; valid feed candidates get a resolve job; a successful resolution links the publication and discovery in one transaction. Exhausted resolution leaves a valid-looking candidate without a publication, counted invalid at run finalization.
 
-Search candidates add `accepted | uncertain | rejected` in `RelevanceReview` (`src/import/relevance.repository.ts`).
+Search candidates add `accepted | uncertain | rejected` in `RelevanceReview` (`src/import/db/relevance.ts`).
 
 | From                  | Event                    | To                    | Invariant                                                                                               |
 | --------------------- | ------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------- |

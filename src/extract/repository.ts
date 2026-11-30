@@ -45,17 +45,7 @@ export async function storeExtractedText(
     }
   }
   const hash = textHash(args.text);
-  const latest = await client.publicationVersion.findFirst({
-    where: { publicationId: args.publicationId },
-    orderBy: [{ versionNo: "desc" }],
-    select: { versionNo: true, textHash: true },
-  });
-  const latestVersion = latest
-    ? { versionNo: latest.versionNo, contentHash: latest.textHash ?? "" }
-    : null;
-  const outcome = await captureVersion(true, latestVersion, hash, {
-    // The publication exists; only its version can be new.
-    createRecord: async () => {},
+  const outcome = await captureVersion(hash, {
     createVersion: (versionNo) =>
       client.publicationVersion.create({
         data: {
@@ -73,36 +63,34 @@ export async function storeExtractedText(
         select: { versionNo: true, textHash: true },
       });
       return current
-        ? { versionNo: current.versionNo, contentHash: current.textHash ?? "" }
+        ? { versionNo: current.versionNo, contentHash: current.textHash }
         : null;
     },
-    updateRecord: () =>
-      client.publication.update({
-        where: { id: args.publicationId },
-        data: { contentAvailability: "full_text", extractionError: null },
-      }),
-    afterVersion: async () => {
-      if (!canonicalFinal) return;
-      await client.publicationIdentifier.upsert({
-        where: {
-          publisher_kind_value: {
-            publisher: args.publisher,
-            kind: "url",
-            value: canonicalFinal,
-          },
-        },
-        create: {
+  });
+  await client.publication.update({
+    where: { id: args.publicationId },
+    data: { contentAvailability: "full_text", extractionError: null },
+  });
+  if (outcome.status !== "added") return { stored: false, reason: "unchanged" };
+  if (canonicalFinal) {
+    await client.publicationIdentifier.upsert({
+      where: {
+        publisher_kind_value: {
           publisher: args.publisher,
           kind: "url",
           value: canonicalFinal,
-          publicationId: args.publicationId,
         },
-        update: {},
-      });
-    },
-  });
-  if (!outcome.versionAdded) return { stored: false, reason: "unchanged" };
-  return { stored: true, versionNo: (latest?.versionNo ?? 0) + 1 };
+      },
+      create: {
+        publisher: args.publisher,
+        kind: "url",
+        value: canonicalFinal,
+        publicationId: args.publicationId,
+      },
+      update: {},
+    });
+  }
+  return { stored: true, versionNo: outcome.versionNo };
 }
 
 export function recordExtractionFailure(

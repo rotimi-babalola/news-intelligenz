@@ -79,8 +79,8 @@ export async function storeProceedingPage(
     );
     if (outcome.created && remaining !== null)
       remainingByTerm.set(doc.wahlperiode, remaining - 1);
-    if (outcome.duplicate) continue;
-    if (outcome.versionAdded) versionsAdded += 1;
+    if (outcome.status === "duplicate") continue;
+    if (outcome.status === "added") versionsAdded += 1;
     await upsertDipCandidate(
       tx,
       runId,

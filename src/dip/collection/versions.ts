@@ -16,14 +16,14 @@ import {
 } from "../db/index";
 import type { StoredDoc, StoredStep } from "./types";
 import { contentHash, stepContentHash } from "./normalize";
-import { captureVersion, type VersionOutcome } from "../../versioning";
+import { captureVersion } from "../../versioning";
 
 export async function captureProceedingVersion(
   tx: Prisma.TransactionClient,
   runId: string,
   { doc, raw, index }: StoredDoc,
   known: boolean,
-): Promise<VersionOutcome> {
+) {
   const hash = contentHash(doc, raw);
   const sourceUpdatedAt = new Date(doc.aktualisiert);
   const data = {
@@ -36,10 +36,9 @@ export async function captureProceedingVersion(
     metadata: raw as Prisma.InputJsonValue,
     lastObservedAt: new Date(),
   };
-  const latest = await latestProceedingVersion(tx, doc.id);
-  return captureVersion(known, latest, hash, {
-    createRecord: () =>
-      createProceeding(tx, { apiId: doc.id, ...data, latestVersionNo: 1 }),
+  if (!known)
+    await createProceeding(tx, { apiId: doc.id, ...data, latestVersionNo: 1 });
+  const outcome = await captureVersion(hash, {
     createVersion: (versionNo) =>
       createProceedingVersion(tx, {
         proceedingApiId: doc.id,
@@ -50,23 +49,24 @@ export async function captureProceedingVersion(
         runId,
       }),
     latestVersion: () => latestProceedingVersion(tx, doc.id),
-    updateRecord: (versionNo) =>
-      updateProceeding(
-        tx,
-        doc.id,
-        versionNo === undefined
-          ? data
-          : { ...data, latestVersionNo: versionNo },
-      ),
-    afterVersion: (versionNo) =>
-      enqueueProceedingEmbedding(tx, {
-        runId,
-        itemIndex: index,
-        electoralTerm: doc.wahlperiode,
-        apiId: doc.id,
-        versionNo,
-      }),
   });
+  if (known)
+    await updateProceeding(
+      tx,
+      doc.id,
+      outcome.status === "added"
+        ? { ...data, latestVersionNo: outcome.versionNo }
+        : data,
+    );
+  if (outcome.status === "added")
+    await enqueueProceedingEmbedding(tx, {
+      runId,
+      itemIndex: index,
+      electoralTerm: doc.wahlperiode,
+      apiId: doc.id,
+      versionNo: outcome.versionNo,
+    });
+  return { ...outcome, created: !known };
 }
 
 export async function captureStepVersion(
@@ -74,7 +74,7 @@ export async function captureStepVersion(
   runId: string,
   { doc, raw, fundstelleRest, index }: StoredStep,
   electoralTerm: number,
-): Promise<VersionOutcome> {
+) {
   const fundstelle = { ...doc.fundstelle, ...fundstelleRest };
   const hash = stepContentHash(doc, raw, fundstelleRest);
   const sourceUpdatedAt = new Date(doc.aktualisiert);
@@ -90,10 +90,9 @@ export async function captureStepVersion(
     lastObservedAt: new Date(),
   };
   const known = await findStep(tx, doc.id);
-  const latest = await latestStepVersion(tx, doc.id);
-  return captureVersion(known !== null, latest, hash, {
-    createRecord: () =>
-      createStep(tx, { apiId: doc.id, ...data, latestVersionNo: 1 }),
+  if (!known)
+    await createStep(tx, { apiId: doc.id, ...data, latestVersionNo: 1 });
+  const outcome = await captureVersion(hash, {
     createVersion: (versionNo) =>
       createStepVersion(tx, {
         stepApiId: doc.id,
@@ -108,21 +107,22 @@ export async function captureStepVersion(
         runId,
       }),
     latestVersion: () => latestStepVersion(tx, doc.id),
-    updateRecord: (versionNo) =>
-      updateStep(
-        tx,
-        doc.id,
-        versionNo === undefined
-          ? data
-          : { ...data, latestVersionNo: versionNo },
-      ),
-    afterVersion: (versionNo) =>
-      enqueueStepEmbedding(tx, {
-        runId,
-        itemIndex: index,
-        electoralTerm,
-        apiId: doc.id,
-        versionNo,
-      }),
   });
+  if (known)
+    await updateStep(
+      tx,
+      doc.id,
+      outcome.status === "added"
+        ? { ...data, latestVersionNo: outcome.versionNo }
+        : data,
+    );
+  if (outcome.status === "added")
+    await enqueueStepEmbedding(tx, {
+      runId,
+      itemIndex: index,
+      electoralTerm,
+      apiId: doc.id,
+      versionNo: outcome.versionNo,
+    });
+  return outcome;
 }
