@@ -58,13 +58,17 @@ export const DIP_SEARCH_HNSW_MAX_SCAN_TUPLES = 20_000;
 // Scoped retrieval reserves this many eligible candidates per requested
 // proceeding, so one document-heavy proceeding cannot exhaust another's share.
 export const DIP_SEARCH_DOCUMENTS_PER_PROCEEDING = 5;
-// A reader question auto-selects a proceeding only when the best dossier's
-// strongest evidence clears this floor and leads every rival by this gap;
-// otherwise the reader chooses. Off-target top hits reached 0.545 in the
-// embedding evaluation, so the floor sits above them, at the cost of sending
-// some weak but relevant English questions to the picker.
-export const PROCEEDING_SELECTION_EVIDENCE_FLOOR = 0.58;
-export const PROCEEDING_SELECTION_EVIDENCE_GAP = 0.05;
+// A proceeding joins the reader's answer only when its strongest evidence
+// clears the floor for the question's language. The floors differ because an
+// English question is embedded against German records: on the 30 November 2026
+// calibration matrix every English abstention peaked at 0.38 and the weakest
+// English answer reached 0.48, while German answers all cleared 0.65. The old
+// shared 0.58 floor abstained on half the English questions it should answer.
+export const PROCEEDING_EVIDENCE_FLOOR = { en: 0.44, de: 0.58 } as const;
+// The most proceedings one answer reads. This is a reading-length limit, not a
+// score cut-off: in the same matrix the fourth record usually sat within 0.02
+// of the third.
+export const MULTI_PROCEEDING_LIMIT = 3;
 // Reader selection searches this many dossiers before deciding.
 export const PROCEEDING_SELECTION_LIMIT = 20;
 

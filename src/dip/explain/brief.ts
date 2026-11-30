@@ -20,6 +20,13 @@ const qualificationMessages: Record<
   },
 };
 
+export function limitationFor(
+  language: BriefLanguage,
+  status: Exclude<AnswerConfidence, "supported">,
+) {
+  return qualificationMessages[language][status];
+}
+
 export function buildBrief(
   dossier: Dossier,
   language: BriefLanguage,

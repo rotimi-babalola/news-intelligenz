@@ -48,7 +48,10 @@
     "title": "Die Antwortseite wird gerade gebaut.",
     "note": "Der Ablauf von der Startseite ist fertig. Die belegte Antwort erscheint hier im nächsten Schritt.",
     "questionLabel": "Ihre Frage",
-    "selected": "Ein Vorgang wurde ausgewählt.",
+    "selected": {
+      "one": "1 Vorgang passt.",
+      "other": "{count} Vorgänge passen."
+    },
     "missing": "Es wurde keine Frage übergeben.",
     "back": "Eine andere Frage stellen"
   }

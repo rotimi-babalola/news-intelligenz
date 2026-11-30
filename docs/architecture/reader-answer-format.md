@@ -1,6 +1,6 @@
 # Reader answer format
 
-Status: accepted shape for the reader chat in [epic #89](https://github.com/rotimi-babalola/news-intelligenz/issues/89). Implementation: [`src/reader/answer.ts`](../../src/reader/answer.ts).
+Status: accepted shape for the reader chat in [epic #89](https://github.com/rotimi-babalola/news-intelligenz/issues/89). Implementation: [`src/reader/answer.ts`](../../src/reader/answer.ts) for one proceeding, [`src/reader/grouped.ts`](../../src/reader/grouped.ts) for several.
 
 A generated brief is the operator-facing record behind an explainer: it carries internal proceeding IDs, a retrieval score, per-claim source quotes and six claim categories. The reader answer is the same evidence in the order a reader needs it, with none of the operator detail.
 
@@ -41,6 +41,47 @@ Mapping rules:
 - No retrieval score, source quote, question, or raw JSON reaches the view model.
 
 `status` follows the brief's answer confidence. `supported` means every claim category except the optional lead answer was filled and no fact was missing from the evidence. `partial` means the answer is usable but incomplete. `abstain` means no category held a supported claim.
+
+## Several proceedings
+
+One answer may cover up to three proceedings. The grouped answer keeps each
+per-proceeding answer intact and adds the answer-level status and limitation:
+
+```ts
+type ReaderGroupedAnswer = {
+  language: "en" | "de";
+  status: "supported" | "partial" | "abstain";
+  sections: Array<{
+    proceeding: {
+      apiId: string;
+      title: string | null;
+      type: string | null;
+      deliberationState: string | null;
+      lastActivity: string | null;
+    };
+    answer: ReaderAnswer;
+  }>;
+  limitation: string | null;
+};
+```
+
+- Sections appear strongest evidence first. There is no separate merge step and
+  no cross-section prose: a claim in a section is the same mapped claim the
+  single-proceeding answer would show, with the citation its brief verified.
+- A claim that repeats another section's exact source (the same step, or the
+  same page through the same step) appears once, under the first section that
+  cites it. A page reached through a different step stays separate, because its
+  attribution differs. A section left with no claims is omitted rather than
+  rendered empty.
+- Answer status: `abstain` when no section survives, `supported` when every
+  surviving section is supported, `partial` otherwise. The answer-level
+  limitation uses the same sentences as a single answer.
+- An issue that several proceedings answer never asks the reader to choose one.
+  When nothing clears the evidence floor, the whole answer abstains with the
+  existing limitation sentence.
+
+The floors, cap and ranking are calibrated in
+[`docs/evaluation/dip-selection-calibration-2026-11-30.md`](../evaluation/dip-selection-calibration-2026-11-30.md).
 
 ## When the timeline earns its place
 

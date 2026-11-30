@@ -42,6 +42,22 @@ test("ask rejects a question over 1,000 characters", async () => {
   assert.equal(await code(response), "invalid_request");
 });
 
+test("ask rejects more than three proceeding ids", async () => {
+  const response = await POST(
+    request("http://localhost:3000", {
+      question: "Housing?",
+      proceedingApiIds: ["1", "2", "3", "4"],
+    }),
+  );
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: {
+      code: "invalid_request",
+      message: "Choose at most 3 proceedings.",
+    },
+  });
+});
+
 for (const { name, url, message } of [
   {
     name: "missing",

@@ -32,16 +32,12 @@ export type LandingController = {
   language: Locale;
   messages: LandingMessages;
   error: string | null;
-  recordNote: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
   onExample: (value: string) => void;
   onLanguageChange: (language: Locale) => void;
-  onPickerOpenChange: (open: boolean) => void;
-  onChooseCandidate: (apiId: string) => void;
-  onRestoreFocus: () => HTMLElement | null;
   onCompositionStart: () => void;
   onCompositionEnd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -62,16 +58,13 @@ export function useLanding(): LandingController {
     return () => abortRef.current?.abort();
   }, []);
 
-  const goToAnswer = (
-    candidate: Candidate,
-    question: string,
-    locale: Locale,
-  ) => {
-    const params = new URLSearchParams({
-      q: question.trim(),
-      p: candidate.apiId,
-      l: locale,
-    });
+  // The landing resolves the capped set so /ask starts with the same records a
+  // cold /ask would resolve. Zero proceedings still navigates: /ask abstains
+  // with the limitation copy.
+  const goToAnswer = (proceedings: Candidate[], question: string) => {
+    const params = new URLSearchParams({ q: question.trim() });
+    for (const proceeding of proceedings) params.append("p", proceeding.apiId);
+    params.set("l", languageRef.current);
     router.push(`/ask?${params.toString()}`);
   };
 
@@ -84,7 +77,10 @@ export function useLanding(): LandingController {
       const response = await fetch("/api/select", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: query }),
+        body: JSON.stringify({
+          question: query,
+          language: languageRef.current,
+        }),
         signal: controller.signal,
       });
       const payload = (await response
@@ -101,13 +97,8 @@ export function useLanding(): LandingController {
         return;
       }
 
-      if (payload.kind === "candidates") {
-        dispatch({ type: "searchSucceeded", candidates: payload.candidates });
-        return;
-      }
-
-      dispatch({ type: "searchSelected" });
-      goToAnswer(payload.proceeding, query, languageRef.current);
+      dispatch({ type: "searchSucceeded" });
+      goToAnswer(payload.proceedings, query);
     } catch (cause) {
       if (
         controller.signal.aborted ||
@@ -144,13 +135,6 @@ export function useLanding(): LandingController {
     inputRef.current?.focus();
   };
 
-  const chooseCandidate = (apiId: string) => {
-    if (state.status !== "picker") return;
-    const candidate = state.candidates.find((item) => item.apiId === apiId);
-    if (!candidate) return;
-    goToAnswer(candidate, state.question, language);
-  };
-
   const copy = catalog[language].landing;
   const errorCode = currentError(state);
 
@@ -159,7 +143,6 @@ export function useLanding(): LandingController {
     language,
     messages: copy,
     error: errorCode ? copy.errors[errorCode] : null,
-    recordNote: copy.recordNote,
     inputRef,
     onQuestionChange: changeQuestion,
     onSubmit: (event) => {
@@ -170,11 +153,6 @@ export function useLanding(): LandingController {
     onRetry: startSearch,
     onExample: chooseExample,
     onLanguageChange: chooseLanguage,
-    onPickerOpenChange: (open) => {
-      if (!open) dispatch({ type: "pickerDismissed" });
-    },
-    onChooseCandidate: chooseCandidate,
-    onRestoreFocus: () => inputRef.current,
     onCompositionStart: () => {
       composingRef.current = true;
     },

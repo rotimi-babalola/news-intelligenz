@@ -1,6 +1,5 @@
 import styles from "../reader.module.css";
 import { Examples } from "./examples";
-import { ProceedingPicker } from "./proceeding-picker";
 import { QuestionForm } from "./question-form";
 import type { LandingController } from "./use-landing";
 
@@ -9,23 +8,17 @@ export function LandingView({
   language,
   messages,
   error,
-  recordNote,
   inputRef,
   onQuestionChange,
   onSubmit,
   onRetry,
   onExample,
   onLanguageChange,
-  onPickerOpenChange,
-  onChooseCandidate,
-  onRestoreFocus,
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
 }: LandingController) {
   const searching = state.status === "searching";
-  const pickerOpen = state.status === "picker";
-  const candidates = state.status === "picker" ? state.candidates : [];
 
   return (
     <div className={styles.page}>
@@ -94,18 +87,6 @@ export function LandingView({
           <p className={styles.footerLine}>{messages.footer}</p>
         </div>
       </footer>
-
-      <ProceedingPicker
-        open={pickerOpen}
-        question={state.question}
-        candidates={candidates}
-        language={language}
-        messages={messages}
-        recordNote={recordNote}
-        onOpenChange={onPickerOpenChange}
-        onChoose={onChooseCandidate}
-        onRestoreFocus={onRestoreFocus}
-      />
     </div>
   );
 }

@@ -48,7 +48,10 @@
     "title": "The answer page is being built.",
     "note": "The landing flow is in place. The cited answer will render here in the next step.",
     "questionLabel": "Your question",
-    "selected": "A proceeding was selected.",
+    "selected": {
+      "one": "1 proceeding matched.",
+      "other": "{count} proceedings matched."
+    },
     "missing": "No question was provided.",
     "back": "Ask another question"
   }

@@ -9,8 +9,7 @@ export type Candidate = {
 };
 
 export type SelectResponse =
-  | { kind: "selected"; proceeding: Candidate }
-  | { kind: "candidates"; candidates: Candidate[] }
+  | { kind: "resolved"; proceedings: Candidate[] }
   | { error: { code: string; message: string } };
 
 // Codes the select route can return; anything else is treated as a search failure.
@@ -30,17 +29,14 @@ export function toErrorCode(value: string | undefined): ErrorCode {
 
 export type LandingState =
   | { status: "idle"; question: string; error: ErrorCode | null }
-  | { status: "searching"; question: string }
-  | { status: "picker"; question: string; candidates: Candidate[] };
+  | { status: "searching"; question: string };
 
 export type LandingAction =
   | { type: "questionChanged"; value: string }
   | { type: "submitEmpty" }
   | { type: "searchStarted" }
-  | { type: "searchSucceeded"; candidates: Candidate[] }
-  | { type: "searchSelected" }
-  | { type: "searchFailed"; error: ErrorCode }
-  | { type: "pickerDismissed" };
+  | { type: "searchSucceeded" }
+  | { type: "searchFailed"; error: ErrorCode };
 
 export function initialLandingState(): LandingState {
   return { status: "idle", question: "", error: null };
@@ -52,8 +48,6 @@ export function landingReducer(
 ): LandingState {
   switch (action.type) {
     case "questionChanged":
-      // The picker is modal: the main field cannot change underneath it.
-      if (state.status === "picker") return state;
       return { status: "idle", question: action.value, error: null };
 
     case "submitEmpty":
@@ -67,33 +61,16 @@ export function landingReducer(
 
     case "searchSucceeded":
       if (state.status !== "searching") return state;
-      return {
-        status: "picker",
-        question: state.question,
-        candidates: action.candidates,
-      };
-
-    case "searchSelected":
-      if (state.status !== "searching") return state;
       return { status: "idle", question: state.question, error: null };
 
     case "searchFailed":
       if (state.status !== "searching") return state;
       return { status: "idle", question: state.question, error: action.error };
-
-    case "pickerDismissed":
-      if (state.status !== "picker") return state;
-      return { status: "idle", question: state.question, error: null };
   }
 }
 
 export const isSearching = (state: LandingState) =>
   state.status === "searching";
-
-export const isPickerOpen = (state: LandingState) => state.status === "picker";
-
-export const pickerCandidates = (state: LandingState) =>
-  state.status === "picker" ? state.candidates : null;
 
 export const currentError = (state: LandingState) =>
   state.status === "idle" ? state.error : null;

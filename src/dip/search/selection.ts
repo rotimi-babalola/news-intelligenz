@@ -1,35 +1,33 @@
 import {
-  PROCEEDING_SELECTION_EVIDENCE_FLOOR,
-  PROCEEDING_SELECTION_EVIDENCE_GAP,
+  MULTI_PROCEEDING_LIMIT,
+  PROCEEDING_EVIDENCE_FLOOR,
 } from "../constants";
-import type { Dossier } from "../explain/types";
+import type { BriefLanguage, Dossier } from "../explain/types";
 
 export type ProceedingSelection =
-  | { kind: "selected"; dossier: Dossier }
-  | { kind: "candidates"; dossiers: Dossier[] };
+  | { kind: "selected"; dossiers: Dossier[] }
+  | { kind: "none"; dossiers: Dossier[] };
 
-// Dossiers arrive in search order. Orphan timelines have no proceeding to
-// answer from, so they stay out of auto-selection and the candidate list.
-// The query is part of the route's call shape; the decision is score-only so
-// the same dossiers always select the same proceeding.
-export function selectProceeding(
+// Dossiers arrive in composite search order. Orphan timelines have no
+// proceeding to answer from, so they stay out. Ranked by strongest evidence
+// rather than the composite score: on the 2026-11-30 calibration matrix the
+// step, recency and activity weights moved the labelled proceeding down in 6 of
+// 13 cases and never up.
+export function selectProceedings(
   dossiers: Dossier[],
-  _query: string,
+  language: BriefLanguage,
 ): ProceedingSelection {
   const answerable = dossiers.filter((dossier) => !dossier.parentMissing);
-  const best = answerable[0];
-  // Ambiguity is about evidence, not the ranking tie-breakers: a lower-ranked
-  // dossier can hold stronger evidence than the runner-up.
-  const rivalEvidence = Math.max(
-    0,
-    ...answerable.slice(1).map((dossier) => dossier.ranking.strongestEvidence),
-  );
-  const evidenceGap = best ? best.ranking.strongestEvidence - rivalEvidence : 0;
-  if (
-    best &&
-    best.ranking.strongestEvidence >= PROCEEDING_SELECTION_EVIDENCE_FLOOR &&
-    evidenceGap >= PROCEEDING_SELECTION_EVIDENCE_GAP
-  )
-    return { kind: "selected", dossier: best };
-  return { kind: "candidates", dossiers: answerable };
+  const floor = PROCEEDING_EVIDENCE_FLOOR[language];
+  const included = answerable
+    .filter((dossier) => dossier.ranking.strongestEvidence >= floor)
+    .sort(
+      (a, b) =>
+        b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
+        a.apiId.localeCompare(b.apiId, "en", { numeric: true }),
+    )
+    .slice(0, MULTI_PROCEEDING_LIMIT);
+  return included.length
+    ? { kind: "selected", dossiers: included }
+    : { kind: "none", dossiers: answerable };
 }
