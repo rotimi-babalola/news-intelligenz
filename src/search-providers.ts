@@ -3,7 +3,7 @@ import { searchAllowedDomains, type SearchResult } from "./search";
 
 export type ProviderFetch = typeof fetch;
 
-export type ProviderOptions = {
+type ProviderOptions = {
   apiKey: string;
   limit?: number;
   startDate?: string;
@@ -11,7 +11,7 @@ export type ProviderOptions = {
   fetchFn?: ProviderFetch;
 };
 
-export type ProviderResponse = {
+type ProviderResponse = {
   results: SearchResult[];
   usage: { calls: number; costDollars?: number };
 };

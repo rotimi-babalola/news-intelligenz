@@ -5,7 +5,7 @@ import { isLocale, type Locale } from "./types";
 
 const STORAGE_KEY = "klarantwort.language";
 
-export function readStoredLocale(): Locale | null {
+function readStoredLocale(): Locale | null {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     return isLocale(stored) ? stored : null;
@@ -14,7 +14,7 @@ export function readStoredLocale(): Locale | null {
   }
 }
 
-export function rememberLocale(locale: Locale): void {
+function rememberLocale(locale: Locale): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, locale);
   } catch {
@@ -22,7 +22,7 @@ export function rememberLocale(locale: Locale): void {
   }
 }
 
-export type LanguageController = {
+type LanguageController = {
   language: Locale;
   chooseLanguage: (locale: Locale) => void;
 };

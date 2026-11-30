@@ -1,10 +1,10 @@
-export type RelevanceItem = {
+type RelevanceItem = {
   entity: "vorgang" | "vorgangsposition" | "dokument";
   apiId: string;
   page?: number | null;
 };
 
-export function relevanceKey(item: RelevanceItem) {
+function relevanceKey(item: RelevanceItem) {
   return `${item.entity}:${item.apiId}:${item.entity === "dokument" ? item.page : 0}`;
 }
 

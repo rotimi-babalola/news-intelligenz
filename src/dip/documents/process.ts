@@ -44,7 +44,7 @@ import {
 // shortcut: permanent-looking failures (missing url, unreadable PDF) use the
 // full bounded retry budget. A 404/410 or an oversized PDF exhausts at once.
 
-export type ProcessDocumentOptions = {
+type ProcessDocumentOptions = {
   fetchPdf?: typeof fetchDocumentPdf;
   extract?: PageExtractor;
   putPdf?: typeof putDocumentPdf;

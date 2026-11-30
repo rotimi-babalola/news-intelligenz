@@ -1,5 +1,5 @@
 import { database } from "../db";
-import { fetchArticleHtml } from "../extract";
+import { fetchArticleHtml } from "../extract/index";
 import { extractionJobSpec } from "../import/publication";
 import {
   drainJobs,

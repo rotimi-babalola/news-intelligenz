@@ -8,7 +8,7 @@ import { findDocumentPage, listDocumentSections } from "../db/index";
 import { headingText } from "./headings";
 import { decideSectionEvidence, type PdfEvidence } from "./section-evidence";
 
-export function inspectDocumentPdf(
+function inspectDocumentPdf(
   bytes: Buffer,
   request: {
     pages: number[];

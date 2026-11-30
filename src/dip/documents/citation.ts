@@ -74,7 +74,7 @@ function documentEligibility(reference: DocumentReference) {
 // the current variant. Each status carries the latest stored variant when one
 // exists; surfaces map the status to their published values and pick the fields
 // they show.
-export type DocumentCitation =
+type DocumentCitation =
   | { status: "unknown" }
   | {
       status: "metadata-only";

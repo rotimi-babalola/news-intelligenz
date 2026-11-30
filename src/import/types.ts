@@ -1,4 +1,4 @@
-import type { FetchResult } from "../extract";
+import type { FetchResult } from "../extract/index";
 import type { SourceRef } from "../jobs/index";
 import type { ProviderFetch } from "../search-providers";
 

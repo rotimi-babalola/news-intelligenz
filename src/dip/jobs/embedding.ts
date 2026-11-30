@@ -18,7 +18,7 @@ import { documentEmbeddingPayload, recordEmbeddingPayload } from "./identity";
 
 type Embed = (text: string) => Promise<number[]>;
 
-export type EmbeddingWorkerOptions = {
+type EmbeddingWorkerOptions = {
   embed?: Embed;
   jobId?: string;
   operation?:

@@ -9,7 +9,7 @@ const strongestFirst = (a: Dossier, b: Dossier) =>
   b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
   a.apiId.localeCompare(b.apiId, "en", { numeric: true });
 
-export type ProceedingSelection =
+type ProceedingSelection =
   | { kind: "selected"; dossiers: Dossier[] }
   | { kind: "below_floor" }
   | { kind: "parent_missing" }

@@ -6,9 +6,9 @@ import type { FetchStepPage, FetchVorgang } from "./types";
 import { collectVorgang } from "./proceedings";
 import type { FetchVorgangPage } from "./proceedings";
 
-export type SyncEndpoint = "/vorgang" | "/vorgangsposition";
+type SyncEndpoint = "/vorgang" | "/vorgangsposition";
 
-export type SyncWindow = {
+type SyncWindow = {
   start?: Date | undefined;
   end: Date;
 };
@@ -26,7 +26,7 @@ export function resolveSyncWindow(
   };
 }
 
-export type SyncDipEndpointOptions = {
+type SyncDipEndpointOptions = {
   runId: string;
   electoralTerm: number;
   now?: Date;
@@ -84,7 +84,7 @@ export async function syncDipEndpoint(
   return { window, result };
 }
 
-export type TermSyncCompleted = {
+type TermSyncCompleted = {
   endpoint: SyncEndpoint;
   electoralTerm: number;
   window: SyncWindow;
@@ -93,18 +93,18 @@ export type TermSyncCompleted = {
     | Awaited<ReturnType<typeof collectSteps>>;
 };
 
-export type TermSyncFailure = {
+type TermSyncFailure = {
   endpoint: SyncEndpoint;
   electoralTerm: number;
   error: string;
 };
 
-export type TermsSyncOutcome = {
+type TermsSyncOutcome = {
   completed: TermSyncCompleted[];
   failed: TermSyncFailure[];
 };
 
-export type SyncDipTermsOptions = {
+type SyncDipTermsOptions = {
   // Explicit term list only; historical terms are never auto-imported. A term
   // without a checkpoint gets a baseline import, the rest get overlap scans.
   terms: number[];

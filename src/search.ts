@@ -1,4 +1,4 @@
-export type SearchSubject =
+type SearchSubject =
   | "politics"
   | "employment"
   | "housing"
@@ -6,7 +6,7 @@ export type SearchSubject =
   | "education"
   | "immigration";
 
-export type SearchQuery = {
+type SearchQuery = {
   subject: SearchSubject;
   query: string;
 };
@@ -58,7 +58,7 @@ export type SearchResult = {
   rank: number;
 };
 
-export type SearchCandidate = {
+type SearchCandidate = {
   headline: string;
   originalUrl: string;
   sourceId: string;
@@ -121,7 +121,7 @@ export function publisherForSearchHost(host: string): string {
   return normalized;
 }
 
-export function publisherForSearchUrl(raw: string): string | null {
+function publisherForSearchUrl(raw: string): string | null {
   try {
     return publisherForSearchHost(new URL(raw.trim()).hostname);
   } catch {
@@ -135,7 +135,7 @@ export function filterSearchResults(results: SearchResult[]): SearchResult[] {
   return results.filter((result) => isAllowedSearchUrl(result.url));
 }
 
-export type RelevanceAssessment = {
+type RelevanceAssessment = {
   decision: "accepted" | "uncertain";
   reason: string;
 };

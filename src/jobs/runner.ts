@@ -6,11 +6,11 @@ import { completeJob, failJob } from "./settle";
 // One settled job's whole life in one value. A handler returns to succeed and
 // throws to fail with the job's retry and backoff semantics; it never settles
 // the job itself. Data a handler returns rides on the success outcome.
-export type JobOutcome<T extends object = Record<never, never>> =
+type JobOutcome<T extends object = Record<never, never>> =
   | ({ status: "succeeded"; jobId: string } & Omit<T, "status" | "jobId">)
   | { status: "retrying" | "exhausted" | "stale"; jobId: string };
 
-export type RunOptions = {
+type RunOptions = {
   limit?: number;
   failureMessage?: string;
   // Ends the pass on the first outcome that satisfies it, so a caller that

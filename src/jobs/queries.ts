@@ -1,7 +1,7 @@
 import type { PrismaClient } from "../generated/prisma/client";
 import type { SourceKind } from "./refs";
 
-export type JobFilter = "pending" | "retrying" | "exhausted" | "all";
+type JobFilter = "pending" | "retrying" | "exhausted" | "all";
 
 export async function listJobs(
   prisma: PrismaClient,

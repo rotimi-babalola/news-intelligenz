@@ -16,65 +16,14 @@ import {
 } from "../db/index";
 import type { StoredDoc, StoredStep } from "./types";
 import { contentHash, stepContentHash } from "./normalize";
-
-// Prisma's unique-violation code, used to resolve concurrent version writes.
-export function isUniqueViolation(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code: string }).code === "P2002"
-  );
-}
-
-type Outcome = { created: boolean; versionAdded: boolean; duplicate: boolean };
-
-async function captureVersion(
-  known: boolean,
-  latest: { versionNo: number; contentHash: string } | null,
-  hash: string,
-  work: {
-    createRecord: () => Promise<unknown>;
-    createVersion: (versionNo: number) => Promise<unknown>;
-    latestVersion: () => Promise<{
-      versionNo: number;
-      contentHash: string;
-    } | null>;
-    updateRecord: (versionNo?: number) => Promise<unknown>;
-    enqueueEmbedding: (versionNo: number) => Promise<unknown>;
-  },
-): Promise<Outcome> {
-  if (!known) {
-    await work.createRecord();
-    await work.createVersion(1);
-    await work.enqueueEmbedding(1);
-    return { created: true, versionAdded: true, duplicate: false };
-  }
-  if (latest?.contentHash === hash) {
-    await work.updateRecord();
-    return { created: false, versionAdded: false, duplicate: false };
-  }
-  const versionNo = (latest?.versionNo ?? 0) + 1;
-  try {
-    await work.createVersion(versionNo);
-  } catch (error) {
-    if (!isUniqueViolation(error)) throw error;
-    const current = await work.latestVersion();
-    if (!current || current.contentHash !== hash) throw error;
-    await work.updateRecord();
-    return { created: false, versionAdded: false, duplicate: true };
-  }
-  await work.updateRecord(versionNo);
-  await work.enqueueEmbedding(versionNo);
-  return { created: false, versionAdded: true, duplicate: false };
-}
+import { captureVersion, type VersionOutcome } from "../../versioning";
 
 export async function captureProceedingVersion(
   tx: Prisma.TransactionClient,
   runId: string,
   { doc, raw, index }: StoredDoc,
   known: boolean,
-): Promise<Outcome> {
+): Promise<VersionOutcome> {
   const hash = contentHash(doc, raw);
   const sourceUpdatedAt = new Date(doc.aktualisiert);
   const data = {
@@ -109,7 +58,7 @@ export async function captureProceedingVersion(
           ? data
           : { ...data, latestVersionNo: versionNo },
       ),
-    enqueueEmbedding: (versionNo) =>
+    afterVersion: (versionNo) =>
       enqueueProceedingEmbedding(tx, {
         runId,
         itemIndex: index,
@@ -125,7 +74,7 @@ export async function captureStepVersion(
   runId: string,
   { doc, raw, fundstelleRest, index }: StoredStep,
   electoralTerm: number,
-): Promise<Outcome> {
+): Promise<VersionOutcome> {
   const fundstelle = { ...doc.fundstelle, ...fundstelleRest };
   const hash = stepContentHash(doc, raw, fundstelleRest);
   const sourceUpdatedAt = new Date(doc.aktualisiert);
@@ -167,7 +116,7 @@ export async function captureStepVersion(
           ? data
           : { ...data, latestVersionNo: versionNo },
       ),
-    enqueueEmbedding: (versionNo) =>
+    afterVersion: (versionNo) =>
       enqueueStepEmbedding(tx, {
         runId,
         itemIndex: index,

@@ -37,11 +37,14 @@ const okFetchArticle = async (url: string) => ({
 });
 
 async function isolatedDb() {
-  const baseUrl = process.env.DATABASE_URL!;
+  const configured = new URL(process.env.DATABASE_URL!);
+  configured.searchParams.delete("schema");
+  const baseUrl = configured.toString();
   const admin = new pg.Pool({ connectionString: baseUrl });
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
   await admin.query(`CREATE SCHEMA ${schema}`);
-  const url = `${baseUrl}?schema=${schema}`;
+  configured.searchParams.set("schema", schema);
+  const url = configured.toString();
   process.env.DATABASE_URL = url;
   // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
   process.env.DATABASE_URL_UNPOOLED = url;

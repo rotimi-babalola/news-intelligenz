@@ -1,15 +1,6 @@
-import { createHash } from "node:crypto";
-import type { Prisma, PrismaClient } from "../generated/prisma/client";
 import type { Candidate } from "../feed";
 import type { SearchProvider } from "../search";
 import type { Feed } from "../sources";
-import { createRun, findRun } from "../run.repository";
-
-export function providerApiKey(provider: SearchProvider): string {
-  return (
-    process.env[provider === "exa" ? "EXA_API_KEY" : "TAVILY_API_KEY"] ?? ""
-  );
-}
 
 export function providerBudget(
   provider: SearchProvider,
@@ -31,20 +22,6 @@ export function providerBudget(
 
 export function monthStartUtc(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
-
-// Count reserved calls, including failed requests that may have spent allowance.
-export async function countProviderCallsSince(
-  prisma: PrismaClient | Prisma.TransactionClient,
-  provider: SearchProvider,
-  since: Date,
-) {
-  return prisma.searchProviderCall.count({
-    where: {
-      startedAt: { gte: since },
-      provider,
-    },
-  });
 }
 
 export function summarizeFeed(feed: Feed, candidates: Candidate[], limit = 3) {
@@ -71,29 +48,3 @@ export function isPermanentFailure(reason: string): boolean {
   );
 }
 
-export async function recordFeedFailure(
-  prisma: PrismaClient,
-  runId: string,
-  feed: Feed,
-  message: string,
-) {
-  const inputHash = createHash("sha256")
-    .update(`fetch-failure:${feed.id}:${feed.url}`)
-    .digest("hex");
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(8135421)`;
-    const previous = await findRun(tx, runId);
-    if (previous) return previous;
-    return createRun(tx, {
-      id: runId,
-      feedId: feed.id,
-      sourceKind: "news_feed",
-      inputHash,
-      status: "failed",
-      completedAt: new Date(),
-      validCount: 0,
-      invalidCount: 0,
-      error: message,
-    });
-  });
-}

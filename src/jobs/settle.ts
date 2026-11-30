@@ -26,7 +26,7 @@ export async function completeJob(
   });
 }
 
-export type FailOptions = {
+type FailOptions = {
   retryAfterMs?: number;
 };
 

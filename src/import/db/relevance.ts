@@ -1,8 +1,8 @@
-import type { Prisma, PrismaClient } from "../generated/prisma/client";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
-export type ReviewDecision = "accepted" | "uncertain" | "rejected";
+type ReviewDecision = "accepted" | "uncertain" | "rejected";
 
 export function upsertReview(
   client: Client,

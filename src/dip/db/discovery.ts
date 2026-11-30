@@ -43,7 +43,7 @@ export function findDipCheckpoint(
 
 // A failed window remains a gap until a successful window for the same scope
 // covers it. Run history stays intact after recovery.
-export type DipGap = {
+type DipGap = {
   runId: string;
   endpoint: string;
   electoralTerm: number | null;

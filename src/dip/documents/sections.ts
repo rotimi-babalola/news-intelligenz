@@ -6,10 +6,10 @@ import {
 } from "../db/index";
 import { isContentsPage, readHeading } from "./headings";
 
-export type DocumentSectionInput = { pageNo: number; text: string };
+type DocumentSectionInput = { pageNo: number; text: string };
 
 // One outline shape shared by detection, stored rows, and the MCP/search output.
-export type DocumentSectionView = {
+type DocumentSectionView = {
   label: string;
   title: string;
   startPage: number;

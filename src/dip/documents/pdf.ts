@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { join } from "node:path";
 import {
   FETCH_USER_AGENT,
+  defaultFetch,
   fetchWithRedirects,
   type ResolveHost,
 } from "../../url-safety";
@@ -13,7 +14,7 @@ import { MAX_PDF_BYTES, PDF_FETCH_TIMEOUT_MS } from "../constants";
 // treats every failure as a retryable document-job failure rather than a
 // collection failure.
 
-export type FetchedPdf =
+type FetchedPdf =
   { ok: true; bytes: Buffer; finalUrl: string } | { ok: false; reason: string };
 
 // 404/410 means the source never published the file at that link, and a
@@ -35,17 +36,6 @@ type PdfFetchFn = (
   headers: { get(name: string): string | null };
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
-
-function defaultFetch(
-  url: string,
-  init?: { signal: AbortSignal; headers: Record<string, string> },
-) {
-  return fetch(url, {
-    signal: init?.signal,
-    headers: init?.headers ?? {},
-    redirect: "manual",
-  });
-}
 
 async function defaultResolveHost(hostname: string): Promise<string[]> {
   const addresses = await lookup(hostname, { all: true });
@@ -85,7 +75,7 @@ export async function fetchDocumentPdf(
 export type ExtractedPage = { page: number; text: string };
 export type PageExtractor = (bytes: Buffer) => Promise<ExtractedPage[]>;
 
-export type PdfExtractorOptions = {
+type PdfExtractorOptions = {
   /** Interpreter and script are injectable so tests need no Python. */
   command?: string;
   scriptPath?: string;

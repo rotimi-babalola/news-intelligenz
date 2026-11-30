@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { PrismaClient } from "../generated/prisma/client";
 import { parseFeed, type Candidate } from "../feed";
-import { extractArticleText, fetchArticleHtml } from "../extract";
+import { extractArticleText, fetchArticleHtml } from "../extract/index";
 import {
   recordExtractionFailure,
   storeExtractedText,
@@ -30,11 +30,15 @@ import {
   type Feed,
 } from "../sources";
 import {
+  countProviderCallsSince,
   createCandidate,
   getCandidate,
+  getReview,
   listCandidatesForTally,
+  recordFeedFailure,
   updateCandidateResult,
-} from "./candidate.repository";
+  upsertReview,
+} from "./db/index";
 import {
   searchAllowedDomains,
   assessRelevance,
@@ -43,7 +47,6 @@ import {
   type SearchResult,
 } from "../search";
 import { fetchProviderResults } from "../search-providers";
-import { getReview, upsertReview } from "./relevance.repository";
 import {
   createRun,
   finalizeRun,
@@ -51,11 +54,9 @@ import {
   findRunOrThrow,
 } from "../run.repository";
 import {
-  countProviderCallsSince,
   isPermanentFailure,
   monthStartUtc,
   providerBudget,
-  recordFeedFailure,
   summarizeFeed,
 } from "./util";
 import type {
