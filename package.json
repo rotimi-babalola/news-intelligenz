@@ -47,7 +47,7 @@
     "@prisma/client": "7.10.0",
     "@tailwindcss/postcss": "^4.3.3",
     "dotenv": "^18.0.2",
-    "fast-xml-parser": "^5.12.0",
+    "fast-xml-parser": "^5.12.1",
     "fast-xml-validator": "^1.4.2",
     "next": "^16.4.6",
     "pg": "^8.23.0",
