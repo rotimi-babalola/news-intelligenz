@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   messages as catalog,
+  type DisclaimerMessages,
   type LandingMessages,
   type Locale,
 } from "../../../src/i18n";
@@ -33,6 +34,7 @@ export type LandingController = {
   state: LandingState;
   language: Locale;
   messages: LandingMessages;
+  disclaimer: DisclaimerMessages;
   theme: Theme;
   error: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -147,6 +149,7 @@ export function useLanding(): LandingController {
     state,
     language,
     messages: copy,
+    disclaimer: catalog[language].disclaimer,
     theme,
     error: errorCode ? copy.errors[errorCode] : null,
     inputRef,

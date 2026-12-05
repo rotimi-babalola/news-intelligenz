@@ -1,4 +1,5 @@
 import styles from "../reader.module.css";
+import { AiDisclaimer } from "./ai-disclaimer";
 import { Examples } from "./examples";
 import { QuestionForm } from "./question-form";
 import { ThemeMenu } from "./theme-menu";
@@ -8,6 +9,7 @@ export function LandingView({
   state,
   language,
   messages,
+  disclaimer,
   theme,
   error,
   inputRef,
@@ -103,6 +105,8 @@ export function LandingView({
           <p className={styles.footerLine}>{messages.footer}</p>
         </div>
       </footer>
+
+      <AiDisclaimer language={language} messages={disclaimer} />
     </div>
   );
 }
