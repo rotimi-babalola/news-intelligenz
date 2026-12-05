@@ -59,6 +59,7 @@ export function buildBrief(
     answerConfidence,
     retrievalRelevance: dossier.ranking.strongestEvidence,
     claims,
+    missing,
     qualification:
       missingStatement ??
       (answerConfidence === "supported"

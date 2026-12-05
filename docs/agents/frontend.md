@@ -20,6 +20,21 @@ Localization is not owned by a route group. It lives in `src/i18n` so other rout
 - **View** — `landing-view.tsx` and its focused components receive values, messages and callbacks only. No fetch, router, storage, translation lookup or business decisions. Keep each component under roughly 200 lines.
 - **Page-level state** — one `useReducer` per page. `useState` is only for genuinely local ephemeral UI, with a comment justifying it. Locale state belongs to `useLanguage`, not the page reducer.
 
+## Server-rendered answer page
+
+`/ask` is not a client flow: the URL (`q`, `l`, repeated `p`) plus the server
+answer are the page state. `app/(reader)/ask/page.tsx` resolves the record on
+the server and renders the cited answer inside a Suspense boundary. It has no
+controller, reducer or client page state. Selection and generation are shared
+with `/api/ask` through `src/reader/ask.ts` (`selectForAnswer`,
+`generateSections`); selection itself lives in the pure
+`src/reader/selection.ts` so it is testable without a database.
+
+The page is a set of server components plus small client islands for UI that
+genuinely needs the browser: collapse/expand, the scroll affordance, copy-link,
+theme, back-to-top and the pending submit state. Each `useState` in those
+islands is ephemeral and carries a comment; do not grow a page reducer here.
+
 ## Message rules
 
 - JSON holds strings, arrays, plural forms and nulls. Never functions.

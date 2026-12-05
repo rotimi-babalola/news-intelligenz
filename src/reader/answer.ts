@@ -8,6 +8,8 @@ import type {
 export type ReaderCitation = {
   label: string;
   url: string;
+  // Set only when the label contains stored German text.
+  lang?: "de";
 };
 
 export type ReaderClaim = {
@@ -24,6 +26,10 @@ export type ReaderAnswer = {
   shortAnswer?: ReaderClaim[];
   context?: ReaderClaim[];
   timeline?: ReaderClaim[];
+  // What the records say they cannot establish, kept apart from the answer.
+  unresolved?: ReaderClaim[];
+  // Requested facts the records do not state, as the generator named them.
+  missing?: string[];
   limitation: string | null;
 };
 
@@ -31,35 +37,70 @@ type Brief = ReturnType<typeof buildBrief>;
 
 const labels: Record<
   BriefLanguage,
-  { step: string; page: (page: number | undefined) => string }
+  {
+    step: string;
+    page: (
+      documentType: string | undefined,
+      page: number | undefined,
+    ) => string;
+  }
 > = {
   en: {
     step: "Proceeding step",
-    page: (page) =>
-      page === undefined ? "Document" : `Document, page ${page}`,
+    page: (documentType, page) =>
+      documentType && page !== undefined
+        ? `${documentType}, p. ${page}`
+        : page === undefined
+          ? "Document"
+          : `Document, page ${page}`,
   },
   de: {
     step: "Verfahrensschritt",
-    page: (page) =>
-      page === undefined ? "Dokument" : `Dokument, Seite ${page}`,
+    page: (documentType, page) =>
+      documentType && page !== undefined
+        ? `${documentType}, S. ${page}`
+        : page === undefined
+          ? "Dokument"
+          : `Dokument, Seite ${page}`,
   },
 };
 
-function toReaderClaim(claim: Claim, language: BriefLanguage): ReaderClaim {
+function toReaderClaim(
+  claim: Claim,
+  language: BriefLanguage,
+  stepLabels: Record<string, { text: string; translated: boolean }>,
+  documentType: string | null,
+  documentTypeLang?: "de",
+): ReaderClaim {
   const label = labels[language];
+  if (claim.citation.kind === "step") {
+    const step = stepLabels[claim.citation.stepId];
+    return {
+      text: claim.text,
+      citation: {
+        // A step with no stored label or title must not produce an empty chip.
+        label: step?.text || label.step,
+        url: claim.citation.url,
+        ...(step && !step.translated ? { lang: "de" as const } : {}),
+      },
+    };
+  }
   return {
     text: claim.text,
     citation: {
-      label:
-        claim.citation.kind === "step"
-          ? label.step
-          : label.page(claim.citation.page),
+      label: label.page(documentType ?? undefined, claim.citation.page),
       url: claim.citation.url,
+      ...(documentTypeLang ? { lang: documentTypeLang } : {}),
     },
   };
 }
 
-export function readerAnswer(brief: Brief): ReaderAnswer {
+export function readerAnswer(
+  brief: Brief,
+  stepLabels: Record<string, { text: string; translated: boolean }> = {},
+  documentType: string | null = null,
+  documentTypeLang?: "de",
+): ReaderAnswer {
   const language = brief.language;
   // The generator may repeat the lead claim in matter or stage; show it once.
   const seen = new Set<string>();
@@ -68,7 +109,15 @@ export function readerAnswer(brief: Brief): ReaderAnswer {
       const key = `${claim.text}\u0000${claim.citation.url}`;
       if (seen.has(key)) return [];
       seen.add(key);
-      return [toReaderClaim(claim, language)];
+      return [
+        toReaderClaim(
+          claim,
+          language,
+          stepLabels,
+          documentType,
+          documentTypeLang,
+        ),
+      ];
     });
   const direct = [
     ...brief.claims.answer,
@@ -85,9 +134,11 @@ export function readerAnswer(brief: Brief): ReaderAnswer {
     ...direct,
     ...(direct.length ? [] : looseSteps),
   ]);
+  // Unresolved reads first so a source repeated in documents or steps keeps its
+  // place in the unknown block instead of being deduplicated into the context.
+  const unresolved = toReaderClaims(brief.claims.unresolved);
   const context = toReaderClaims([
     ...brief.claims.documents,
-    ...brief.claims.unresolved,
     ...(direct.length ? looseSteps : []),
   ]);
   const timeline = toReaderClaims(timelineSteps);
@@ -99,6 +150,8 @@ export function readerAnswer(brief: Brief): ReaderAnswer {
     // Order only earns its place once there are at least two steps to read in
     // sequence.
     ...(timeline.length ? { timeline } : {}),
+    ...(unresolved.length ? { unresolved } : {}),
+    ...(brief.missing.length ? { missing: brief.missing } : {}),
     limitation: brief.qualification,
   };
 }
