@@ -56,6 +56,12 @@ const contrast = (foreground: string, background: string) => {
 // content are decorative and only need to be visible.
 const pairs: [string, string, string, number][] = [
   ["body text", "ink", "canvas", 4.5],
+  ["answer text", "ink", "ask-bg", 4.5],
+  ["answer muted", "muted", "ask-bg", 4.5],
+  ["answer link", "ask-link", "ask-bg", 4.5],
+  ["answer card text", "ink", "ask-card", 4.5],
+  ["answer note text", "ink", "ask-note", 4.5],
+  ["answer note muted", "muted", "ask-note", 4.5],
   ["card text", "ink", "surface", 4.5],
   ["text on ground", "ink", "stone", 4.5],
   ["muted text", "muted", "canvas", 4.5],
@@ -81,15 +87,17 @@ test("both themes define the same colour tokens", () => {
 });
 
 test("every colour used by the reader is defined", () => {
-  const module = readFileSync(
+  const modules = [
     join(root, "app", "(reader)", "reader.module.css"),
-    "utf8",
-  );
-  const used = new Set(
-    [...module.matchAll(/var\(--ka-[a-z0-9-]+\)/g)].map((match) =>
-      (match[0] as string).slice(4, -1),
-    ),
-  );
+    join(root, "app", "(reader)", "ask", "ask.module.css"),
+    join(root, "app", "(reader)", "ask", "ask-reading.module.css"),
+  ];
+  const used = new Set<string>();
+  for (const file of modules) {
+    const css = readFileSync(file, "utf8");
+    for (const match of css.matchAll(/var\(--ka-[a-z0-9-]+\)/g))
+      used.add((match[0] as string).slice(4, -1));
+  }
   for (const name of used) assert.ok(light.has(name), name);
 });
 

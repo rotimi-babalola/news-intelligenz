@@ -86,20 +86,14 @@ test("catalog leaves are strings or string arrays", () => {
 
 test("plural copy interpolates the count with Intl.PluralRules", () => {
   const en = read("en") as unknown as {
-    ask: { selected: { one: string; other: string } };
+    ask: { answering: { one: string; other: string } };
   };
   const de = read("de") as unknown as typeof en;
 
-  assert.equal(
-    plural("en", 1, en.ask.selected),
-    "Answering from 1 proceeding.",
-  );
-  assert.equal(
-    plural("en", 10, en.ask.selected),
-    "Answering from 10 proceedings.",
-  );
-  assert.equal(plural("de", 1, de.ask.selected), "Antwort aus 1 Vorgang.");
-  assert.equal(plural("de", 3, de.ask.selected), "Antwort aus 3 Vorgängen.");
+  assert.equal(plural("en", 1, en.ask.answering), "1 proceeding");
+  assert.equal(plural("en", 10, en.ask.answering), "10 proceedings");
+  assert.equal(plural("de", 1, de.ask.answering), "1 Vorgang");
+  assert.equal(plural("de", 3, de.ask.answering), "3 Vorgänge");
 });
 
 test("dates use Intl and pass unparseable values through unchanged", () => {

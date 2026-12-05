@@ -1,53 +1,88 @@
 import Link from "next/link";
-import { plural, type AskMessages, type Locale } from "../../../src/i18n";
-import styles from "../reader.module.css";
+import type { ReactNode } from "react";
+import type { AskMessages, Locale } from "../../../src/i18n";
+import styles from "./ask.module.css";
+import { AskTheme } from "./ask-theme";
 
 type AskViewProps = {
   language: Locale;
-  question: string;
-  proceedingCount: number;
   messages: AskMessages;
+  // The real page links to the same question in the other answer language.
+  // Fixtures have no second copy, so they render the current language only.
+  languageHrefs?: Record<Locale, string>;
+  // Present when the page has an 02 section to jump to.
+  skipHref?: string;
+  children: ReactNode;
 };
 
 export function AskView({
   language,
-  question,
-  proceedingCount,
   messages,
+  languageHrefs,
+  skipHref,
+  children,
 }: AskViewProps) {
   return (
     <div className={styles.page} lang={language}>
+      {skipHref ? (
+        <a className={styles.skip} href={skipHref}>
+          {messages.skipToAnswer}
+        </a>
+      ) : null}
       <header className={styles.navShell}>
         <div className={`${styles.container} ${styles.nav}`}>
           <Link className={styles.brand} href="/">
             Klarantwort
           </Link>
+          <div className={styles.controls}>
+            <div
+              className={styles.pillGroup}
+              role="group"
+              aria-label={messages.languageLabel}
+            >
+              {(["en", "de"] as const).map((option) =>
+                languageHrefs ? (
+                  <Link
+                    key={option}
+                    className={styles.pill}
+                    href={languageHrefs[option]}
+                    aria-current={option === language ? "true" : undefined}
+                  >
+                    {option.toUpperCase()}
+                  </Link>
+                ) : (
+                  <span
+                    key={option}
+                    className={`${styles.pill} ${
+                      option === language ? styles.pillActive : ""
+                    }`}
+                    aria-current={option === language ? "true" : undefined}
+                  >
+                    {option.toUpperCase()}
+                  </span>
+                ),
+              )}
+            </div>
+            <AskTheme
+              label={messages.themeLabel}
+              labels={{
+                system: messages.themeSystem,
+                light: messages.themeLight,
+                dark: messages.themeDark,
+              }}
+            />
+          </div>
         </div>
       </header>
 
-      <main className={`${styles.container} ${styles.stub}`}>
-        <h1 className={styles.stubTitle}>{messages.title}</h1>
-        <p className={styles.stubNote}>{messages.note}</p>
+      <main className={`${styles.container} ${styles.main}`}>{children}</main>
 
-        {question ? (
-          <>
-            <p className={styles.stubLabel}>{messages.questionLabel}</p>
-            <p className={styles.stubQuestion}>{question}</p>
-          </>
-        ) : (
-          <p className={styles.stubMeta}>{messages.missing}</p>
-        )}
-
-        {proceedingCount > 0 ? (
-          <p className={styles.stubMeta}>
-            {plural(language, proceedingCount, messages.selected)}
-          </p>
-        ) : null}
-
-        <Link className={styles.backLink} href="/">
-          {messages.back}
-        </Link>
-      </main>
+      <footer className={styles.footer}>
+        <div className={styles.container}>
+          <p className={styles.footerBrand}>Klarantwort</p>
+          <p className={styles.footerCopy}>{messages.footer}</p>
+        </div>
+      </footer>
     </div>
   );
 }
