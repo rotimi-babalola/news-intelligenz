@@ -1,6 +1,7 @@
 export {
   messages,
   type AskMessages,
+  type DisclaimerMessages,
   type LandingMessages,
   type Messages,
 } from "./catalog";

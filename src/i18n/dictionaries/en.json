@@ -31,14 +31,141 @@
     "footer": "Answers grounded in official DIP records."
   },
   "ask": {
-    "title": "The answer page is being built.",
-    "note": "The landing flow is in place. The cited answer will render here in the next step.",
+    "languageLabel": "Language",
+    "themeLabel": "Colour theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
     "questionLabel": "Your question",
-    "selected": {
-      "one": "Answering from 1 proceeding.",
-      "other": "Answering from {count} proceedings."
-    },
+    "back": "Ask another question",
+    "example": "DESIGN EXAMPLE · Illustrative records and citation, not verified parliamentary evidence.",
     "missing": "No question was provided.",
-    "back": "Ask another question"
+    "answerLanguage": "English answer",
+    "answering": {
+      "one": "1 proceeding",
+      "other": "{count} proceedings"
+    },
+    "showing": {
+      "one": "Showing 1 of {matched} proceedings",
+      "other": "Showing {count} of {matched} proceedings"
+    },
+    "showAll": "Show all {count}",
+    "copy": {
+      "label": "Copy question link",
+      "copied": "Link copied",
+      "failed": "Could not copy the link"
+    },
+    "record": {
+      "section": "01 / THE PROCEEDING",
+      "sectionMany": "01 / THE PROCEEDINGS",
+      "sectionNote": "The documented stage, before the answer.",
+      "typeLabel": "Type",
+      "stageLabel": "Deliberation state",
+      "lastActivityLabel": "Last stored activity",
+      "sourceLink": "View proceeding record",
+      "timelineHeading": "Documented timeline",
+      "emptyTimeline": "No steps are stored for this proceeding.",
+      "stepLink": "Open this step",
+      "stageUnknown": "No stage is documented in the record.",
+      "scrollLabel": "Proceeding record",
+      "steps": {
+        "one": "1 step",
+        "other": "{count} steps"
+      },
+      "more": "More steps",
+      "titleNote": "Official record title in German."
+    },
+    "answer": {
+      "section": "02 / YOUR CITED ANSWER",
+      "heading": "What the documents say",
+      "sourceLabel": "Source",
+      "boundary": "Grounded in the stored DIP record. Open the source beside a claim to check its context.",
+      "unknownHeading": "What remains unknown",
+      "unknownCaveat": "A proposal is not an implemented measure. This answer covers only the records available here.",
+      "missingHeading": "Requested facts the records do not state",
+      "unresolvedHeading": "What the records leave unresolved",
+      "badges": {
+        "partial": "Partial answer",
+        "missing_fact": "Missing fact",
+        "unknown_stage": "Stage unknown",
+        "abstain": "No supported answer",
+        "unprocessed_document": "Document text unavailable",
+        "generation_failed": "Answer not generated",
+        "provider_busy": "Answer service busy"
+      },
+      "outcomes": {
+        "unprocessed_document": {
+          "heading": "This document's text is not available",
+          "body": "The document is stored, but its text was not available for this answer. Open it to check the original.",
+          "action": "Open the document"
+        },
+        "unknown_stage": {
+          "heading": "The documented stage is unknown",
+          "body": "The stored record has no deliberation state. Record-level facts are still shown above."
+        },
+        "generation_failed": {
+          "heading": "This answer could not be generated",
+          "body": "The record is available, but the cited answer for this proceeding could not be generated. Try again.",
+          "action": "Try again"
+        },
+        "provider_busy": {
+          "heading": "The answer service is busy",
+          "body": "Too many answers are being generated right now. Try again in a moment.",
+          "action": "Try again"
+        },
+        "abstain": {
+          "heading": "The stored evidence cannot answer this question",
+          "body": "No supported answer was found in the available records. Try a question closer to the stored documents.",
+          "action": "Ask another question"
+        }
+      },
+      "scrollLabel": "Cited answer",
+      "claims": {
+        "one": "1 claim",
+        "other": "{count} claims"
+      },
+      "more": "More claims"
+    },
+    "pending": {
+      "section": "02 / YOUR CITED ANSWER",
+      "heading": "Preparing your cited answer",
+      "body": "Checking the stored evidence. You can already explore the record above.",
+      "retryingHeading": "Trying again…",
+      "retryingBody": "Generating a new answer from the same question and the stored evidence."
+    },
+    "failed": {
+      "section": "02 / YOUR CITED ANSWER",
+      "heading": "The answer could not be generated",
+      "body": "The proceeding and timeline are still available. Try again to generate the cited answer."
+    },
+    "retry": "Try again",
+    "followUp": {
+      "heading": "Ask another question",
+      "label": "Your question",
+      "placeholder": "Type your question",
+      "submit": "Ask",
+      "help": "Ask in German or English. Every supported claim links to its source.",
+      "asking": "Asking…",
+      "askingStatus": "Searching the stored records…"
+    },
+    "footer": "Plain-language answers from official parliamentary records. Not a complete account of German parliamentary activity.",
+    "noMatch": "No proceeding matched this question.",
+    "proceedingMissing": "The proceeding record for this timeline is missing; no answer can be offered.",
+    "proceedingNotFound": "One of the selected proceedings is no longer among the records found for this question.",
+    "actions": {
+      "collapse": "Collapse",
+      "expand": "Expand"
+    },
+    "backToTop": "Back to top",
+    "skipToAnswer": "Skip to the cited answer",
+    "searchFailed": "The question search is unavailable right now. Try again.",
+    "questionTooLong": "That question is too long. Keep it under {max} characters."
+  },
+  "disclaimer": {
+    "title": "AI assistant for parliamentary proceedings",
+    "body": "Please note that the generated answers are created from official documents, but they are not binding answers. Current AI language models can sometimes present information incorrectly. We recommend checking the linked sources.",
+    "summary": "AI-generated from official documents. Not a binding answer — check the linked sources.",
+    "dismiss": "Understood",
+    "close": "Close"
   }
 }

@@ -1,0 +1,625 @@
+/* The answer page reading surfaces: sections, record timeline, claims and
+   outcomes. The page shell lives in ask.module.css. */
+
+.section {
+  border-top: 1px solid var(--ka-hairline);
+  scroll-margin-top: calc(var(--ask-nav) + 12px);
+}
+
+.answerSection {
+  margin-top: 56px;
+}
+
+.sectionBar {
+  position: sticky;
+  top: var(--ask-nav);
+  z-index: 20;
+  padding: 12px 0 8px;
+  background: var(--ka-ask-bg);
+}
+
+.sectionBarTop {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sectionBarActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.sectionNote {
+  color: var(--ka-muted);
+  font-size: 13px;
+  text-align: right;
+}
+
+.sectionMeta {
+  color: var(--ka-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  border-color: var(--ka-ask-link);
+  color: var(--ka-ask-link);
+}
+
+.scrollWrap {
+  position: relative;
+}
+
+.scrollWrap[hidden] {
+  display: none;
+}
+
+.scrollWrap[data-tone="card"] {
+  --scroll-fade: var(--ka-ask-card);
+}
+
+.scrollWrap[data-tone="page"] {
+  --scroll-fade: var(--ka-ask-bg);
+}
+
+.scrollArea {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ka-slate) transparent;
+}
+
+.scrollArea:focus-visible {
+  outline: 2px solid var(--ka-focus);
+  outline-offset: -2px;
+}
+
+.scrollArea::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scrollArea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollArea::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--ka-slate);
+}
+
+.scrollFade {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 0;
+  height: 64px;
+  background: linear-gradient(to bottom, transparent, var(--scroll-fade));
+  pointer-events: none;
+}
+
+.moreButton {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--ka-ink) 12%, transparent);
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.moreButton:hover {
+  border-color: var(--ka-ask-link);
+  color: var(--ka-ask-link);
+}
+
+.sectionBody {
+  max-height: var(--ask-body-max);
+  padding: 18px 4px 12px;
+}
+
+.sectionBodyPlain {
+  padding: 18px 0 0;
+}
+
+.sectionBodyPlain[hidden] {
+  display: none;
+}
+
+.timelineScroll {
+  max-height: var(--ask-timeline-max);
+  margin-top: 18px;
+  padding-right: 4px;
+  padding-bottom: 12px;
+}
+
+.dossiers {
+  display: grid;
+  gap: 16px;
+}
+
+.dossier {
+  padding: 32px;
+  border-radius: 14px;
+  background: var(--ka-ask-card);
+}
+
+.dossierTitleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.langTag {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 4px;
+  color: var(--ka-muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.titleNote {
+  margin-top: 6px;
+  color: var(--ka-muted);
+  font-size: 12px;
+}
+
+.dossierTitle {
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.fact {
+  min-width: 0;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 28px;
+}
+
+.factLabel {
+  color: var(--ka-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.factValue {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.recordLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 20px;
+  color: var(--ka-ask-link);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.timelineHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid color-mix(in oklab, var(--ka-ink) 12%, transparent);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.timelineCount {
+  color: var(--ka-muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.timeline {
+  position: relative;
+  margin-top: 0;
+}
+
+.timeline::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: 20px;
+  left: 13px;
+  width: 1px;
+  background: color-mix(in oklab, var(--ka-ink) 16%, transparent);
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 0;
+}
+
+.stepBody {
+  min-width: 0;
+}
+
+.stepNumber {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  margin-top: 2px;
+  border: 1px solid color-mix(in oklab, var(--ka-ink) 22%, transparent);
+  border-radius: 999px;
+  background: var(--ka-ask-card);
+  color: var(--ka-muted);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.stepDate {
+  color: var(--ka-muted);
+  font-size: 12px;
+}
+
+.stepTitle {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.stepLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ka-ask-link);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty {
+  margin-top: 16px;
+  color: var(--ka-muted);
+  font-size: 14px;
+}
+
+.answerTitle {
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.badge {
+  flex: none;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in oklab, var(--ka-error) 38%, transparent);
+  border-radius: 999px;
+  color: var(--ka-error);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.answerBody {
+  margin-top: 28px;
+}
+
+.sectionBody > .answerBody:first-child {
+  margin-top: 0;
+}
+
+.answerProceeding {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.answerProceedingTitle {
+  font-size: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.claims {
+  border-top: 1px solid var(--ka-hairline);
+}
+
+.claim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--ka-hairline);
+}
+
+.claimText {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.cite {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  align-self: start;
+  justify-self: end;
+  color: var(--ka-ask-link);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: right;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.citeLabel {
+  min-width: 0;
+}
+
+.citeIndex {
+  color: var(--ka-muted);
+}
+
+.unknown {
+  margin-top: 24px;
+  padding: 28px;
+  border-radius: 10px;
+  background: var(--ka-ask-note);
+}
+
+.unknownEyebrow {
+  color: var(--ka-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.unknownBody {
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.unknownListTitle {
+  margin-top: 18px;
+  color: var(--ka-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.missingList {
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.missingList li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.missingList li::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  color: var(--ka-muted);
+}
+
+.unknown .claims {
+  border-top: 0;
+}
+
+.unknown .claim {
+  grid-template-columns: minmax(0, 1fr) 200px;
+  padding: 10px 0;
+  border-bottom: 0;
+}
+
+.unknown .claimText {
+  font-size: 15px;
+}
+
+.caveat {
+  margin-top: 18px;
+  color: var(--ka-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.boundary {
+  margin-top: 18px;
+  color: var(--ka-muted);
+  font-size: 12px;
+}
+
+.outcome {
+  padding: 28px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 12px;
+  background: var(--ka-ask-card);
+}
+
+.outcomeTitle {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.outcomeBody {
+  margin-top: 10px;
+  color: var(--ka-muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.outcomeAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 18px;
+  padding: 0 16px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  color: var(--ka-ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.outcomeAction:hover {
+  border-color: var(--ka-ask-link);
+  color: var(--ka-ask-link);
+}
+
+.pending {
+  min-height: 240px;
+  padding-top: 20px;
+}
+
+.pendingTitle {
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.pendingBody {
+  max-width: 640px;
+  margin-top: 12px;
+  color: var(--ka-muted);
+  font-size: 15px;
+}
+
+.progress {
+  position: relative;
+  width: min(420px, 100%);
+  height: 3px;
+  margin-top: 28px;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ka-ink) 10%, transparent);
+}
+
+.progressBar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--ka-ask-link);
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressBar {
+    animation: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .sectionBar {
+    padding: 10px 0 6px;
+  }
+  .sectionBarTop {
+    align-items: flex-start;
+  }
+  .sectionBarActions {
+    gap: 8px;
+  }
+  .sectionNote {
+    text-align: left;
+  }
+  .sectionBody {
+    padding: 12px 2px 2px;
+  }
+  .answerSection {
+    margin-top: 40px;
+  }
+  .dossier {
+    padding: 20px;
+  }
+  .dossierTitle {
+    font-size: 22px;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .claim,
+  .unknown .claim {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .cite {
+    justify-self: start;
+    text-align: left;
+  }
+  .unknown {
+    padding: 20px;
+  }
+}

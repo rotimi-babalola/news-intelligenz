@@ -64,6 +64,12 @@
   --ka-gutter: clamp(20px, 4vw, 64px);
   --ka-nav-h: 72px;
 
+  /* The answer page reads narrower and warmer than the landing page. */
+  --ka-ask-bg: #f7f6f3;
+  --ka-ask-card: #eae7e0;
+  --ka-ask-note: #eef2fb;
+  --ka-ask-link: #2f5fd0;
+
   --ka-font-display:
     "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
   --ka-font-body: "Inter", Arial, ui-sans-serif, system-ui, sans-serif;
@@ -98,6 +104,11 @@
   --ka-warn: #f3d59a;
   --ka-warn-surface: #2b2318;
   --ka-warn-line: #6a5326;
+
+  --ka-ask-bg: #0e0f12;
+  --ka-ask-card: #15161a;
+  --ka-ask-note: #1a1c24;
+  --ka-ask-link: #9db4ff;
 }
 
 /* Global fallbacks shared by the reader and the source views. */

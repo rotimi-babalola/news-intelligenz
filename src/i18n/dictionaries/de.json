@@ -31,14 +31,141 @@
     "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."
   },
   "ask": {
-    "title": "Die Antwortseite wird gerade gebaut.",
-    "note": "Der Ablauf von der Startseite ist fertig. Die belegte Antwort erscheint hier im nächsten Schritt.",
+    "languageLabel": "Sprache",
+    "themeLabel": "Farbschema",
+    "themeSystem": "System",
+    "themeLight": "Hell",
+    "themeDark": "Dunkel",
     "questionLabel": "Ihre Frage",
-    "selected": {
-      "one": "Antwort aus 1 Vorgang.",
-      "other": "Antwort aus {count} Vorgängen."
+    "back": "Andere Frage stellen",
+    "example": "DESIGNBEISPIEL · Beispielhafte Datensätze und Quellen, keine geprüften parlamentarischen Belege.",
+    "missing": "Es wurde keine Frage eingegeben.",
+    "answerLanguage": "Deutsche Antwort",
+    "answering": {
+      "one": "1 Vorgang",
+      "other": "{count} Vorgänge"
     },
-    "missing": "Es wurde keine Frage übergeben.",
-    "back": "Eine andere Frage stellen"
+    "showing": {
+      "one": "1 von {matched} Vorgängen wird gezeigt",
+      "other": "{count} von {matched} Vorgängen werden gezeigt"
+    },
+    "showAll": "Alle {count} anzeigen",
+    "copy": {
+      "label": "Frage-Link kopieren",
+      "copied": "Link kopiert",
+      "failed": "Der Link konnte nicht kopiert werden"
+    },
+    "record": {
+      "section": "01 / DER VORGANG",
+      "sectionMany": "01 / DIE VORGÄNGE",
+      "sectionNote": "Der dokumentierte Stand, vor der Antwort.",
+      "typeLabel": "Typ",
+      "stageLabel": "Beratungsstand",
+      "lastActivityLabel": "Letzte gespeicherte Aktivität",
+      "sourceLink": "Vorgang öffnen",
+      "timelineHeading": "Dokumentierter Verlauf",
+      "emptyTimeline": "Für diesen Vorgang sind keine Schritte gespeichert.",
+      "stepLink": "Diesen Schritt öffnen",
+      "stageUnknown": "Im Datensatz ist kein Beratungsstand dokumentiert.",
+      "scrollLabel": "Vorgang und Verlauf",
+      "steps": {
+        "one": "1 Schritt",
+        "other": "{count} Schritte"
+      },
+      "more": "Weitere Schritte",
+      "titleNote": "Amtlicher Titel auf Deutsch."
+    },
+    "answer": {
+      "section": "02 / IHRE BELEGTE ANTWORT",
+      "heading": "Was die Dokumente sagen",
+      "sourceLabel": "Quelle",
+      "boundary": "Grundlage ist der gespeicherte DIP-Datensatz. Öffnen Sie die Quelle neben einer Aussage, um den Kontext zu prüfen.",
+      "unknownHeading": "Was offen bleibt",
+      "unknownCaveat": "Ein Vorschlag ist keine umgesetzte Maßnahme. Diese Antwort deckt nur die verfügbaren Datensätze ab.",
+      "missingHeading": "Gefragte Angaben, die die Datensätze nicht nennen",
+      "unresolvedHeading": "Was die Datensätze offenlassen",
+      "badges": {
+        "partial": "Teilweise Antwort",
+        "missing_fact": "Angabe fehlt",
+        "unknown_stage": "Stand unbekannt",
+        "abstain": "Keine belegte Antwort",
+        "unprocessed_document": "Dokumenttext nicht verfügbar",
+        "generation_failed": "Antwort nicht erzeugt",
+        "provider_busy": "Antwortdienst ausgelastet"
+      },
+      "outcomes": {
+        "unprocessed_document": {
+          "heading": "Der Text dieses Dokuments ist nicht verfügbar",
+          "body": "Das Dokument ist gespeichert, aber sein Text stand für diese Antwort nicht zur Verfügung. Öffnen Sie es, um das Original zu prüfen.",
+          "action": "Dokument öffnen"
+        },
+        "unknown_stage": {
+          "heading": "Der dokumentierte Beratungsstand ist unbekannt",
+          "body": "Im gespeicherten Datensatz fehlt der Beratungsstand. Die übrigen Angaben zum Vorgang stehen weiterhin oben."
+        },
+        "generation_failed": {
+          "heading": "Diese Antwort konnte nicht erzeugt werden",
+          "body": "Der Vorgang ist verfügbar, aber die belegte Antwort zu diesem Vorgang konnte nicht erzeugt werden. Versuchen Sie es erneut.",
+          "action": "Erneut versuchen"
+        },
+        "provider_busy": {
+          "heading": "Der Antwortdienst ist ausgelastet",
+          "body": "Gerade werden zu viele Antworten erzeugt. Versuchen Sie es gleich noch einmal.",
+          "action": "Erneut versuchen"
+        },
+        "abstain": {
+          "heading": "Die gespeicherten Belege beantworten diese Frage nicht",
+          "body": "In den verfügbaren Unterlagen wurde keine belegbare Antwort gefunden. Versuchen Sie eine Frage näher an den gespeicherten Dokumenten.",
+          "action": "Andere Frage stellen"
+        }
+      },
+      "scrollLabel": "Belegte Antwort",
+      "claims": {
+        "one": "1 Aussage",
+        "other": "{count} Aussagen"
+      },
+      "more": "Weitere Aussagen"
+    },
+    "pending": {
+      "section": "02 / IHRE BELEGTE ANTWORT",
+      "heading": "Die belegte Antwort wird vorbereitet",
+      "body": "Die gespeicherten Belege werden geprüft. Sie können den Vorgang bereits einsehen.",
+      "retryingHeading": "Erneuter Versuch…",
+      "retryingBody": "Aus derselben Frage und den gespeicherten Belegen wird eine neue Antwort erzeugt."
+    },
+    "failed": {
+      "section": "02 / IHRE BELEGTE ANTWORT",
+      "heading": "Die Antwort konnte nicht erstellt werden",
+      "body": "Vorgang und Verlauf sind weiterhin verfügbar. Versuchen Sie es erneut, um die belegte Antwort zu erstellen."
+    },
+    "retry": "Erneut versuchen",
+    "followUp": {
+      "heading": "Andere Frage stellen",
+      "label": "Ihre Frage",
+      "placeholder": "Frage eingeben",
+      "submit": "Fragen",
+      "help": "Fragen Sie auf Deutsch oder Englisch. Jede belegte Aussage nennt ihre Quelle.",
+      "asking": "Suche läuft…",
+      "askingStatus": "Die gespeicherten Vorgänge werden durchsucht…"
+    },
+    "footer": "Verständliche Antworten aus amtlichen Parlamentsdaten. Kein vollständiges Abbild der parlamentarischen Arbeit.",
+    "noMatch": "Kein Vorgang passt zu dieser Frage.",
+    "proceedingMissing": "Der Vorgang zu dieser Chronologie fehlt; es kann keine Antwort angeboten werden.",
+    "proceedingNotFound": "Einer der ausgewählten Vorgänge ist nicht mehr unter den zu dieser Frage gefundenen Datensätzen.",
+    "actions": {
+      "collapse": "Einklappen",
+      "expand": "Ausklappen"
+    },
+    "backToTop": "Nach oben",
+    "skipToAnswer": "Zur belegten Antwort springen",
+    "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
+    "questionTooLong": "Die Frage ist zu lang. Verwenden Sie höchstens {max} Zeichen."
+  },
+  "disclaimer": {
+    "title": "KI-Assistent für parlamentarische Vorgänge",
+    "body": "Bitte beachten Sie, dass die generierten Antworten zwar aus offiziellen Dokumenten erstellt wurden, aber keine verbindliche Antwort darstellen. Aktuelle KI-Sprachmodelle können zuweilen Informationen inkorrekt aufbereiten. Wir empfehlen, die verlinkten Quellenangaben zu überprüfen.",
+    "summary": "KI-generiert aus amtlichen Dokumenten. Keine verbindliche Antwort — prüfen Sie die verlinkten Quellen.",
+    "dismiss": "Verstanden",
+    "close": "Schließen"
   }
 }
