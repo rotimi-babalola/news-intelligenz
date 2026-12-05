@@ -72,12 +72,24 @@ export function embeddingInput(
 
 let billedTokens = 0;
 let unmeteredRequests = 0;
+let cachedQueries = 0;
+
+// A repeated question should not pay for its query embedding again. Process
+// local: a multi-instance deployment needs a shared cache (see #134). Bounded
+// FIFO is enough because the working set is a reader session, not the corpus.
+const QUERY_EMBEDDING_CACHE_LIMIT = 500;
+const queryEmbeddings = new Map<string, number[]>();
+
+function queryKey(text: string, indexId: string) {
+  return `${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
+}
 
 export function embeddingCost() {
   const price = Number(process.env.EMBEDDING_PRICE_PER_MILLION_TOKENS);
   return {
     billedTokens,
     unmeteredRequests,
+    cachedQueries,
     estimatedCost:
       unmeteredRequests === 0 && Number.isFinite(price) && price > 0
         ? (billedTokens * price) / 1_000_000
@@ -104,6 +116,14 @@ export async function embedText(
   kind: "query" | "document" = "document",
 ): Promise<number[]> {
   const config = embeddingConfig();
+  const cacheKey = kind === "query" ? queryKey(text, config.indexId) : null;
+  if (cacheKey) {
+    const cached = queryEmbeddings.get(cacheKey);
+    if (cached) {
+      cachedQueries++;
+      return cached;
+    }
+  }
   if (config.baseUrl === "https://api.openai.com/v1" && !config.apiKey)
     throw new Error("OPENAI_API_KEY or EMBEDDING_API_KEY is required");
   const port = Number(process.env.OLLAMA_PORT || "11434");
@@ -172,5 +192,12 @@ export async function embedText(
   if (typeof body.usage?.total_tokens === "number")
     billedTokens += body.usage.total_tokens;
   else unmeteredRequests++;
+  if (cacheKey) {
+    if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
+      const oldest = queryEmbeddings.keys().next().value;
+      if (oldest !== undefined) queryEmbeddings.delete(oldest);
+    }
+    queryEmbeddings.set(cacheKey, embedding!);
+  }
   return embedding!;
 }
