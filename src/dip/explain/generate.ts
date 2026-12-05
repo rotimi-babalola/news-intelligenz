@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "../../generated/prisma/client";
+import { singleFlight } from "../../in-flight";
 import {
   BRIEF_ASSEMBLY_VERSION,
   MAX_BRIEF_QUESTION_LENGTH,
@@ -26,7 +27,11 @@ import {
   matchesDossier,
   type DocumentVariants,
 } from "./evidence";
-import { chatCompletionsProvider, type ExplainerProvider } from "./provider";
+import {
+  chatCompletionsProvider,
+  explainUsage,
+  type ExplainerProvider,
+} from "./provider";
 import type { BriefLanguage, Dossier } from "./types";
 
 type BriefRequest = {
@@ -103,12 +108,51 @@ export async function generateProceedingBrief(
       ]),
     )
     .digest("hex");
+  // Identical questions arriving together share one generation. Process-local:
+  // a multi-instance deployment needs a shared lock (see #134).
+  return singleFlight(key, () =>
+    generateOnce({
+      prisma,
+      key,
+      question,
+      language,
+      dossier,
+      provider,
+      current,
+      variants,
+    }),
+  );
+}
+
+// The generation itself, outside the coalescing wrapper so this file reads as
+// validate → key → share one run.
+async function generateOnce({
+  prisma,
+  key,
+  question,
+  language,
+  dossier,
+  provider,
+  current,
+  variants,
+}: {
+  prisma: PrismaClient;
+  key: string;
+  question: string;
+  language: BriefLanguage;
+  dossier: Dossier;
+  provider: ExplainerProvider;
+  current: NonNullable<Awaited<ReturnType<typeof getProceeding>>>;
+  variants: DocumentVariants;
+}) {
   const cached = await findProceedingBrief(prisma, key);
   if (cached)
     return {
       ...(cached.answer as ReturnType<typeof buildBrief>),
       retrievalRelevance: dossier.ranking.strongestEvidence,
     };
+  const startedAt = Date.now();
+  const usageBefore = explainUsage();
   const { evidence, documentVersions } = await collectEvidence(
     prisma,
     current,
@@ -161,7 +205,10 @@ export async function generateProceedingBrief(
         await provider.selectAnswer({
           question: question.trim(),
           language,
-          claims: candidates.map(({ id, claim }) => ({ id, text: claim.text })),
+          claims: candidates.map(({ id, claim }) => ({
+            id,
+            text: claim.text,
+          })),
         }),
       );
   }
@@ -195,5 +242,26 @@ export async function generateProceedingBrief(
     missing,
   );
   await saveProceedingBrief(prisma, key, dossier.apiId, language, answer);
+  const usageAfter = explainUsage();
+  // Prefer the provider's own total so concurrent briefs do not mix; fall
+  // back to the process delta for a provider that does not meter itself.
+  const usage = provider.usage?.() ?? {
+    calls: usageAfter.calls - usageBefore.calls,
+    promptTokens: usageAfter.promptTokens - usageBefore.promptTokens,
+    completionTokens:
+      usageAfter.completionTokens - usageBefore.completionTokens,
+    unmeteredCalls: usageAfter.unmeteredCalls - usageBefore.unmeteredCalls,
+  };
+  // No raw question: the hash is enough to correlate a slow or costly brief.
+  console.info(
+    JSON.stringify({
+      event: "proceeding_brief",
+      apiId: dossier.apiId,
+      language,
+      questionHash: key.slice(0, 12),
+      durationMs: Date.now() - startedAt,
+      ...usage,
+    }),
+  );
   return answer;
 }

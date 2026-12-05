@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { RateLimitedError } from "../src/jobs/index.js";
+import {
+  chatCompletionsProvider,
+  explainUsage,
+} from "../src/dip/explain/provider.js";
+
+const ENV_KEYS = [
+  "EXPLAIN_MODEL",
+  "EXPLAIN_FAST_MODEL",
+  "EXPLAIN_BASE_URL",
+  "EXPLAIN_API_KEY",
+] as const;
+
+function configure(t: { after: (fn: () => void) => void }) {
+  const previous = ENV_KEYS.map((key) => [key, process.env[key]] as const);
+  const previousFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = previousFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  process.env.EXPLAIN_MODEL = "main-model";
+  process.env.EXPLAIN_FAST_MODEL = "fast-model";
+  process.env.EXPLAIN_BASE_URL = "http://127.0.0.1:1";
+  process.env.EXPLAIN_API_KEY = "test-key";
+}
+
+test("auxiliary calls use the fast model and every call is metered", async (t) => {
+  configure(t);
+  const models: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    models.push(body.model);
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: "{}" } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  const provider = chatCompletionsProvider();
+  const before = explainUsage();
+  await provider.generate({ question: "q", language: "en", evidence: [] });
+  await provider.translate({ language: "en", pages: [] });
+  const after = explainUsage();
+
+  assert.deepEqual(models, ["main-model", "fast-model"]);
+  assert.equal(after.calls - before.calls, 2);
+  assert.equal(after.promptTokens - before.promptTokens, 20);
+  assert.equal(after.completionTokens - before.completionTokens, 10);
+  assert.deepEqual(provider.usage?.(), {
+    calls: 2,
+    promptTokens: 20,
+    completionTokens: 10,
+    unmeteredCalls: 0,
+  });
+});
+
+test("a provider 429 carries Retry-After instead of a generic failure", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    new Response("", { status: 429, headers: { "retry-after": "2" } });
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.verify({ language: "en", evidence: [], claims: [] }),
+    (error) =>
+      error instanceof RateLimitedError && error.retryAfterMs === 2_000,
+  );
+});
