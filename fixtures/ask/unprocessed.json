@@ -1,0 +1,160 @@
+{
+  "question": "How should electricity grid charges be reorganised from 2029?",
+  "language": "en",
+  "matched": 11,
+  "note": "A stored document reference has no fetched page text.",
+  "dossiers": [
+    {
+      "apiId": "336979",
+      "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+      "type": "Legislation",
+      "stage": "Rejected",
+      "lastActivity": "2026-11-12T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/336979",
+      "steps": [
+        {
+          "apiId": "696227",
+          "label": "Bill",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-07-07T00:00:00.000Z",
+          "url": "/source/step/696227",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/069/2106914.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "696744",
+          "label": "First reading",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-07-09T00:00:00.000Z",
+          "url": "/source/step/696744",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21089.pdf#P.10968",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "703813",
+          "label": "Recommendation and report",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-11-11T00:00:00.000Z",
+          "url": "/source/step/703813",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/091/2109137.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "703966",
+          "label": "Second reading",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-11-12T00:00:00.000Z",
+          "url": "/source/step/703966",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21108.pdf#P.13653",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/696227"
+    }
+  ],
+  "sections": [
+    {
+      "proceeding": {
+        "apiId": "336979",
+        "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+        "type": "Legislation",
+        "deliberationState": "Rejected",
+        "lastActivity": "2026-11-12T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "12 Nov 2026 · Latest documented step: Second Reading",
+              "quote": "2026-11-12T00:00:00.000Z | BT | 2. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703966",
+                "kind": "step",
+                "stepId": "703966"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "Draft of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in July 2026",
+              "quote": "2026-07-07T00:00:00.000Z | BT | Gesetzentwurf | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696227",
+                "kind": "step",
+                "stepId": "696227"
+              }
+            },
+            {
+              "text": "First consultation of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in July 2026",
+              "quote": "2026-07-09T00:00:00.000Z | BT | 1. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696744",
+                "kind": "step",
+                "stepId": "696744"
+              }
+            },
+            {
+              "text": "Recommendation for resolution and report on the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in November 2026",
+              "quote": "2026-11-11T00:00:00.000Z | BT | Beschlussempfehlung und Bericht | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703813",
+                "kind": "step",
+                "stepId": "703813"
+              }
+            },
+            {
+              "text": "Second consultation of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in November 2026",
+              "quote": "2026-11-12T00:00:00.000Z | BT | 2. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703966",
+                "kind": "step",
+                "stepId": "703966"
+              }
+            }
+          ],
+          "answer": [],
+          "matter": [
+            {
+              "text": "The proceeding concerns Act Amending the Renewable Energy Sources Act and Further Regulations for the Implementation of Union Law Requirements in the Electricity Sector.",
+              "quote": "2026-07-07T00:00:00.000Z | BT | Gesetzentwurf | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696227",
+                "kind": "step",
+                "stepId": "696227"
+              }
+            }
+          ],
+          "documents": [],
+          "unresolved": []
+        },
+        "missing": ["specific reorganization methods"],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not contain the requested facts: specific reorganization methods.",
+        "proceedingApiId": "336979",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.48670773345299034
+      },
+      "stepLabels": {
+        "696227": {
+          "text": "Bill",
+          "translated": true
+        },
+        "696744": {
+          "text": "First reading",
+          "translated": true
+        },
+        "703813": {
+          "text": "Recommendation and report",
+          "translated": true
+        },
+        "703966": {
+          "text": "Second reading",
+          "translated": true
+        }
+      },
+      "reason": "unprocessed_document"
+    }
+  ]
+}

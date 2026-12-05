@@ -1,0 +1,109 @@
+{
+  "question": "How should electricity grid charges be reorganised from 2029?",
+  "language": "en",
+  "matched": 11,
+  "note": "The generator names a requested fact the records do not state.",
+  "dossiers": [
+    {
+      "apiId": "340178",
+      "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+      "type": "Written question",
+      "stage": "Answered",
+      "lastActivity": "2026-10-02T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/340178",
+      "steps": [
+        {
+          "apiId": "701442",
+          "label": "Written question/answer",
+          "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+          "date": "2026-10-02T00:00:00.000Z",
+          "url": "/source/step/701442",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/701442"
+    }
+  ],
+  "sections": [
+    {
+      "proceeding": {
+        "apiId": "340178",
+        "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+        "type": "Written question",
+        "deliberationState": "Answered",
+        "lastActivity": "2026-10-02T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "2 Oct 2026 · Latest documented step: Written question/Written answer",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "2 Oct 2026 · A proceeding step is documented.",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "answer": [],
+          "matter": [
+            {
+              "text": "The proceeding concerns Development of electricity grid charges until 2045.",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "documents": [
+            {
+              "text": "There is no reliable forecast from the Federal Government regarding the development of electricity grid charges until 2045, as they depend on various variable factors.",
+              "quote": "Eine belastbare Prognose der Bundesregierung zur Entwicklung der \nStromnetzentgelte bis zum Jahr 2045 liegt nicht vor.",
+              "citation": {
+                "url": "/source/document/291288?page=48&step=701442",
+                "kind": "page",
+                "page": 48,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf#page=48",
+                "stepId": "701442",
+                "referenceId": "291288"
+              }
+            }
+          ],
+          "unresolved": []
+        },
+        "missing": [
+          "Specific reorganisation measures for electricity grid charges from 2029"
+        ],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not contain the requested facts: Specific reorganisation measures for electricity grid charges from 2029.",
+        "proceedingApiId": "340178",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.5646778301182462
+      },
+      "stepLabels": {
+        "701442": {
+          "text": "Written question/answer",
+          "translated": true
+        }
+      },
+      "reason": "missing_fact"
+    }
+  ]
+}
