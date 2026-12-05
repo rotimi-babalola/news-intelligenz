@@ -1,0 +1,415 @@
+{
+  "question": "How should electricity grid charges be reorganised from 2029?",
+  "language": "en",
+  "matched": 11,
+  "note": "Three pinned proceedings with unprocessed, missing-fact and partial reasons.",
+  "dossiers": [
+    {
+      "apiId": "336979",
+      "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+      "type": "Legislation",
+      "stage": "Rejected",
+      "lastActivity": "2026-11-12T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/336979",
+      "steps": [
+        {
+          "apiId": "696227",
+          "label": "Bill",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-07-07T00:00:00.000Z",
+          "url": "/source/step/696227",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/069/2106914.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "696744",
+          "label": "First reading",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-07-09T00:00:00.000Z",
+          "url": "/source/step/696744",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21089.pdf#P.10968",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "703813",
+          "label": "Recommendation and report",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-11-11T00:00:00.000Z",
+          "url": "/source/step/703813",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/091/2109137.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "703966",
+          "label": "Second reading",
+          "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+          "date": "2026-11-12T00:00:00.000Z",
+          "url": "/source/step/703966",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21108.pdf#P.13653",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/696227"
+    },
+    {
+      "apiId": "340178",
+      "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+      "type": "Written question",
+      "stage": "Answered",
+      "lastActivity": "2026-10-02T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/340178",
+      "steps": [
+        {
+          "apiId": "701442",
+          "label": "Written question/answer",
+          "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+          "date": "2026-10-02T00:00:00.000Z",
+          "url": "/source/step/701442",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/701442"
+    },
+    {
+      "apiId": "339848",
+      "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+      "type": "Minor interpellation",
+      "stage": "Answered",
+      "lastActivity": "2026-10-15T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/339848",
+      "steps": [
+        {
+          "apiId": "700852",
+          "label": "Minor interpellation",
+          "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+          "date": "2026-10-01T00:00:00.000Z",
+          "url": "/source/step/700852",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108303.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "701888",
+          "label": "Answer",
+          "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+          "date": "2026-10-15T00:00:00.000Z",
+          "url": "/source/step/701888",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/700852"
+    }
+  ],
+  "sections": [
+    {
+      "proceeding": {
+        "apiId": "336979",
+        "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+        "type": "Legislation",
+        "deliberationState": "Rejected",
+        "lastActivity": "2026-11-12T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "12 Nov 2026 · Latest documented step: Second Reading",
+              "quote": "2026-11-12T00:00:00.000Z | BT | 2. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703966",
+                "kind": "step",
+                "stepId": "703966"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "Draft of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in July 2026",
+              "quote": "2026-07-07T00:00:00.000Z | BT | Gesetzentwurf | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696227",
+                "kind": "step",
+                "stepId": "696227"
+              }
+            },
+            {
+              "text": "First consultation of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in July 2026",
+              "quote": "2026-07-09T00:00:00.000Z | BT | 1. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696744",
+                "kind": "step",
+                "stepId": "696744"
+              }
+            },
+            {
+              "text": "Recommendation for resolution and report on the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in November 2026",
+              "quote": "2026-11-11T00:00:00.000Z | BT | Beschlussempfehlung und Bericht | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703813",
+                "kind": "step",
+                "stepId": "703813"
+              }
+            },
+            {
+              "text": "Second consultation of the amendment to the Renewable Energy Act and other regulations to implement Union law requirements in the electricity sector in November 2026",
+              "quote": "2026-11-12T00:00:00.000Z | BT | 2. Beratung | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/703966",
+                "kind": "step",
+                "stepId": "703966"
+              }
+            }
+          ],
+          "answer": [],
+          "matter": [
+            {
+              "text": "The proceeding concerns Act Amending the Renewable Energy Sources Act and Further Regulations for the Implementation of Union Law Requirements in the Electricity Sector.",
+              "quote": "2026-07-07T00:00:00.000Z | BT | Gesetzentwurf | Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
+              "citation": {
+                "url": "/source/step/696227",
+                "kind": "step",
+                "stepId": "696227"
+              }
+            }
+          ],
+          "documents": [],
+          "unresolved": []
+        },
+        "missing": ["specific reorganization methods"],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not contain the requested facts: specific reorganization methods.",
+        "proceedingApiId": "336979",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.48670773345299034
+      },
+      "stepLabels": {
+        "696227": {
+          "text": "Bill",
+          "translated": true
+        },
+        "696744": {
+          "text": "First reading",
+          "translated": true
+        },
+        "703813": {
+          "text": "Recommendation and report",
+          "translated": true
+        },
+        "703966": {
+          "text": "Second reading",
+          "translated": true
+        }
+      },
+      "reason": "unprocessed_document"
+    },
+    {
+      "proceeding": {
+        "apiId": "340178",
+        "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+        "type": "Written question",
+        "deliberationState": "Answered",
+        "lastActivity": "2026-10-02T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "2 Oct 2026 · Latest documented step: Written question/Written answer",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "2 Oct 2026 · A proceeding step is documented.",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "answer": [],
+          "matter": [
+            {
+              "text": "The proceeding concerns Development of electricity grid charges until 2045.",
+              "quote": "2026-10-02T00:00:00.000Z | BT | Schriftliche Frage/Schriftliche Antwort | Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+              "citation": {
+                "url": "/source/step/701442",
+                "kind": "step",
+                "stepId": "701442"
+              }
+            }
+          ],
+          "documents": [
+            {
+              "text": "There is no reliable forecast from the Federal Government regarding the development of electricity grid charges until 2045, as they depend on various variable factors.",
+              "quote": "Eine belastbare Prognose der Bundesregierung zur Entwicklung der \nStromnetzentgelte bis zum Jahr 2045 liegt nicht vor.",
+              "citation": {
+                "url": "/source/document/291288?page=48&step=701442",
+                "kind": "page",
+                "page": 48,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf#page=48",
+                "stepId": "701442",
+                "referenceId": "291288"
+              }
+            }
+          ],
+          "unresolved": []
+        },
+        "missing": [
+          "Specific reorganisation measures for electricity grid charges from 2029"
+        ],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not contain the requested facts: Specific reorganisation measures for electricity grid charges from 2029.",
+        "proceedingApiId": "340178",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.5646778301182462
+      },
+      "stepLabels": {
+        "701442": {
+          "text": "Written question/answer",
+          "translated": true
+        }
+      },
+      "reason": "missing_fact"
+    },
+    {
+      "proceeding": {
+        "apiId": "339848",
+        "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+        "type": "Minor interpellation",
+        "deliberationState": "Answered",
+        "lastActivity": "2026-10-15T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "15 Oct 2026 · Latest documented step: Answer",
+              "quote": "2026-10-15T00:00:00.000Z | BT | Antwort | Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+              "citation": {
+                "url": "/source/step/701888",
+                "kind": "step",
+                "stepId": "701888"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "October 1, 2026: \"Kleine Anfrage\" on costs, returns, and distribution of burdens related to the reform of electricity grid usage fees was submitted.",
+              "quote": "2026-10-01T00:00:00.000Z | BT | Kleine Anfrage | Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+              "citation": {
+                "url": "/source/step/700852",
+                "kind": "step",
+                "stepId": "700852"
+              }
+            },
+            {
+              "text": "October 15, 2026: The Federal Government responded to the \"Kleine Anfrage\" regarding the reform of electricity grid usage fees.",
+              "quote": "2026-10-15T00:00:00.000Z | BT | Antwort | Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+              "citation": {
+                "url": "/source/step/701888",
+                "kind": "step",
+                "stepId": "701888"
+              }
+            }
+          ],
+          "answer": [
+            {
+              "text": "The German Federal Network Agency proposed a draft resolution to fundamentally reorganize the system of electricity network charges from January 1, 2029, which includes changes in the formation of basic and work prices, special rules for 'prosumers,' financial contributions from generation plants and electricity storage systems, and potentially differentiated network charges based on time and location.",
+              "quote": "Deutscher Bundestag\nDrucksache 21/8654\n21. Wahlperiode\n15.10.2026\nAntwort \nder Bundesregierung \nauf die Kleine Anfrage der Abgeordneten Stefan Schröder, Dr. Malte Kaufmann,\nUwe Schulz, weiterer Abgeordneter und der Fraktion der AfD\n– Drucksache 21/8303 –\nKosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte\nVorbemerkung der Fragesteller\nDie Bundesnetzagentur hat im Rahmen des Verfahrens zur Festlegung der All-\ngemeinen Netzentgeltsystematik (AgNes) für Elektrizitätsversorgungsnetze \n(GBK‑25‑01‑1#3) einen Festlegungsentwurf vorgelegt, mit dem die Systema-\ntik der Stromnetzentgelte ab dem 1. Januar 2029 grundlegend neu geordnet \nwerden soll (www.bundesnetzagentur.de/DE/Beschlusskammern/GBK/Ebene\n1_Rahmen/AgNes/start.html).\nDer Entwurf betrifft insbesondere die Verteilung der Netzkosten auf unter-\nschiedliche Gruppen von Netznutzern. Vorgesehen sind unter anderem Ände-\nrungen bei der Bildung von Grund- und Arbeitspreisen, besondere Rege-\nlungen für „Prosumer“ (Netznutzer, die zugleich Strom verbrauchen und er-\nzeugen), Finanzierungsbeiträge von Erzeugungsanlagen und Stromspeichern \nsowie perspektivisch zeitlich und örtlich differenzierte Netzentgelte.\nDie Mittelstandsvereinigung Energie für Deutschland e. V. (MVE) hat hierzu \nin ihrer Analyse „Netzentgelte: Bevor die Verbraucher noch mehr zahlen, re-\nden wir über die Renditen“ vom 27. August 2026 die Frage aufgeworfen, ob \nvor einer Neuverteilung der Netzkosten deren Höhe und insbesondere die tat-\nsächliche Ertragssituation der Netzbetreiber hinreichend berücksichtigt wer-\nden (https://mittelstandsvereinigungenergie.de/klartext/analyse/netzentgelte-be\nvor-die-verbraucher-noch-mehr-zahlen-reden-wir-ueber-die-renditen).\nDie MVE verweist dabei auf eine Analyse des Bundesverbandes Neue Ener-\ngiewirtschaft (bne), nach der die 18 größten deutschen Verteilnetzbetreiber im \nJahr 2024 eine marktanteilsgewichtete handelsrechtliche Eigenkapitalrendite \nvon 30,1 Prozent erzielt hätten (www.bne-online.de/wp-content/uploads/bne-\nAnalyse-der-Netzbetreiberrenditen-2026-v11.pdf).\nDen Fragestellern ist bewusst, dass handelsrechtliche Eigenkapitalrenditen \nund die regulatorisch festgelegte kalkulatorische Eigenkapitalverzinsung \nunterschiedliche Größen darstellen und nicht unmittelbar miteinander ver-\ngleichbar sind. Gerade die teilweise erheblichen Abweichungen werfen nach \nAuffassung der Fragesteller jedoch die Frage nach deren Ursachen sowie nach \nder Angemessenheit der aus den Netzentgelten resultierenden Ertragssituation \nauf.\nDie Antwort wurde namens der Bundesregierung mit Schreiben des Bundesministeriums für Wirtschaft und Energie vom \n15. Oktober 2026 übermittelt.\nDie Drucksache enthält zusätzlich – in kleinerer Schrifttype – den Fragetext.\n",
+              "citation": {
+                "url": "/source/document/291709?page=1&step=701888",
+                "kind": "page",
+                "page": 1,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf#page=1",
+                "stepId": "701888",
+                "referenceId": "291709"
+              }
+            },
+            {
+              "text": "The AgNes draft resolution proposes adjustments to network charges affecting private households, prosumers, small and medium-sized enterprises, operators of generation plants, and storage operators, with specific rules for each category, but a blanket assessment of financial impacts is not possible at this stage.",
+              "quote": "tung im laufenden Festlegungsverfahren vor, da eine solche die rechtssichere \nDurchführung des Verfahrens gefährden könnte.\n 8.\nWelche Erkenntnisse liegen der Bundesregierung gegebenenfalls über \ndie voraussichtlichen finanziellen Auswirkungen der im AgNes-Festle-\ngungsentwurf vorgesehenen Regelungen für\na) private Haushalte ohne eigene Stromerzeugung,\nb) Prosumer mit Photovoltaikanlagen,\nc) kleine und mittlere Unternehmen,\nd) Betreiber von Erzeugungsanlagen sowie\ne) Betreiber von Stromspeichern\nvor?\nDer AgNes-Festlegungsentwurf sieht für private Haushalte vor, die Abrech-\nnung auch künftig auf der Grundlage von Grund‑ und Arbeitspreisen vorzuneh-\nmen. Prosumer sollen einen Grundpreisaufschlag entrichten, wobei Steckerso-\nlaranlagen von dieser Regelung ausgenommen sind. Für kleine und mittlere \nUnternehmen mit einem Jahresverbrauch von mehr als 100.000 Kilowattstun-\nden ist laut Festlegungsentwurf beabsichtigt, anstelle des bisherigen Leistungs-\npreises einen Kapazitätspreis einzuführen, um die Flexibilität zu fördern. Be-\ntreiber von Erzeugungsanlagen sollen laut Festlegungsentwurf erstmals ein \nEinspeiseentgelt zahlen, das voraussichtlich zwischen vier und sieben Euro pro \nKilowatt liegen wird; für Bestandsanlagen ist eine 20‑jährige Übergangsfrist \nvorgesehen. Von den Einspeiseentgelten sind Prosumer und Steckersolaranla-\ngen ausgenommen. Speicherbetreiber sollen einen vergleichbaren Kapazitäts-\npreis entrichten und erhalten ebenfalls eine Übergangsregelung.\nEine pauschale Bewertung über die finanziellen Auswirkungen des Festle-\ngungsentwurfs auf die einzelnen Kategorien von Netznutzern ist nach Auskunft \nder Bundesnetzagentur zu diesem Verfahrensstand und angesichts der vielzähli-\ngen Parameter, von denen das im Einzelfall zu zahlende Netzentgelt abhängt, \nnicht möglich.\n 9.\nWie bewertet die Bundesregierung mögliche Auswirkungen der im Ag-\nNes-Festlegungsentwurf vorgesehenen besonderen Finanzierungsbeiträ-\nge von Prosumern und Erzeugungsanlagen auf die Wirtschaftlichkeit und \nAmortisationsdauer dezentraler Photovoltaikanlagen sowie auf Investiti-\nonsanreize für erneuerbare Energien und Stromspeicher?\nAufgrund der Vielzahl an Anwendungskonstellationen und angesichts des noch \nnicht abgeschlossenen Verfahrens mit noch vielen offenen Variablen ist eine \nBewertung zu diesem Zeitpunkt nicht möglich.\n10.\nWie stellt die Bundesregierung im Rahmen ihrer energie- und gesetzge-\nbungspolitischen Zuständigkeit sicher, dass bei der Weiterentwicklung \ndes gesetzlichen Rahmens der Netzentgeltregulierung neben der Vertei-\nlung der Netzkosten auf unterschiedliche Nutzergruppen auch die Ange-\nmessenheit der zugrundeliegenden Netzkosten, die tatsächliche Ertragssi-\ntuation der Netzbetreiber sowie deren Möglichkeiten zur Innenfinanzie-\nrung des Netzausbaus angemessen berücksichtigt werden?\nNach der Rechtsprechung des Europäischen Gerichtshofs (vgl. insbesondere \nUrteil vom 2. September 2021, C‑718/18) gehören nicht nur der Mechanismus \nDeutscher Bundestag – 21. Wahlperiode\n– 5 –\nDrucksache 21/8654\n",
+              "citation": {
+                "url": "/source/document/291709?page=5&step=701888",
+                "kind": "page",
+                "page": 5,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf#page=5",
+                "stepId": "701888",
+                "referenceId": "291709"
+              }
+            }
+          ],
+          "matter": [
+            {
+              "text": "The proceeding concerns Costs, Yields and Burden Distribution in the Reform of Electricity Grid Charges.",
+              "quote": "2026-10-01T00:00:00.000Z | BT | Kleine Anfrage | Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+              "citation": {
+                "url": "/source/step/700852",
+                "kind": "step",
+                "stepId": "700852"
+              }
+            }
+          ],
+          "documents": [
+            {
+              "text": "The German Federal Network Agency proposed a draft resolution to fundamentally reorganize the system of electricity network charges from January 1, 2029, which includes changes in the formation of basic and work prices, special rules for 'prosumers,' financial contributions from generation plants and electricity storage systems, and potentially differentiated network charges based on time and location.",
+              "quote": "Deutscher Bundestag\nDrucksache 21/8654\n21. Wahlperiode\n15.10.2026\nAntwort \nder Bundesregierung \nauf die Kleine Anfrage der Abgeordneten Stefan Schröder, Dr. Malte Kaufmann,\nUwe Schulz, weiterer Abgeordneter und der Fraktion der AfD\n– Drucksache 21/8303 –\nKosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte\nVorbemerkung der Fragesteller\nDie Bundesnetzagentur hat im Rahmen des Verfahrens zur Festlegung der All-\ngemeinen Netzentgeltsystematik (AgNes) für Elektrizitätsversorgungsnetze \n(GBK‑25‑01‑1#3) einen Festlegungsentwurf vorgelegt, mit dem die Systema-\ntik der Stromnetzentgelte ab dem 1. Januar 2029 grundlegend neu geordnet \nwerden soll (www.bundesnetzagentur.de/DE/Beschlusskammern/GBK/Ebene\n1_Rahmen/AgNes/start.html).\nDer Entwurf betrifft insbesondere die Verteilung der Netzkosten auf unter-\nschiedliche Gruppen von Netznutzern. Vorgesehen sind unter anderem Ände-\nrungen bei der Bildung von Grund- und Arbeitspreisen, besondere Rege-\nlungen für „Prosumer“ (Netznutzer, die zugleich Strom verbrauchen und er-\nzeugen), Finanzierungsbeiträge von Erzeugungsanlagen und Stromspeichern \nsowie perspektivisch zeitlich und örtlich differenzierte Netzentgelte.\nDie Mittelstandsvereinigung Energie für Deutschland e. V. (MVE) hat hierzu \nin ihrer Analyse „Netzentgelte: Bevor die Verbraucher noch mehr zahlen, re-\nden wir über die Renditen“ vom 27. August 2026 die Frage aufgeworfen, ob \nvor einer Neuverteilung der Netzkosten deren Höhe und insbesondere die tat-\nsächliche Ertragssituation der Netzbetreiber hinreichend berücksichtigt wer-\nden (https://mittelstandsvereinigungenergie.de/klartext/analyse/netzentgelte-be\nvor-die-verbraucher-noch-mehr-zahlen-reden-wir-ueber-die-renditen).\nDie MVE verweist dabei auf eine Analyse des Bundesverbandes Neue Ener-\ngiewirtschaft (bne), nach der die 18 größten deutschen Verteilnetzbetreiber im \nJahr 2024 eine marktanteilsgewichtete handelsrechtliche Eigenkapitalrendite \nvon 30,1 Prozent erzielt hätten (www.bne-online.de/wp-content/uploads/bne-\nAnalyse-der-Netzbetreiberrenditen-2026-v11.pdf).\nDen Fragestellern ist bewusst, dass handelsrechtliche Eigenkapitalrenditen \nund die regulatorisch festgelegte kalkulatorische Eigenkapitalverzinsung \nunterschiedliche Größen darstellen und nicht unmittelbar miteinander ver-\ngleichbar sind. Gerade die teilweise erheblichen Abweichungen werfen nach \nAuffassung der Fragesteller jedoch die Frage nach deren Ursachen sowie nach \nder Angemessenheit der aus den Netzentgelten resultierenden Ertragssituation \nauf.\nDie Antwort wurde namens der Bundesregierung mit Schreiben des Bundesministeriums für Wirtschaft und Energie vom \n15. Oktober 2026 übermittelt.\nDie Drucksache enthält zusätzlich – in kleinerer Schrifttype – den Fragetext.\n",
+              "citation": {
+                "url": "/source/document/291709?page=1&step=701888",
+                "kind": "page",
+                "page": 1,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf#page=1",
+                "stepId": "701888",
+                "referenceId": "291709"
+              }
+            },
+            {
+              "text": "The AgNes draft resolution proposes adjustments to network charges affecting private households, prosumers, small and medium-sized enterprises, operators of generation plants, and storage operators, with specific rules for each category, but a blanket assessment of financial impacts is not possible at this stage.",
+              "quote": "tung im laufenden Festlegungsverfahren vor, da eine solche die rechtssichere \nDurchführung des Verfahrens gefährden könnte.\n 8.\nWelche Erkenntnisse liegen der Bundesregierung gegebenenfalls über \ndie voraussichtlichen finanziellen Auswirkungen der im AgNes-Festle-\ngungsentwurf vorgesehenen Regelungen für\na) private Haushalte ohne eigene Stromerzeugung,\nb) Prosumer mit Photovoltaikanlagen,\nc) kleine und mittlere Unternehmen,\nd) Betreiber von Erzeugungsanlagen sowie\ne) Betreiber von Stromspeichern\nvor?\nDer AgNes-Festlegungsentwurf sieht für private Haushalte vor, die Abrech-\nnung auch künftig auf der Grundlage von Grund‑ und Arbeitspreisen vorzuneh-\nmen. Prosumer sollen einen Grundpreisaufschlag entrichten, wobei Steckerso-\nlaranlagen von dieser Regelung ausgenommen sind. Für kleine und mittlere \nUnternehmen mit einem Jahresverbrauch von mehr als 100.000 Kilowattstun-\nden ist laut Festlegungsentwurf beabsichtigt, anstelle des bisherigen Leistungs-\npreises einen Kapazitätspreis einzuführen, um die Flexibilität zu fördern. Be-\ntreiber von Erzeugungsanlagen sollen laut Festlegungsentwurf erstmals ein \nEinspeiseentgelt zahlen, das voraussichtlich zwischen vier und sieben Euro pro \nKilowatt liegen wird; für Bestandsanlagen ist eine 20‑jährige Übergangsfrist \nvorgesehen. Von den Einspeiseentgelten sind Prosumer und Steckersolaranla-\ngen ausgenommen. Speicherbetreiber sollen einen vergleichbaren Kapazitäts-\npreis entrichten und erhalten ebenfalls eine Übergangsregelung.\nEine pauschale Bewertung über die finanziellen Auswirkungen des Festle-\ngungsentwurfs auf die einzelnen Kategorien von Netznutzern ist nach Auskunft \nder Bundesnetzagentur zu diesem Verfahrensstand und angesichts der vielzähli-\ngen Parameter, von denen das im Einzelfall zu zahlende Netzentgelt abhängt, \nnicht möglich.\n 9.\nWie bewertet die Bundesregierung mögliche Auswirkungen der im Ag-\nNes-Festlegungsentwurf vorgesehenen besonderen Finanzierungsbeiträ-\nge von Prosumern und Erzeugungsanlagen auf die Wirtschaftlichkeit und \nAmortisationsdauer dezentraler Photovoltaikanlagen sowie auf Investiti-\nonsanreize für erneuerbare Energien und Stromspeicher?\nAufgrund der Vielzahl an Anwendungskonstellationen und angesichts des noch \nnicht abgeschlossenen Verfahrens mit noch vielen offenen Variablen ist eine \nBewertung zu diesem Zeitpunkt nicht möglich.\n10.\nWie stellt die Bundesregierung im Rahmen ihrer energie- und gesetzge-\nbungspolitischen Zuständigkeit sicher, dass bei der Weiterentwicklung \ndes gesetzlichen Rahmens der Netzentgeltregulierung neben der Vertei-\nlung der Netzkosten auf unterschiedliche Nutzergruppen auch die Ange-\nmessenheit der zugrundeliegenden Netzkosten, die tatsächliche Ertragssi-\ntuation der Netzbetreiber sowie deren Möglichkeiten zur Innenfinanzie-\nrung des Netzausbaus angemessen berücksichtigt werden?\nNach der Rechtsprechung des Europäischen Gerichtshofs (vgl. insbesondere \nUrteil vom 2. September 2021, C‑718/18) gehören nicht nur der Mechanismus \nDeutscher Bundestag – 21. Wahlperiode\n– 5 –\nDrucksache 21/8654\n",
+              "citation": {
+                "url": "/source/document/291709?page=5&step=701888",
+                "kind": "page",
+                "page": 5,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf#page=5",
+                "stepId": "701888",
+                "referenceId": "291709"
+              }
+            }
+          ],
+          "unresolved": []
+        },
+        "missing": [],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not establish every part of the answer.",
+        "proceedingApiId": "339848",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.5454874951651468
+      },
+      "stepLabels": {
+        "700852": {
+          "text": "Minor interpellation",
+          "translated": true
+        },
+        "701888": {
+          "text": "Answer",
+          "translated": true
+        }
+      },
+      "reason": "partial"
+    }
+  ]
+}

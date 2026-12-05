@@ -1,0 +1,495 @@
+{
+  "question": "How should electricity grid charges be reorganised from 2029?",
+  "language": "en",
+  "matched": 11,
+  "note": "A real fourteen-step timeline; the card caps the timeline and the section collapses.",
+  "dossiers": [
+    {
+      "apiId": "338366",
+      "title": "Haushaltsbegleitgesetz 2027",
+      "type": "Legislation",
+      "stage": "Adopted",
+      "lastActivity": "2026-11-27T00:00:00.000Z",
+      "sourceUrl": "/source/proceeding/338366",
+      "steps": [
+        {
+          "apiId": "698426",
+          "label": "Bill",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-08-14T00:00:00.000Z",
+          "url": "/source/step/698426",
+          "pdfUrl": "https://dserver.bundestag.de/brd/2026/0442-26.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "699047",
+          "label": "Bill",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-09-07T00:00:00.000Z",
+          "url": "/source/step/699047",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/078/2107860.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "699175",
+          "label": "First reading",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-09-08T00:00:00.000Z",
+          "url": "/source/step/699175",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21091.pdf#P.11253",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "699502",
+          "label": "Committee recommendations",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-09-14T00:00:00.000Z",
+          "url": "/source/step/699502",
+          "pdfUrl": "https://dserver.bundestag.de/brd/2026/0442-1-26.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "700517",
+          "label": "Decision paper",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-09-25T00:00:00.000Z",
+          "url": "/source/step/700517",
+          "pdfUrl": "https://dserver.bundestag.de/brd/2026/0442-26B.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "700442",
+          "label": "First passage",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-09-25T00:00:00.000Z",
+          "url": "/source/step/700442",
+          "pdfUrl": "https://dserver.bundestag.de/brp/1068.pdf#P.404",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "701293",
+          "label": "Change of committee referral",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-10-07T00:00:00.000Z",
+          "url": "/source/step/701293",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21098.pdf#P.12147",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "701717",
+          "label": "Notification of the Bundesrat's statement and the Federal Government's response",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-10-14T00:00:00.000Z",
+          "url": "/source/step/701717",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/085/2108534.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "703116",
+          "label": "Change of committee referral",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-04T00:00:00.000Z",
+          "url": "/source/step/703116",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21104.pdf#P.13100",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "704073",
+          "label": "Change of committee referral",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-12T00:00:00.000Z",
+          "url": "/source/step/704073",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21108.pdf#P.13603",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "704143",
+          "label": "Recommendation and report",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-16T00:00:00.000Z",
+          "url": "/source/step/704143",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/092/2109241.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "704719",
+          "label": "Referral back to committees at the second/third reading",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-24T00:00:00.000Z",
+          "url": "/source/step/704719",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21110.pdf#P.13907",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "704754",
+          "label": "Amendment",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-25T00:00:00.000Z",
+          "url": "/source/step/704754",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/094/2109415.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "704755",
+          "label": "Recommendation and report",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-25T00:00:00.000Z",
+          "url": "/source/step/704755",
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/094/2109408.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "705039",
+          "label": "Notification of the Bundestag's legislative decision",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-27T00:00:00.000Z",
+          "url": "/source/step/705039",
+          "pdfUrl": "https://dserver.bundestag.de/brd/2026/0688-26.pdf",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "705038",
+          "label": "Third reading",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-27T00:00:00.000Z",
+          "url": "/source/step/705038",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21113.pdf#P.14335",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "705080",
+          "label": "Third reading",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-27T00:00:00.000Z",
+          "url": "/source/step/705080",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21113.pdf#P.14346",
+          "labelTranslated": true
+        },
+        {
+          "apiId": "705037",
+          "label": "Second reading",
+          "title": "Haushaltsbegleitgesetz 2027",
+          "date": "2026-11-27T00:00:00.000Z",
+          "url": "/source/step/705037",
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21113.pdf#P.14315",
+          "labelTranslated": true
+        }
+      ],
+      "documentUrl": "/source/step/698426"
+    }
+  ],
+  "sections": [
+    {
+      "proceeding": {
+        "apiId": "338366",
+        "title": "Haushaltsbegleitgesetz 2027",
+        "type": "Legislation",
+        "deliberationState": "Adopted",
+        "lastActivity": "2026-11-27T00:00:00.000Z",
+        "titleLanguage": "de"
+      },
+      "brief": {
+        "claims": {
+          "stage": [
+            {
+              "text": "Household Accompanying Act 2027 has undergone several procedural steps including discussions and amendments in both houses (BR and BT).",
+              "quote": "2026-11-27T00:00:00.000Z | BT | 3. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/705080",
+                "kind": "step",
+                "stepId": "705080"
+              }
+            }
+          ],
+          "steps": [
+            {
+              "text": "On August 14, 2026, the Federal Council (BR) introduced the draft law \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-08-14T00:00:00.000Z | BR | Gesetzentwurf | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/698426",
+                "kind": "step",
+                "stepId": "698426"
+              }
+            },
+            {
+              "text": "On September 7, 2026, the Federal Parliament (BT) introduced the draft law \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-09-07T00:00:00.000Z | BT | Gesetzentwurf | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/699047",
+                "kind": "step",
+                "stepId": "699047"
+              }
+            },
+            {
+              "text": "On September 8, 2026, the Federal Parliament (BT) held the first debate on the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-09-08T00:00:00.000Z | BT | 1. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/699175",
+                "kind": "step",
+                "stepId": "699175"
+              }
+            },
+            {
+              "text": "On September 14, 2026, the Federal Council (BR) committees provided recommendations on the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-09-14T00:00:00.000Z | BR | Empfehlungen der Ausschüsse | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/699502",
+                "kind": "step",
+                "stepId": "699502"
+              }
+            },
+            {
+              "text": "On September 25, 2026, the Federal Council (BR) issued a resolution document regarding the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-09-25T00:00:00.000Z | BR | Beschlussdrucksache | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/700517",
+                "kind": "step",
+                "stepId": "700517"
+              }
+            },
+            {
+              "text": "On September 25, 2026, the Federal Council (BR) conducted the first reading of the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-09-25T00:00:00.000Z | BR | 1. Durchgang | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/700442",
+                "kind": "step",
+                "stepId": "700442"
+              }
+            },
+            {
+              "text": "On October 7, 2026, the Federal Parliament (BT) amended the committee referral for the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-10-07T00:00:00.000Z | BT | Änderung der Ausschussüberweisung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/701293",
+                "kind": "step",
+                "stepId": "701293"
+              }
+            },
+            {
+              "text": "On October 14, 2026, the Federal Parliament (BT) presented information about the BR's statement and the Federal Government's response concerning the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-10-14T00:00:00.000Z | BT | Unterrichtung über Stellungnahme des BR und Gegenäußerung der BRg | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/701717",
+                "kind": "step",
+                "stepId": "701717"
+              }
+            },
+            {
+              "text": "On November 4, 2026, the Federal Parliament (BT) once again amended the committee referral for the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-04T00:00:00.000Z | BT | Änderung der Ausschussüberweisung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/703116",
+                "kind": "step",
+                "stepId": "703116"
+              }
+            },
+            {
+              "text": "On November 12, 2026, the Federal Parliament (BT) made another amendment to the committee referral regarding the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-12T00:00:00.000Z | BT | Änderung der Ausschussüberweisung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/704073",
+                "kind": "step",
+                "stepId": "704073"
+              }
+            },
+            {
+              "text": "On November 16, 2026, the Federal Parliament (BT) issued a recommendation for a resolution and a report concerning the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-16T00:00:00.000Z | BT | Beschlussempfehlung und Bericht | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/704143",
+                "kind": "step",
+                "stepId": "704143"
+              }
+            },
+            {
+              "text": "On November 24, 2026, the Federal Parliament (BT) referred the \"Haushaltsbegleitgesetz 2027\" back to the committees for 2nd and 3rd debates.",
+              "quote": "2026-11-24T00:00:00.000Z | BT | Zurückverweisung an die Ausschüsse in 2./3. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/704719",
+                "kind": "step",
+                "stepId": "704719"
+              }
+            },
+            {
+              "text": "On November 25, 2026, the Federal Parliament (BT) introduced an amendment application for the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-25T00:00:00.000Z | BT | Änderungsantrag | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/704754",
+                "kind": "step",
+                "stepId": "704754"
+              }
+            },
+            {
+              "text": "On November 25, 2026, the Federal Parliament (BT) released a recommendation for a resolution and a report concerning the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-25T00:00:00.000Z | BT | Beschlussempfehlung und Bericht | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/704755",
+                "kind": "step",
+                "stepId": "704755"
+              }
+            },
+            {
+              "text": "On November 27, 2026, the Federal Council (BR) was informed about the BT's resolution on the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-27T00:00:00.000Z | BR | Unterrichtung über Gesetzesbeschluss des BT | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/705039",
+                "kind": "step",
+                "stepId": "705039"
+              }
+            },
+            {
+              "text": "On November 27, 2026, the Federal Parliament (BT) conducted the 3rd debate on the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-27T00:00:00.000Z | BT | 3. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/705038",
+                "kind": "step",
+                "stepId": "705038"
+              }
+            },
+            {
+              "text": "27 Nov 2026 · A proceeding step is documented.",
+              "quote": "2026-11-27T00:00:00.000Z | BT | 3. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/705080",
+                "kind": "step",
+                "stepId": "705080"
+              }
+            },
+            {
+              "text": "On November 27, 2026, the Federal Parliament (BT) conducted the 2nd debate on the \"Haushaltsbegleitgesetz 2027.\"",
+              "quote": "2026-11-27T00:00:00.000Z | BT | 2. Beratung | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/705037",
+                "kind": "step",
+                "stepId": "705037"
+              }
+            }
+          ],
+          "answer": [],
+          "matter": [
+            {
+              "text": "The proceeding concerns Budget Accompanying Act 2027.",
+              "quote": "2026-08-14T00:00:00.000Z | BR | Gesetzentwurf | Haushaltsbegleitgesetz 2027",
+              "citation": {
+                "url": "/source/step/698426",
+                "kind": "step",
+                "stepId": "698426"
+              }
+            }
+          ],
+          "documents": [
+            {
+              "text": "For 2027, electricity tax in Germany is lowered to the European minimum rate to ensure the tax reduction is passed on to consumers through their electricity bills.",
+              "quote": "Eine weitere wesentliche Änderung betreffe die Stromsteuer. Diese solle zunächst befristet für das Jahr 2027 von \n20,50 Euro auf den unionsrechtlichen Mindeststeuersatz von 1 Euro je Megawattstunde abgesenkt werden.",
+              "citation": {
+                "url": "/source/document/292733?page=52&step=704755",
+                "kind": "page",
+                "page": 52,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/094/2109408.pdf#page=52",
+                "stepId": "704755",
+                "referenceId": "292733"
+              }
+            },
+            {
+              "text": "The German government plans to reduce the electricity tax to the European minimum in 2027 and ensure this reduction is transparently passed on to consumers through changes in legislation.",
+              "quote": "Deutscher Bundestag – 21. Wahlperiode \n– 121 – \nDrucksache 21/9408\n \nArtikel 15 \n§ 16 \nStromStG \nUmstellung \nSteuer- \nund Entlastungssätze \nin der IT, Ticketbear-\nbeitung \n1 \nx \n3000 \n1.939 \ngeringfügig \n Summe \n  \n  \n  \n  \n  \n1.573 \n \nZu Artikel 17 (Änderung des Energiewirtschaftsgesetzes) \nDie Stromsteuer soll jedenfalls für das Jahr 2027 auf das europäische Mindestmaß gesenkt werden. Um zu ge-\nwährleisten, dass diese Senkung auch in jedem Fall an die Verbraucher transparent weitergegeben wird, sollen \nentsprechende Regelungen ins Energiewirtschaftsgesetz (EnWG) aufgenommen werden.  \nPreisänderungen sind grundsätzlich gegenüber den Letztverbrauchern mit einem gewissen zeitlichen Vorlauf an-\nzukündigen. Ausnahmen gibt es lediglich für Minderungen des Saldos bestimmter Strompreisbestandteile, zu dem \nauch die Stromsteuer gehört, § 41 Absatz 6 EnWG.  \nMit der Änderung des § 118 wird nunmehr eine Regelung geschaffen, die eine transparente Weitergabe der ge-\nsunkenen Stromsteuer an die Verbraucher im Rahmen ihre Stromrechnung ermöglicht. Damit wird gewährleistet, \ndass die Stromverbraucher von der veränderten Stromsteuer in vollem Umfang während des Jahres 2027 profitie-\nren können. \n§ 118 Absatz 55 Satz 1 bestimmt, dass der auf das europäische Mindestmaß gesenkte Stromsteuersatz in Strom-\nrechnungen, die den Zeitraum vom 1. Januar bis 31. Dezember 2027 umfassen, zu berücksichtigen ist. Dement-\nsprechend sind Stromlieferanten unabhängig davon, ob sie Kunden innerhalb oder außerhalb der Grundversor-\ngung beliefern, verpflichtet, die Entlastungswirkung der gesunkenen Stromsteuer in ihrer Preiskalkulation zu be-\nrücksichtigen und spätestens mit der Verbrauchsabrechnung die sich ab 1. Januar 2027 aus der Stromsteuersen-\nkung ergebende Entlastung an die Kunden weiterzugeben. Ein gesondertes Preisanpassungsschreiben dazu ist \nnicht erforderlich.  \nDie Stromlieferanten werden verpflichtet, in Verträgen, die ganz oder teilweise den Zeitraum vom 1. Januar 2027 \nbis 31. Dezember 2027 umfassen, die Strom-steuer in der für das Jahr 2027 geltenden Höhe zu berücksichtigen. \nZugleich wird klargestellt, dass die Berücksichtigung der Stromsteuer in der Höhe des für das Jahr 2027 geltenden \nBetrags nur für diesen Zeitraum erfolgen soll. Daraus ergibt sich, dass für Zeiträume, die vor oder nach dem \nZeitraum vom 1. Januar 2027 bis 31. Dezember 2027 liegen, der dann jeweils gültige Steuersatz in der Preiskal-\nkulation zu berücksichtigen ist. Das gilt unabhängig von der vorliegen-den Vertragskonstellation.  \nFestpreisverträge, die kein Preisänderungsrecht im Falle steuerlicher Veränderungen vorsehen, werden von der \nRegelung nicht erfasst. Eine Einbeziehung wäre ein weitreichender Eingriff in die Vertragsfreiheit. Festpreisver-\neinbarungen beruhen gerade darauf, dass Chancen und Risiken mit Blick auf die Erhöhung von Preisbestandteilen \nwährend der Vertragslaufzeit grundsätzlich beim Energielieferanten liegen, während der Kunde gerade das Risiko \neiner Senkung von Preisbestandteilen während der Vertragslaufzeit trägt. Dies beruht auf einer bewussten Ent-\nscheidung des Kunden. Eine verpflichtende Weitergabe von Kostensenkungen würde diese Risikoverteilung ein-\nseitig zulasten der Unternehmen verändern, während sie weiterhin das Risiko steigender Kosten tragen müssten. \nZudem ist angesichts des Umstands, dass Stromversorgungsverträge nicht zwingend kalenderjährlich abgeschlos-\nsen werden, davon auszugehen, dass einige Verträge währen der Dauer der Stromsteuersenkung auslaufen wer-\nden. Diese Kunden können dann bei Abschluss eines neuen Vertrages vom Wettbewerb und dem geringeren \nStromsteuersatz profitieren. \nDie durch die Senkung der Stromsteuer bewirkte Entlastung ist in den verschiedenen Vertragsverhältnissen bei \nder Preiskalkulation zu berücksichtigen und unverändert weiterzugeben. Eine staatlich veranlasste Energiekos-\ntenentlastung soll bei den Letztverbrauchern ankommen.  \nDie in Satz 2 vorgesehene Pflicht zur transparenten Ausweisung der jeweils angewendeten Steuersätze auf der \nRechnung, trägt zur Nachvollziehbarkeit der Preisentwicklung für die Verbraucher bei.  \nVorabfassung - wird durch die lektorierte Fassung ersetzt.\n",
+              "citation": {
+                "url": "/source/document/292733?page=121&step=704755",
+                "kind": "page",
+                "page": 121,
+                "pdfUrl": "https://dserver.bundestag.de/btd/21/094/2109408.pdf#page=121",
+                "stepId": "704755",
+                "referenceId": "292733"
+              }
+            }
+          ],
+          "unresolved": []
+        },
+        "missing": [
+          "Reorganization plan for electricity grid charges from 2029"
+        ],
+        "language": "en",
+        "question": "How should electricity grid charges be reorganised from 2029?",
+        "qualification": "The stored evidence does not contain the requested facts: Reorganization plan for electricity grid charges from 2029.",
+        "proceedingApiId": "338366",
+        "answerConfidence": "partial",
+        "retrievalRelevance": 0.5026294581555029
+      },
+      "stepLabels": {
+        "698426": {
+          "text": "Bill",
+          "translated": true
+        },
+        "699047": {
+          "text": "Bill",
+          "translated": true
+        },
+        "699175": {
+          "text": "First reading",
+          "translated": true
+        },
+        "699502": {
+          "text": "Committee recommendations",
+          "translated": true
+        },
+        "700442": {
+          "text": "First passage",
+          "translated": true
+        },
+        "700517": {
+          "text": "Decision paper",
+          "translated": true
+        },
+        "701293": {
+          "text": "Change of committee referral",
+          "translated": true
+        },
+        "701717": {
+          "text": "Notification of the Bundesrat's statement and the Federal Government's response",
+          "translated": true
+        },
+        "703116": {
+          "text": "Change of committee referral",
+          "translated": true
+        },
+        "704073": {
+          "text": "Change of committee referral",
+          "translated": true
+        },
+        "704143": {
+          "text": "Recommendation and report",
+          "translated": true
+        },
+        "704719": {
+          "text": "Referral back to committees at the second/third reading",
+          "translated": true
+        },
+        "704754": {
+          "text": "Amendment",
+          "translated": true
+        },
+        "704755": {
+          "text": "Recommendation and report",
+          "translated": true
+        },
+        "705037": {
+          "text": "Second reading",
+          "translated": true
+        },
+        "705038": {
+          "text": "Third reading",
+          "translated": true
+        },
+        "705039": {
+          "text": "Notification of the Bundestag's legislative decision",
+          "translated": true
+        },
+        "705080": {
+          "text": "Third reading",
+          "translated": true
+        }
+      },
+      "reason": "missing_fact"
+    }
+  ]
+}

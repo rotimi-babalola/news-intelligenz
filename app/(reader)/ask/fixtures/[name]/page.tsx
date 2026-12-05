@@ -1,0 +1,110 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { messages as catalog } from "../../../../../src/i18n";
+import { inferLanguage } from "../../../../../src/reader/language";
+import { groupedAnswer } from "../../../../../src/reader/grouped";
+import { AnswerFailed } from "../../answer-failed";
+import { AnswerPending } from "../../answer-pending";
+import { AnswerView } from "../../answer-view";
+import { AskView } from "../../ask-view";
+import { DossierSection } from "../../dossier-section";
+import { FollowUp } from "../../follow-up";
+import { QuestionBlock } from "../../question-block";
+
+// Development-only visual QA. The fixtures never render in a production build,
+// so illustrative records cannot be mistaken for the live answer page. The
+// `state` query renders the lifecycle states the model would otherwise drive.
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
+
+const states = ["pending", "retrying", "failed", "abstain"] as const;
+type FixtureState = (typeof states)[number];
+
+function isState(value: string | undefined): value is FixtureState {
+  return value !== undefined && states.includes(value as FixtureState);
+}
+
+export default async function FixturePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ name: string }>;
+  searchParams: Promise<{ state?: string }>;
+}) {
+  const enabled =
+    process.env.NODE_ENV !== "production" || process.env.ASK_FIXTURES === "1";
+  if (!enabled) notFound();
+  const { name } = await params;
+  const requested = (await searchParams).state;
+  const state = isState(requested) ? requested : undefined;
+  // Loading the frozen JSON is deferred until a fixture is actually requested.
+  const { fixtures } = await import("../fixtures");
+  const fixture = fixtures[name];
+  if (!fixture) notFound();
+
+  const messages = catalog[fixture.language].ask;
+  const answer = groupedAnswer(
+    fixture.language,
+    fixture.sections,
+    fixture.matched,
+  );
+  const documentUrls = Object.fromEntries(
+    fixture.dossiers.map((item) => [item.apiId, item.documentUrl]),
+  );
+  const abstain = state === "abstain";
+  const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;
+
+  return (
+    <AskView
+      language={fixture.language}
+      messages={messages}
+      skipHref="#answer-section"
+    >
+      <QuestionBlock
+        question={fixture.question}
+        questionLanguage={inferLanguage(fixture.question)}
+        language={fixture.language}
+        messages={messages}
+        matched={fixture.matched}
+        shown={abstain ? 0 : fixture.dossiers.length}
+        copyHref={copyHref}
+        example
+        exampleNote={fixture.note}
+      />
+      {abstain ? null : (
+        <DossierSection
+          items={fixture.dossiers}
+          language={fixture.language}
+          messages={messages}
+        />
+      )}
+      {state === "pending" ? (
+        <AnswerPending messages={messages} />
+      ) : state === "retrying" ? (
+        <AnswerPending messages={messages} retrying />
+      ) : state === "failed" ? (
+        <AnswerFailed messages={messages} retryHref={copyHref} />
+      ) : abstain ? (
+        <AnswerView
+          answer={groupedAnswer(fixture.language, [], 0)}
+          messages={messages}
+        />
+      ) : (
+        <AnswerView
+          answer={answer}
+          messages={messages}
+          documentUrls={documentUrls}
+          retryHref={copyHref}
+        />
+      )}
+      <FollowUp
+        key={`${fixture.language}:${fixture.question}`}
+        language={fixture.language}
+        messages={messages}
+      />
+    </AskView>
+  );
+}

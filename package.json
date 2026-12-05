@@ -18,6 +18,7 @@
     "studio": "prisma studio",
     "test": "pnpm build:test && node --test dist/test/*.test.js",
     "test:brief": "pnpm build:collect && node --env-file-if-exists=.env dist/scripts/test-brief.js",
+    "fixtures:ask": "pnpm build:collect && node --env-file-if-exists=.env scripts/freeze-ask-fixtures.mjs",
     "status:collection": "pnpm build:collect && node --env-file-if-exists=.env dist/scripts/collection-status.js",
     "test:integration": "pnpm build:test && pnpm build && node --env-file-if-exists=.env --test --test-concurrency=1 dist/test/*.integration.js",
     "check": "prisma generate && eslint . && tsc --noEmit -p tsconfig.node.json && tsc --noEmit",
