@@ -1,19 +1,70 @@
 import { createHash } from "node:crypto";
 import { EXPLAIN_DEFAULT_BASE_URL, EXPLAIN_TIMEOUT_MS } from "../constants";
+import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
 import type { BriefLanguage, Claim, Evidence, Section } from "./types";
 
 // One env resolution site so the request and the cache identity cannot drift.
 function explainSettings() {
+  const model = process.env.EXPLAIN_MODEL?.trim() || "";
   return {
     baseUrl: process.env.EXPLAIN_BASE_URL?.trim() || EXPLAIN_DEFAULT_BASE_URL,
-    model: process.env.EXPLAIN_MODEL?.trim() || "",
+    model,
+    // Translation, term and answer-selection calls do not need the strongest
+    // model; leave it unset to keep the main model for every call.
+    fastModel: process.env.EXPLAIN_FAST_MODEL?.trim() || model,
   };
 }
 
+type UsageTotals = {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  unmeteredCalls: number;
+};
+
+const emptyUsage = (): UsageTotals => ({
+  calls: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  unmeteredCalls: 0,
+});
+
+function addUsage(
+  target: UsageTotals,
+  usage: { prompt_tokens?: number; completion_tokens?: number } | undefined,
+) {
+  target.calls++;
+  if (
+    typeof usage?.prompt_tokens === "number" &&
+    typeof usage?.completion_tokens === "number"
+  ) {
+    target.promptTokens += usage.prompt_tokens;
+    target.completionTokens += usage.completion_tokens;
+  } else {
+    target.unmeteredCalls++;
+  }
+}
+
+// Process-local usage meter. Good enough for local development and for
+// logging one line per brief; a cross-instance budget needs the persistent
+// counter owned by #134.
+const processUsage = emptyUsage();
+
+function recordUsage(
+  usage: { prompt_tokens?: number; completion_tokens?: number } | undefined,
+) {
+  addUsage(processUsage, usage);
+}
+
+export function explainUsage(): UsageTotals {
+  return { ...processUsage };
+}
+
 async function completeJson(
-  { baseUrl, model }: ReturnType<typeof explainSettings>,
+  { baseUrl, model }: { baseUrl: string; model: string },
   system: string,
   input: unknown,
+  usage: UsageTotals,
 ): Promise<unknown> {
   if (!model) throw new Error("EXPLAIN_MODEL is required");
   const url = new URL("chat/completions", `${baseUrl.replace(/\/$/, "")}/`);
@@ -45,11 +96,22 @@ async function completeJson(
     }),
     signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
   });
-  if (!response.ok)
-    throw new Error(`Explainer provider failed: HTTP ${response.status}`);
+  if (!response.ok) {
+    const message = `Explainer provider failed: HTTP ${response.status}`;
+    if (response.status === 429)
+      throw new RateLimitedError(
+        message,
+        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
+      );
+    throw new Error(message);
+  }
   const body = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  // Usage is recorded even when the payload is unusable: the call was billed.
+  recordUsage(body.usage);
+  addUsage(usage, body.usage);
   const content = body.choices?.[0]?.message?.content;
   if (!content) throw new Error("Explainer provider returned no answer");
   return JSON.parse(content) as unknown;
@@ -84,6 +146,8 @@ type SelectAnswer = (input: {
 }) => Promise<unknown>;
 
 type ExplainerProvider = {
+  // Per-provider totals, so one brief's log is not mixed with a sibling's.
+  usage?: () => UsageTotals;
   generate: Generate;
   verify: Verify;
   translate: Translate;
@@ -120,6 +184,7 @@ function providerIdentity(settings: ReturnType<typeof explainSettings>) {
       JSON.stringify([
         settings.baseUrl,
         settings.model,
+        settings.fastModel,
         ANSWER_PROMPT,
         VERIFY_PROMPT,
         TRANSLATE_PROMPT,
@@ -132,16 +197,25 @@ function providerIdentity(settings: ReturnType<typeof explainSettings>) {
 
 function chatCompletionsProvider(): ExplainerProvider {
   const settings = explainSettings();
+  const main = { baseUrl: settings.baseUrl, model: settings.model };
+  const fast = { baseUrl: settings.baseUrl, model: settings.fastModel };
+  const usage = emptyUsage();
   return {
     identity: providerIdentity(settings),
+    usage: () => ({ ...usage }),
     generate: (input) =>
-      completeJson(settings, prompt(ANSWER_PROMPT, input.language), input),
-    verify: (input) => completeJson(settings, VERIFY_PROMPT, input),
+      completeJson(main, prompt(ANSWER_PROMPT, input.language), input, usage),
+    verify: (input) => completeJson(main, VERIFY_PROMPT, input, usage),
     translate: (input) =>
-      completeJson(settings, prompt(TRANSLATE_PROMPT, input.language), input),
+      completeJson(
+        fast,
+        prompt(TRANSLATE_PROMPT, input.language),
+        input,
+        usage,
+      ),
     translateTerms: (input) =>
-      completeJson(settings, prompt(TERMS_PROMPT, input.language), input),
-    selectAnswer: (input) => completeJson(settings, SELECT_PROMPT, input),
+      completeJson(fast, prompt(TERMS_PROMPT, input.language), input, usage),
+    selectAnswer: (input) => completeJson(fast, SELECT_PROMPT, input, usage),
   };
 }
 
@@ -156,6 +230,7 @@ export type {
   SelectAnswer,
   Translate,
   TranslateTerms,
+  UsageTotals,
   Verify,
 };
 export { chatCompletionsProvider, explainConfiguration };
