@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateText } from "../../_components/display";
+import { ArrowLeft } from "../../../_components/icons";
+import { SourceNotice } from "../../_components/notice";
 import { database } from "../../../../src/db";
 import {
   getSourceDocumentOutline,
@@ -44,27 +46,35 @@ export default async function SourceStepPage({
           <nav aria-label="Source navigation" className="text-sm">
             <Link
               href={sourceProceedingUrl(proceedingApiId)}
-              className="font-medium text-accent underline-offset-4 hover:underline"
+              className="inline-flex items-center gap-1.5 font-medium text-accent underline-offset-4 hover:underline"
             >
-              ← Back to the proceeding timeline
+              <ArrowLeft className="h-4 w-4" />
+              Back to the proceeding timeline
             </Link>
           </nav>
+
+          <SourceNotice />
 
           <header>
             <p className="text-xs font-semibold tracking-[0.14em] text-accent">
               NEWS INTELLIGENZ / SOURCE
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+            <h1
+              className="mt-1 text-2xl font-semibold tracking-tight"
+              lang="de"
+            >
               {step.title}
             </h1>
             <p className="mt-2 text-sm text-muted">
-              {institutionNames[step.institution] ?? step.institution} ·{" "}
-              {step.label}
+              <span lang="de">
+                {institutionNames[step.institution] ?? step.institution} ·{" "}
+                {step.label}
+              </span>
               {date ? ` · ${date}` : ""}
             </p>
             {proceeding && (
               <p className="mt-1 text-sm text-muted">
-                Proceeding: {proceeding.title}
+                Proceeding: <span lang="de">{proceeding.title}</span>
               </p>
             )}
           </header>
@@ -84,7 +94,10 @@ export default async function SourceStepPage({
               Step text
             </h2>
             {step.text ? (
-              <p className="mt-3 text-sm leading-relaxed whitespace-pre-line">
+              <p
+                className="mt-3 text-sm leading-relaxed whitespace-pre-line"
+                lang="de"
+              >
                 {step.text}
               </p>
             ) : (
@@ -143,6 +156,7 @@ export default async function SourceStepPage({
                               stepId: step.apiId,
                             })}
                             className="text-accent underline underline-offset-2"
+                            lang="de"
                           >
                             {section.label} · {section.title}
                           </Link>{" "}

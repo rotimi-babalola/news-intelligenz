@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateText } from "../../_components/display";
+import { SourceNotice } from "../../_components/notice";
 import { database } from "../../../../src/db";
 import { sourceDocumentUrl } from "../../../../src/dip/documents/source";
 import { sourceStepUrl } from "../../../../src/dip/proceedings/source";
@@ -22,15 +23,19 @@ export default async function SourceProceedingPage({
     return (
       <div className="min-h-screen bg-ground text-ink antialiased">
         <main className="mx-auto max-w-3xl space-y-6 px-6 py-8">
+          <SourceNotice />
           <header>
             <p className="text-xs font-semibold tracking-[0.14em] text-accent">
               NEWS INTELLIGENZ / SOURCE
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+            <h1
+              className="mt-1 text-2xl font-semibold tracking-tight"
+              lang="de"
+            >
               {timeline.proceeding?.title ?? "Proceeding record missing"}
             </h1>
             {timeline.proceeding && (
-              <p className="mt-2 text-sm text-muted">
+              <p className="mt-2 text-sm text-muted" lang="de">
                 {timeline.proceeding.type}
                 {timeline.proceeding.deliberationState
                   ? ` · ${timeline.proceeding.deliberationState}`
@@ -38,7 +43,7 @@ export default async function SourceProceedingPage({
               </p>
             )}
             {timeline.proceeding?.summary && (
-              <p className="mt-3 text-sm leading-relaxed text-ink">
+              <p className="mt-3 text-sm leading-relaxed text-ink" lang="de">
                 {timeline.proceeding.summary}
               </p>
             )}
@@ -67,11 +72,14 @@ export default async function SourceProceedingPage({
                       <Link
                         href={sourceStepUrl(step.apiId)}
                         className="font-medium text-accent underline-offset-4 hover:underline"
+                        lang="de"
                       >
                         {step.title}
                       </Link>
                       <p className="mt-1 text-xs text-muted">
-                        {step.institution} · {step.label}
+                        <span lang="de">
+                          {step.institution} · {step.label}
+                        </span>
                         {date ? ` · ${date}` : ""}
                       </p>
                       {step.document && (

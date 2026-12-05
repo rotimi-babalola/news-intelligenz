@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateText } from "../../_components/display";
+import { ArrowLeft, ArrowRight } from "../../../_components/icons";
+import { SourceNotice } from "../../_components/notice";
 import { database } from "../../../../src/db";
 import {
   getSourceDocumentPage,
@@ -60,9 +62,10 @@ export default async function SourceDocumentPage({
           >
             <Link
               href={sourceStepUrl(source.stepApiId)}
-              className="font-medium text-accent underline-offset-4 hover:underline"
+              className="inline-flex items-center gap-1.5 font-medium text-accent underline-offset-4 hover:underline"
             >
-              ← Back to the proceeding step
+              <ArrowLeft className="h-4 w-4" />
+              Back to the proceeding step
             </Link>
             <Link
               href={sourceProceedingUrl(source.proceedingApiId)}
@@ -71,6 +74,8 @@ export default async function SourceDocumentPage({
               Proceeding timeline
             </Link>
           </nav>
+
+          <SourceNotice />
 
           <header>
             <p className="text-xs font-semibold tracking-[0.14em] text-accent">
@@ -149,13 +154,18 @@ export default async function SourceDocumentPage({
             <article className="rounded-xl border border-hairline bg-surface p-5 shadow-sm">
               {view.section && (
                 <p className="text-xs font-medium text-muted">
-                  {view.section.label} · {view.section.title}
+                  <span lang="de">
+                    {view.section.label} · {view.section.title}
+                  </span>
                   {" · pages "}
                   {view.section.startPage}–{view.section.endPage}
                 </p>
               )}
               <h2 className="mt-2 text-lg font-semibold">Stored page text</h2>
-              <p className="mt-3 text-sm leading-relaxed whitespace-pre-line">
+              <p
+                className="mt-3 text-sm leading-relaxed whitespace-pre-line"
+                lang="de"
+              >
                 {view.text}
               </p>
             </article>
@@ -172,9 +182,10 @@ export default async function SourceDocumentPage({
                     page: page - 1,
                     stepId: source.stepApiId,
                   })}
-                  className="font-medium text-accent underline underline-offset-2"
+                  className="inline-flex items-center gap-1.5 font-medium text-accent underline underline-offset-2"
                 >
-                  ← Previous page
+                  <ArrowLeft className="h-4 w-4" />
+                  Previous page
                 </Link>
               ) : (
                 <span />
@@ -188,9 +199,10 @@ export default async function SourceDocumentPage({
                     page: page + 1,
                     stepId: source.stepApiId,
                   })}
-                  className="font-medium text-accent underline underline-offset-2"
+                  className="inline-flex items-center gap-1.5 font-medium text-accent underline underline-offset-2"
                 >
-                  Next page →
+                  Next page
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
               ) : (
                 <span />
