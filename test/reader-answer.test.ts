@@ -73,7 +73,11 @@ test("a supported generated brief reads in order and cites every claim", () => {
   );
   assert.deepEqual(
     answer.context?.map((item) => item.text),
-    ["The document proposes grants.", "The funding volume is not stated."],
+    ["The document proposes grants."],
+  );
+  assert.deepEqual(
+    answer.unresolved?.map((item) => item.text),
+    ["The funding volume is not stated."],
   );
   assert.equal(answer.timeline?.length, 2);
   assert.equal(answer.shortAnswer?.[0]?.citation.label, "Proceeding step");
@@ -82,11 +86,65 @@ test("a supported generated brief reads in order and cites every claim", () => {
     ...(answer.shortAnswer ?? []),
     ...(answer.context ?? []),
     ...(answer.timeline ?? []),
+    ...(answer.unresolved ?? []),
   ]) {
     assert.ok(item.text.length > 0);
     assert.ok(item.citation.label.length > 0);
     assert.ok(item.citation.url.startsWith("https://"));
   }
+});
+
+test("a page citation names the translated document kind and page", () => {
+  const claims = supportedClaims();
+  claims.documents = [claim("The motion proposes grants.", pageCitation(2))];
+  const answer = readerAnswer(
+    buildBrief(dossier, "en", "What does the bill do?", claims, []),
+    {},
+    "Motion",
+  );
+  assert.equal(answer.context?.[0]?.citation.label, "Motion, p. 2");
+});
+
+test("a page citation that fell back to German is marked lang=de", () => {
+  const claims = supportedClaims();
+  claims.documents = [claim("The bill proposes grants.", pageCitation(2))];
+  const answer = readerAnswer(
+    buildBrief(dossier, "en", "What does the bill do?", claims, []),
+    {},
+    "Gesetzentwurf",
+    "de",
+  );
+  assert.equal(answer.context?.[0]?.citation.lang, "de");
+});
+
+test("a step citation uses the dossier's step label", () => {
+  const answer = readerAnswer(
+    buildBrief(dossier, "en", "What happened?", supportedClaims(), []),
+    {
+      "600001": { text: "Submission step", translated: true },
+      "600002": { text: "Referral step", translated: true },
+    },
+  );
+  assert.equal(answer.shortAnswer?.[0]?.citation.label, "Referral step");
+  assert.equal(answer.timeline?.[0]?.citation.label, "Submission step");
+});
+
+test("an untranslated step label carries lang=de", () => {
+  const answer = readerAnswer(
+    buildBrief(dossier, "en", "What happened?", supportedClaims(), []),
+    {
+      "600002": {
+        text: "Empfehlungen der Ausschüsse",
+        translated: false,
+      },
+    },
+  );
+  assert.equal(
+    answer.shortAnswer?.[0]?.citation.label,
+    "Empfehlungen der Ausschüsse",
+  );
+  assert.equal(answer.shortAnswer?.[0]?.citation.lang, "de");
+  assert.equal(answer.timeline?.[0]?.citation.lang, undefined);
 });
 
 test("visible text never carries IDs, scores, quotes or JSON shapes", () => {
@@ -97,6 +155,7 @@ test("visible text never carries IDs, scores, quotes or JSON shapes", () => {
     ...(answer.shortAnswer ?? []),
     ...(answer.context ?? []),
     ...(answer.timeline ?? []),
+    ...(answer.unresolved ?? []),
   ]
     .map((item) => `${item.text} ${item.citation.label}`)
     .join(" ");
@@ -225,6 +284,7 @@ test("missing facts name what the evidence cannot answer", () => {
     ),
   );
   assert.equal(answer.status, "partial");
+  assert.deepEqual(answer.missing, ["2025"]);
   assert.equal(
     answer.limitation,
     "Die gespeicherten Belege enthalten die gefragten Angaben nicht: 2025.",

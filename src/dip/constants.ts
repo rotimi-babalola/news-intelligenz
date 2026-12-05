@@ -65,9 +65,9 @@ export const DIP_SEARCH_DOCUMENTS_PER_PROCEEDING = 5;
 // English answer reached 0.48, while German answers all cleared 0.65. The old
 // shared 0.58 floor abstained on half the English questions it should answer.
 export const PROCEEDING_EVIDENCE_FLOOR = { en: 0.44, de: 0.58 } as const;
-// The most proceedings one answer reads. This is a reading-length limit, not a
-// score cut-off: in the same matrix the fourth record usually sat within 0.02
-// of the third.
+// The default reading-length limit for one answer. The reader can lift it with
+// "show all"; this is not a score cut-off: in the same matrix the fourth record
+// usually sat within 0.02 of the third.
 export const MULTI_PROCEEDING_LIMIT = 3;
 // Reader selection searches this many dossiers before deciding.
 export const PROCEEDING_SELECTION_LIMIT = 20;

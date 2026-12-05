@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { database } from "../../../src/db";
-import {
-  MAX_BRIEF_QUESTION_LENGTH,
-  PROCEEDING_SELECTION_LIMIT,
-} from "../../../src/dip/constants";
-import { searchProceedingDossiers } from "../../../src/dip/search/dossiers";
-import { selectProceedings } from "../../../src/dip/search/selection";
-import { inferLanguage, toReaderProceeding } from "../../../src/reader/index";
+import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
+import { toReaderProceeding } from "../../../src/reader/grouped";
+import { inferLanguage } from "../../../src/reader/language";
+import { selectForAnswer } from "../../../src/reader/ask";
+import type { AskErrorCode } from "../../../src/reader/selection";
 import { isLocalPageRequest } from "../local-page";
 
 const bodySchema = z.object({
@@ -14,12 +12,7 @@ const bodySchema = z.object({
   language: z.enum(["en", "de"]).optional(),
 });
 
-type ErrorCode =
-  | "forbidden"
-  | "invalid_request"
-  | "no_match"
-  | "proceeding_missing"
-  | "search_failed";
+type ErrorCode = "forbidden" | "invalid_request" | AskErrorCode;
 
 function failure(code: ErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
@@ -47,26 +40,18 @@ export async function POST(request: Request) {
   let prisma: ReturnType<typeof database> | undefined;
   try {
     prisma = database();
-    const dossiers = await searchProceedingDossiers(
-      prisma,
-      question,
-      PROCEEDING_SELECTION_LIMIT,
-    );
-    const selection = selectProceedings(dossiers, language);
-    if (selection.kind === "parent_missing")
+    const selection = await selectForAnswer(prisma, { question, language });
+    if (selection.kind === "error")
       return failure(
-        "proceeding_missing",
-        "The proceeding record for this timeline is missing; no explainer can be offered.",
-        404,
+        selection.code,
+        selection.message,
+        selection.code === "search_failed" ? 503 : 404,
       );
-    if (selection.kind === "no_match")
-      return failure("no_match", "No proceeding matched this question.", 404);
     return Response.json({
       kind: "resolved",
-      proceedings:
-        selection.kind === "selected"
-          ? selection.dossiers.map(toReaderProceeding)
-          : [],
+      proceedings: selection.dossiers.map((dossier) =>
+        toReaderProceeding(dossier, language),
+      ),
     });
   } catch (cause) {
     return failure(

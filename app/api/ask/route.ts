@@ -3,20 +3,14 @@ import { database } from "../../../src/db";
 import {
   MAX_BRIEF_QUESTION_LENGTH,
   MULTI_PROCEEDING_LIMIT,
-  PROCEEDING_SELECTION_LIMIT,
 } from "../../../src/dip/constants";
-import { generateProceedingBrief } from "../../../src/dip/explain/index";
-import type { Dossier } from "../../../src/dip/explain/types";
-import { searchProceedingDossiers } from "../../../src/dip/search/dossiers";
+import { groupedAnswer } from "../../../src/reader/grouped";
 import {
-  requestedProceedings,
-  selectProceedings,
-} from "../../../src/dip/search/selection";
-import {
-  groupedAnswer,
-  inferLanguage,
-  toReaderProceeding,
-} from "../../../src/reader/index";
+  generateSections,
+  selectForAnswer,
+  toSectionInputs,
+} from "../../../src/reader/ask";
+import { inferLanguage } from "../../../src/reader/language";
 import { isLocalPageRequest } from "../local-page";
 
 const bodySchema = z.object({
@@ -36,6 +30,7 @@ type ErrorCode =
   | "no_match"
   | "proceeding_missing"
   | "proceeding_not_found"
+  | "search_failed"
   | "generation_failed";
 
 function failure(code: ErrorCode, message: string, status: number) {
@@ -62,72 +57,34 @@ export async function POST(request: Request) {
 
   const { question } = parsed.data;
   const language = inferLanguage(question, parsed.data.language);
-  const requested = [...new Set(parsed.data.proceedingApiIds ?? [])];
   let prisma: ReturnType<typeof database> | undefined;
   try {
     const client = database();
     prisma = client;
-    const dossiers = await searchProceedingDossiers(
-      prisma,
+    const selection = await selectForAnswer(client, {
       question,
-      PROCEEDING_SELECTION_LIMIT,
-    );
-
-    let included: Dossier[];
-    if (requested.length) {
-      // shortcut: a pinned proceeding must still rank in this search; a
-      // follow-up phrased far from the record gets proceeding_not_found.
-      // Retrieve within the pinned proceeding when the reader thread needs the
-      // pin to survive any follow-up.
-      const pinned = requestedProceedings(dossiers, requested);
-      if (!pinned)
-        return failure(
-          "proceeding_not_found",
-          `One of the selected proceedings was not among the top ${PROCEEDING_SELECTION_LIMIT} results for this question. Try a question closer to its title.`,
-          404,
-        );
-      included = pinned;
-    } else {
-      const selection = selectProceedings(dossiers, language);
-      if (selection.kind === "parent_missing")
-        return failure(
-          "proceeding_missing",
-          "The proceeding record for this timeline is missing; no explainer can be offered.",
-          404,
-        );
-      if (selection.kind === "no_match")
-        return failure("no_match", "No proceeding matched this question.", 404);
-      // `below_floor` abstains with the existing limitation copy rather than
-      // asking the reader to choose.
-      included = selection.kind === "selected" ? selection.dossiers : [];
-    }
-
-    // One brief per included proceeding, generated in parallel. A failed
-    // section is dropped so the others still answer; the request fails only
-    // when every included section fails.
-    const generated = await Promise.allSettled(
-      included.map(async (dossier) => ({
-        proceeding: toReaderProceeding(dossier),
-        brief: await generateProceedingBrief(client, {
-          question,
-          language,
-          dossier,
-        }),
-      })),
-    );
-    const sections = generated.flatMap((result) =>
-      result.status === "fulfilled" ? [result.value] : [],
-    );
-    if (included.length && !sections.length) {
-      const failed = generated.find(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected",
+      language,
+      proceedingApiIds: parsed.data.proceedingApiIds,
+    });
+    if (selection.kind === "error")
+      return failure(
+        selection.code,
+        selection.message,
+        selection.code === "search_failed" ? 503 : 404,
       );
-      throw failed?.reason ?? new Error("Brief generation failed.");
-    }
+
+    const sections = await generateSections(client, {
+      question,
+      language,
+      dossiers: selection.dossiers,
+    });
     return Response.json({
       kind: "answer",
-      answer: groupedAnswer(language, sections),
+      answer: groupedAnswer(
+        language,
+        toSectionInputs(sections, language),
+        selection.matched,
+      ),
     });
   } catch (cause) {
     return failure(

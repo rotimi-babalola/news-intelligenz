@@ -109,6 +109,14 @@ export function buildDossiers(
         sourceUrl: timeline.proceeding?.sourceUrl ?? null,
         steps: timeline.steps,
         evidence,
+        // Reader-facing document state. A step that names a document the
+        // pipeline has not extracted is a different gap from a record with no
+        // document at all. `hasPageEvidence` means a citable page reached this
+        // dossier's evidence, not that the PDF was extracted.
+        hasDocumentReference: timeline.steps.some(
+          (step) => step.document !== null,
+        ),
+        hasPageEvidence: hasCitablePageEvidence(evidence),
         ranking,
         score: Object.values(ranking).reduce((sum, value) => sum + value, 0),
       };
@@ -143,7 +151,11 @@ export function addDocumentEvidence(
       if (documents.length === DOSSIER_DOCUMENT_LIMIT) break;
     }
     return documents.length
-      ? { ...dossier, evidence: [...dossier.evidence, ...documents] }
+      ? {
+          ...dossier,
+          evidence: [...dossier.evidence, ...documents],
+          hasPageEvidence: true,
+        }
       : dossier;
   });
 }

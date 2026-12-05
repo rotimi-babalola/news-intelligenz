@@ -39,6 +39,7 @@ test("every proceeding above the floor joins the answer, strongest first", () =>
   );
   assert.equal(selection.kind, "selected");
   assert.deepEqual(ids(selection), ["2", "1", "3"]);
+  assert.equal(selection.matched, 3);
 });
 
 test("the cap keeps the strongest included proceedings", () => {
@@ -51,6 +52,20 @@ test("the cap keeps the strongest included proceedings", () => {
   assert.equal(selection.kind, "selected");
   assert.equal(ids(selection).length, MULTI_PROCEEDING_LIMIT);
   assert.deepEqual(ids(selection), ["0", "1", "2"]);
+  assert.equal(selection.matched, MULTI_PROCEEDING_LIMIT + 2);
+});
+
+test("show all returns every proceeding above the floor", () => {
+  const selection = selectProceedings(
+    Array.from({ length: MULTI_PROCEEDING_LIMIT + 2 }, (_, index) =>
+      dossier(`${index}`, 0.9 - index * 0.01),
+    ),
+    "de",
+    { all: true },
+  );
+  assert.equal(selection.kind, "selected");
+  assert.equal(ids(selection).length, MULTI_PROCEEDING_LIMIT + 2);
+  assert.equal(selection.matched, MULTI_PROCEEDING_LIMIT + 2);
 });
 
 test("no proceeding above the floor abstains without asking the reader", () => {
