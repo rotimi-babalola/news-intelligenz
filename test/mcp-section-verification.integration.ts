@@ -74,7 +74,6 @@ test("section verification reads the latest eligible variant and does not create
     const inspect = async () => ({
       pageCount: 2,
       occurrences: [{ page: 1, text: "A.4 Steuerliche Behandlung", y: 150 }],
-      intervening: [],
       pages: [
         {
           page: 1,

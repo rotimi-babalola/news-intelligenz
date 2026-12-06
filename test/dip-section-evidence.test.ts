@@ -29,6 +29,7 @@ type Options = {
   duplicate?: boolean;
   shared?: boolean;
   intervening?: boolean;
+  proseLine?: string;
   margin?: boolean;
   pageText?: string;
   variantPageCount?: number;
@@ -45,9 +46,6 @@ function layout(options: Options): PdfEvidence {
       ...(options.running ? [{ page: 1, text: heading, y: 30 }] : []),
       ...(options.duplicate ? [{ page: 3, text: heading, y: 600 }] : []),
     ],
-    intervening: options.intervening
-      ? [{ page: 2, text: "C.1 Omitted heading", y: 450 }]
-      : [],
     pages: [
       {
         page: 2,
@@ -56,7 +54,11 @@ function layout(options: Options): PdfEvidence {
           ...(options.contents ? [{ text: "Inhaltsverzeichnis", y: 60 }] : []),
           { text: heading, y: options.margin ? 30 : 140 },
           { text: "A passage to cite in the body", y: 180 },
+          ...(options.proseLine ? [{ text: options.proseLine, y: 300 }] : []),
           ...(options.shared ? [{ text: nextHeading, y: 400 }] : []),
+          ...(options.intervening
+            ? [{ text: "C.1 Omitted heading", y: 450 }]
+            : []),
         ],
       },
       {
@@ -132,6 +134,20 @@ test("an unlisted heading inside the stored range keeps the section ambiguous", 
     ),
   );
   assert.equal(decision.headingAnchor?.text, heading);
+  assert.deepEqual(decision.interveningHeadings, [
+    { page: 2, text: "C.1 Omitted heading", y: 450 },
+  ]);
+});
+
+test("sentence prose and TOC entries inside the range are not treated as unlisted headings", () => {
+  for (const proseLine of [
+    "B. Der Ausschuss empfiehlt die Annahme des Gesetzes.",
+    "C.1 Finanzierung ...... 14",
+  ]) {
+    const decision = decide({ proseLine });
+    assert.equal(decision.status, "verified", proseLine);
+    assert.deepEqual(decision.interveningHeadings, []);
+  }
 });
 
 test("a stored range that disagrees with the PDF keeps the section ambiguous", () => {

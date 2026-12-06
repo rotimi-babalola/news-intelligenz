@@ -1,5 +1,10 @@
 import type { DetectedDocumentSection } from "./sections";
-import { headingText, isContentsPage, normalizeHeadingText } from "./headings";
+import {
+  headingText,
+  isContentsPage,
+  normalizeHeadingText,
+  readHeading,
+} from "./headings";
 
 type PdfLine = { page: number; text: string; y: number };
 type PdfPage = {
@@ -11,7 +16,6 @@ export type PdfEvidence = {
   pageCount: number;
   pages: PdfPage[];
   occurrences: PdfLine[];
-  intervening: PdfLine[];
 };
 
 type Anchor = { page: number; text: string; y: number } | null;
@@ -65,6 +69,28 @@ function headingLines(
     .slice(0, 3);
 }
 
+// Classify unlisted headings inside the stored page range using the exact same
+// heading and contents-page policy as section detection.
+function findInterveningHeadings(
+  pages: PdfPage[],
+  section: DetectedDocumentSection,
+  knownHeadings: Set<string>,
+): PdfLine[] {
+  const found: PdfLine[] = [];
+  for (const page of pages) {
+    if (page.page < section.startPage || page.page > section.endPage) continue;
+    if (page.lines.some((line) => isContentsPage(line.text))) continue;
+    for (const line of page.lines) {
+      const normalized = normalizeHeadingText(line.text);
+      if (knownHeadings.has(normalized)) continue;
+      if (!readHeading(normalized)) continue;
+      found.push({ page: page.page, ...line });
+      if (found.length >= 10) return found;
+    }
+  }
+  return found;
+}
+
 // The stored outline and the archived PDF describe the same section in two
 // ways; the verdict is the one place that compares them. Every failed check is
 // a reason, so a caller can say why a section stayed ambiguous.
@@ -85,6 +111,10 @@ export function decideSectionEvidence({
   const pdfPage = (number: number) =>
     layout.pages.find((entry) => entry.page === number);
   const heading = headingText(section);
+  const knownHeadings = new Set([
+    heading,
+    ...(next ? [headingText(next)] : []),
+  ]);
   const start = anchorHeading(pdfPage(section.startPage), heading, layout);
   const boundary: Boundary = next
     ? anchorHeading(pdfPage(next.startPage), headingText(next), layout)
@@ -107,6 +137,11 @@ export function decideSectionEvidence({
           Math.max(0, offset - 300),
           offset + heading.length + 300,
         );
+  const interveningHeadings = findInterveningHeadings(
+    layout.pages,
+    section,
+    knownHeadings,
+  );
   const reasons = [
     ...(start
       ? []
@@ -117,7 +152,7 @@ export function decideSectionEvidence({
     ...(surroundingText
       ? []
       : ["Stored page text does not contain the heading"]),
-    ...(layout.intervening.length
+    ...(interveningHeadings.length
       ? ["An unlisted heading appears inside the stored range"]
       : []),
   ];
@@ -131,5 +166,6 @@ export function decideSectionEvidence({
     nextHeadingLines: next
       ? headingLines(pdfPage(next.startPage), headingText(next))
       : null,
+    interveningHeadings,
   };
 }
