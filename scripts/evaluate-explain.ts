@@ -3,9 +3,8 @@ import { z } from "zod";
 import { database } from "../src/db.js";
 import { MIN_CLAIM_QUOTE_LENGTH } from "../src/dip/constants.js";
 import {
-  collectEvidence,
-  loadDocumentVariants,
-  matchesDossier,
+  createBriefSnapshot,
+  type DocumentVersionSnapshot,
 } from "../src/dip/explain/evidence.js";
 import {
   citationEvidenceId,
@@ -16,10 +15,9 @@ import {
   type FailureCause,
   type ScoredAnswer,
 } from "../src/dip/explain/evaluate.js";
-import { generateProceedingBrief } from "../src/dip/explain/generate.js";
+import { generateProceedingBrief } from "../src/dip/explain/index.js";
 import { explainConfiguration } from "../src/dip/explain/provider.js";
 import type { Dossier } from "../src/dip/explain/types.js";
-import { getProceeding } from "../src/dip/proceedings/timeline.js";
 import { searchProceedingDossiers } from "../src/dip/search/dossiers.js";
 
 const DOSSIER_LIMIT = 5;
@@ -110,8 +108,8 @@ function retrievedIds(dossier: Dossier) {
 }
 
 function corpusOf(
-  current: NonNullable<Awaited<ReturnType<typeof getProceeding>>>,
-  { documentVersions }: Awaited<ReturnType<typeof collectEvidence>>,
+  current: Awaited<ReturnType<typeof createBriefSnapshot>>["current"],
+  documentVersions: DocumentVersionSnapshot[],
 ) {
   return {
     proceedingVersionNo: current.proceeding?.versionNo ?? null,
@@ -119,11 +117,7 @@ function corpusOf(
       apiId: step.apiId,
       versionNo: step.versionNo,
     })),
-    documents: documentVersions.map(([referenceId, byteHash, pdfUrl]) => ({
-      referenceId,
-      byteHash,
-      pdfUrl,
-    })),
+    documents: documentVersions,
   };
 }
 
@@ -276,15 +270,8 @@ try {
       );
       continue;
     }
-    const current = await getProceeding(prisma, dossier.apiId);
-    if (!current || !matchesDossier(current, dossier))
-      throw new Error(`Dossier changed before evaluation: ${dossier.apiId}`);
-    const evidence = await collectEvidence(
-      prisma,
-      current,
-      dossier,
-      await loadDocumentVariants(prisma, dossier),
-    );
+    const snapshot = await createBriefSnapshot(prisma, dossier);
+    const { evidence, documentVersions } = await snapshot.collectEvidence();
     const answer = await generateProceedingBrief(prisma, {
       question: label.question,
       language: label.language,
@@ -297,12 +284,12 @@ try {
       expectMissing: label.expectMissing ?? [],
       proceeding: dossier.apiId,
       parentMissing: dossier.parentMissing,
-      corpus: corpusOf(current, evidence),
+      corpus: corpusOf(snapshot.current, documentVersions),
       answer,
       notice: null,
       scores: scoreAnswer(label, answer, {
         retrieved: retrievedIds(dossier),
-        collected: evidence.evidence.map((item) => item.id),
+        collected: evidence.map((item) => item.id),
       }),
     });
   }

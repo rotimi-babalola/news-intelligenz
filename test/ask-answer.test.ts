@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
-import type { buildBrief } from "../src/dip/explain/brief.js";
-import type { Claim, Dossier } from "../src/dip/explain/types.js";
+import type {
+  Claim,
+  Dossier,
+  ProceedingBrief,
+} from "../src/dip/explain/index.js";
 import { RateLimitedError } from "../src/jobs/index.js";
 import { answerProceedings } from "../src/reader/ask.js";
-
-type Brief = ReturnType<typeof buildBrief>;
 
 const unusedClient = {} as PrismaClient;
 
@@ -41,7 +42,10 @@ const makeDossier = (
     ...overrides,
   }) as unknown as Dossier;
 
-const makeBrief = (apiId: string, overrides: Partial<Brief> = {}): Brief => ({
+const makeBrief = (
+  apiId: string,
+  overrides: Partial<ProceedingBrief> = {},
+): ProceedingBrief => ({
   proceedingApiId: apiId,
   question: "housing costs",
   language: "en",

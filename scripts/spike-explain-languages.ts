@@ -18,12 +18,10 @@ import {
   type AnswerLabel,
 } from "../src/dip/explain/evaluate.js";
 import {
-  collectEvidence,
-  loadDocumentVariants,
-  matchesDossier,
+  createBriefSnapshot,
   stepSource,
 } from "../src/dip/explain/evidence.js";
-import { generateProceedingBrief } from "../src/dip/explain/generate.js";
+import { generateProceedingBrief } from "../src/dip/explain/index.js";
 import type {
   Translate,
   TranslateTerms,
@@ -39,7 +37,6 @@ import {
   type Evidence,
   type TimelineStep,
 } from "../src/dip/explain/types.js";
-import { getProceeding } from "../src/dip/proceedings/timeline.js";
 import { searchProceedingDossiers } from "../src/dip/search/dossiers.js";
 
 // Investigation spike for issue #82. It reuses the production dossier,
@@ -720,15 +717,9 @@ try {
       });
       continue;
     }
-    const current = await getProceeding(prisma, dossier.apiId);
-    if (!current || !matchesDossier(current, dossier))
-      throw new Error(`Dossier changed before the spike: ${dossier.apiId}`);
-    const { evidence, documentVersions } = await collectEvidence(
-      prisma,
-      current,
-      dossier,
-      await loadDocumentVariants(prisma, dossier),
-    );
+    const snapshot = await createBriefSnapshot(prisma, dossier);
+    const current = snapshot.current;
+    const { evidence, documentVersions } = await snapshot.collectEvidence();
     const collected = evidence.map((item) => item.id);
     const availability = evidenceAvailability(spikeCase, dossier, collected);
 
@@ -922,11 +913,7 @@ try {
           apiId: step.apiId,
           versionNo: step.versionNo,
         })),
-        documents: documentVersions.map(([referenceId, byteHash, pdfUrl]) => ({
-          referenceId,
-          byteHash,
-          pdfUrl,
-        })),
+        documents: documentVersions,
       },
       englishSearch: {
         latencyMs: englishSearch.latencyMs,

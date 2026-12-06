@@ -1,12 +1,16 @@
 import { z } from "zod";
-import type { Translate, TranslateTerms } from "./provider";
-import { stepDate, stepSource, pageEvidenceId } from "./evidence";
+import { buildBrief } from "./brief";
+import { missingFacts, validateAnswer } from "./citations";
+import { pageEvidenceId, stepDate, stepSource } from "./evidence";
+import type { ExplainerProvider, Translate, TranslateTerms } from "./provider";
 import { sourceStepUrl } from "../proceedings/source";
 import type {
   BriefLanguage,
   Claim,
   Claims,
+  Dossier,
   Evidence,
+  ProceedingBrief,
   TimelineStep,
 } from "./types";
 
@@ -24,7 +28,7 @@ const selectionSchema = z
   })
   .catch({ claimIds: [] });
 
-export function emptyClaims(): Claims {
+function emptyClaims(): Claims {
   return {
     answer: [],
     matter: [],
@@ -46,7 +50,7 @@ export function selectedAnswerClaims(
   return [...ids].flatMap((id) => byId.get(id) ?? []).slice(0, 2);
 }
 
-export function orderedStepClaims(
+function orderedStepClaims(
   steps: TimelineStep[],
   claims: Claim[],
   language: BriefLanguage,
@@ -83,7 +87,7 @@ export function orderedStepClaims(
 // The provider omits `matter` and `stage` unevenly across languages. One call
 // translates both fallback terms; the German source stays the quote, never the
 // English claim text.
-export async function stepFallbackClaims(
+async function stepFallbackClaims(
   steps: TimelineStep[],
   matterClaims: Claim[],
   stageClaims: Claim[],
@@ -216,4 +220,79 @@ export async function alignDocumentClaims(
     }
   }
   return [...pages.values()].flatMap((page) => kept.get(page.id) ?? []);
+}
+
+// Turns collected evidence into a verified, aligned brief: validates citations,
+// fills step/document fallbacks, selects a question-facing lead when omitted,
+// and assembles the final confidence and qualification.
+export async function synthesizeBrief({
+  dossier,
+  steps,
+  evidence,
+  question,
+  language,
+  provider,
+}: {
+  dossier: Dossier;
+  steps: TimelineStep[];
+  evidence: Evidence[];
+  question: string;
+  language: BriefLanguage;
+  provider: ExplainerProvider;
+}): Promise<ProceedingBrief> {
+  const trimmed = question.trim();
+  const generated = evidence.length
+    ? await provider.generate({
+        question: trimmed,
+        language,
+        evidence,
+      })
+    : null;
+  const claims = generated
+    ? await validateAnswer(generated, evidence, language, provider.verify)
+    : emptyClaims();
+  const missing = generated ? missingFacts(generated) : [];
+  const [stepFallbacks, documentClaims] = await Promise.all([
+    stepFallbackClaims(
+      steps,
+      claims.matter,
+      claims.stage,
+      language,
+      provider.translateTerms,
+    ),
+    alignDocumentClaims(
+      evidence,
+      claims.documents,
+      language,
+      provider.translate,
+    ),
+  ]);
+  claims.matter = stepFallbacks.matter;
+  claims.stage = stepFallbacks.stage;
+  claims.steps = orderedStepClaims(steps, claims.steps, language);
+  claims.documents = documentClaims;
+  // A language's lead can be rejected while the other language answers, so an
+  // empty lead is filled from this language's verified claims.
+  if (!claims.answer.length && provider.selectAnswer) {
+    const candidates = (["matter", "stage", "documents"] as const).flatMap(
+      (section) =>
+        claims[section].map((claim, index) => ({
+          id: `${section}:${index}`,
+          claim,
+        })),
+    );
+    if (candidates.length)
+      claims.answer = selectedAnswerClaims(
+        candidates,
+        await provider.selectAnswer({
+          question: trimmed,
+          language,
+          claims: candidates.map(({ id, claim }) => ({
+            id,
+            text: claim.text,
+          })),
+        }),
+      );
+  }
+  return buildBrief(dossier, language, trimmed, claims, missing);
 }

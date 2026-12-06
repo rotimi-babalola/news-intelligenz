@@ -1,9 +1,9 @@
-import type { buildBrief } from "../dip/explain/brief";
 import type {
   AnswerConfidence,
   BriefLanguage,
   Claim,
-} from "../dip/explain/types";
+  ProceedingBrief,
+} from "../dip/explain/index";
 import type { LocalizedLabel } from "./dip-labels";
 
 export type ReaderCitation = {
@@ -33,8 +33,6 @@ export type ReaderAnswer = {
   missing?: string[];
   limitation: string | null;
 };
-
-type Brief = ReturnType<typeof buildBrief>;
 
 const labels: Record<
   BriefLanguage,
@@ -102,7 +100,7 @@ function toReaderClaim(
 }
 
 export function readerAnswer(
-  brief: Brief,
+  brief: ProceedingBrief,
   stepLabels: Record<string, LocalizedLabel> = {},
   documentType: string | null = null,
   documentTypeLang?: "de",

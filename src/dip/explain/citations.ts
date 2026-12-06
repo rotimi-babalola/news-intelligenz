@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MIN_CLAIM_QUOTE_LENGTH } from "../constants";
-import { chatCompletionsProvider, type Verify } from "./provider";
+import { stepEvidenceId } from "./evidence";
+import type { Verify } from "./provider";
 import {
   sections,
   type BriefLanguage,
@@ -62,7 +63,7 @@ function validateCitations(raw: unknown, evidence: Evidence[]): Claims {
       // Models sometimes echo the raw DIP step id instead of step:<id>.
       const source =
         sources.get(claim.evidenceId) ??
-        sources.get(`step:${claim.evidenceId}`);
+        sources.get(stepEvidenceId(claim.evidenceId));
       const quote = source && sourceQuote(source.text, claim.quote);
       if (!source || !quote) return [];
       if (section === "documents" && source.citation.kind !== "page") return [];
@@ -81,7 +82,7 @@ export async function validateAnswer(
   raw: unknown,
   evidence: Evidence[],
   language: BriefLanguage,
-  verify: Verify = chatCompletionsProvider().verify,
+  verify: Verify,
 ) {
   const result = validateCitations(raw, evidence);
   const claims = sections
