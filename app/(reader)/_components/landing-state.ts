@@ -1,15 +1,7 @@
 import type { ErrorCode } from "../../../src/i18n/types";
 
-export type Candidate = {
-  apiId: string;
-  title: string | null;
-  type: string | null;
-  deliberationState: string | null;
-  lastActivity: string | null;
-};
-
 export type SelectResponse =
-  | { kind: "resolved"; proceedings: Candidate[] }
+  | { kind: "resolved"; proceedingApiIds: string[] }
   | { error: { code: string; message: string } };
 
 // Codes the select route can return; anything else is treated as a search failure.

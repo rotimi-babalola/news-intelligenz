@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { database } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
-import { toReaderProceeding } from "../../../src/reader/grouped";
 import { inferLanguage } from "../../../src/reader/language";
 import { selectForAnswer } from "../../../src/reader/ask";
-import type { AskErrorCode } from "../../../src/reader/selection";
+import {
+  askErrorHttpStatus,
+  type AskErrorCode,
+} from "../../../src/reader/selection";
 import { isLocalPageRequest } from "../local-page";
 
 const bodySchema = z.object({
@@ -45,13 +47,11 @@ export async function POST(request: Request) {
       return failure(
         selection.code,
         selection.message,
-        selection.code === "search_failed" ? 503 : 404,
+        askErrorHttpStatus(selection.code),
       );
     return Response.json({
       kind: "resolved",
-      proceedings: selection.dossiers.map((dossier) =>
-        toReaderProceeding(dossier, language),
-      ),
+      proceedingApiIds: selection.dossiers.map((dossier) => dossier.apiId),
     });
   } catch (cause) {
     return failure(

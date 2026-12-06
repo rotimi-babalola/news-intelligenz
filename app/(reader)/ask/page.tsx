@@ -4,10 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { database } from "../../../src/db";
-import {
-  MAX_BRIEF_QUESTION_LENGTH,
-  MULTI_PROCEEDING_LIMIT,
-} from "../../../src/dip/constants";
+import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import {
   format,
   isLocale,
@@ -18,7 +15,10 @@ import { selectForAnswer } from "../../../src/reader/ask";
 import { groupedAnswer } from "../../../src/reader/grouped";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
-import type { AskSelection } from "../../../src/reader/selection";
+import {
+  parseProceedingApiIds,
+  type AskSelection,
+} from "../../../src/reader/selection";
 import styles from "./ask.module.css";
 import { AnswerPending } from "./answer-pending";
 import { AnswerSection } from "./answer-section";
@@ -40,16 +40,6 @@ export const dynamic = "force-dynamic";
 
 function single(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
-}
-
-// /ask carries one repeated `p` parameter per proceeding in the answer. A cold
-// /ask?q=… has none and resolves the same capped set server-side.
-function proceedingIds(value: string | string[] | undefined) {
-  const values = Array.isArray(value) ? value : value ? [value] : [];
-  return [...new Set(values.filter((item) => /^\d+$/.test(item)))].slice(
-    0,
-    MULTI_PROCEEDING_LIMIT,
-  );
 }
 
 export default async function AskPage({
@@ -74,7 +64,7 @@ export default async function AskPage({
   const all = single(params.a) === "1";
   // Pins survive "show all": the page shows the union of pinned and matched
   // records, so the count and the sections always describe the same set.
-  const ids = proceedingIds(params.p);
+  const ids = parseProceedingApiIds(params.p);
   const retrying = single(params.r) === "1";
 
   const href = (next: Locale, retry = false, pins = ids, everything = all) => {
@@ -147,9 +137,10 @@ export default async function AskPage({
       format(messages.questionTooLong, { max: MAX_BRIEF_QUESTION_LENGTH }),
     );
 
-  const prisma = database();
+  let prisma: ReturnType<typeof database> | undefined;
   let selection: AskSelection;
   try {
+    prisma = database();
     selection = await selectForAnswer(prisma, {
       question,
       language,
@@ -164,7 +155,7 @@ export default async function AskPage({
       message: "The question search is unavailable right now. Try again.",
     };
   } finally {
-    await prisma.$disconnect();
+    await prisma?.$disconnect();
   }
 
   if (selection.kind === "error") {

@@ -22,19 +22,19 @@ type SelectionRequest = {
   all?: boolean;
 };
 
+type SearchDossiers = (query: string, limit: number) => Promise<Dossier[]>;
+
 // One search path for the /api/ask route and the cold /ask page, so a pasted
 // link renders the answer an in-page search would.
 export async function selectForAnswer(
   client: PrismaClient,
   { question, language, proceedingApiIds, all }: SelectionRequest,
+  searchDossiers: SearchDossiers = (query, limit) =>
+    searchProceedingDossiers(client, query, limit),
 ): Promise<AskSelection> {
-  let dossiers: Awaited<ReturnType<typeof searchProceedingDossiers>>;
+  let dossiers: Dossier[];
   try {
-    dossiers = await searchProceedingDossiers(
-      client,
-      question,
-      PROCEEDING_SELECTION_LIMIT,
-    );
+    dossiers = await searchDossiers(question, PROCEEDING_SELECTION_LIMIT);
   } catch (cause) {
     console.error("Proceeding search failed", cause);
     return {

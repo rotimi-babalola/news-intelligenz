@@ -25,7 +25,6 @@ import {
   isSearching,
   landingReducer,
   toErrorCode,
-  type Candidate,
   type LandingState,
   type SelectResponse,
 } from "./landing-state";
@@ -68,10 +67,14 @@ export function useLanding(): LandingController {
   // The landing resolves the capped set so /ask starts with the same records a
   // cold /ask would resolve. Zero proceedings still navigates: /ask abstains
   // with the limitation copy.
-  const goToAnswer = (proceedings: Candidate[], question: string) => {
+  const goToAnswer = (
+    proceedingApiIds: string[],
+    question: string,
+    requestLanguage: Locale,
+  ) => {
     const params = new URLSearchParams({ q: question.trim() });
-    for (const proceeding of proceedings) params.append("p", proceeding.apiId);
-    params.set("l", languageRef.current);
+    for (const apiId of proceedingApiIds) params.append("p", apiId);
+    params.set("l", requestLanguage);
     router.push(`/ask?${params.toString()}`);
   };
 
@@ -79,6 +82,7 @@ export function useLanding(): LandingController {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const requestLanguage = languageRef.current;
 
     try {
       const response = await fetch("/api/select", {
@@ -86,7 +90,7 @@ export function useLanding(): LandingController {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           question: query,
-          language: languageRef.current,
+          language: requestLanguage,
         }),
         signal: controller.signal,
       });
@@ -105,7 +109,7 @@ export function useLanding(): LandingController {
       }
 
       dispatch({ type: "searchSucceeded" });
-      goToAnswer(payload.proceedings, query);
+      goToAnswer(payload.proceedingApiIds, query, requestLanguage);
     } catch (cause) {
       if (
         controller.signal.aborted ||
