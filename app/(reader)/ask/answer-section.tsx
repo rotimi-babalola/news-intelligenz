@@ -3,7 +3,6 @@ import { database } from "../../../src/db";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import type { Dossier } from "../../../src/dip/explain/types";
 import { answerProceedings } from "../../../src/reader/ask";
-import { sectionDocumentUrl } from "./dossier-item";
 import { AnswerFailed } from "./answer-failed";
 import { AnswerView } from "./answer-view";
 
@@ -35,18 +34,8 @@ export async function AnswerSection({
       dossiers,
       matched,
     });
-    // The document view carries the processing status and the PDF link, so the
-    // reader checks the same record the section reason describes.
-    const documentUrls = Object.fromEntries(
-      dossiers.map((dossier) => [dossier.apiId, sectionDocumentUrl(dossier)]),
-    );
     return (
-      <AnswerView
-        answer={answer}
-        messages={messages}
-        documentUrls={documentUrls}
-        retryHref={retryHref}
-      />
+      <AnswerView answer={answer} messages={messages} retryHref={retryHref} />
     );
   } catch (cause) {
     console.error("Answer generation failed", cause);

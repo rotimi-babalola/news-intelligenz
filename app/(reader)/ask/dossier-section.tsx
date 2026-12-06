@@ -4,7 +4,7 @@ import { formatDate, plural } from "../../../src/i18n";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
 import { CollapsibleSection } from "./collapsible-section";
-import type { DossierViewItem } from "./dossier-item";
+import type { DossierViewItem } from "../../../src/reader/dossier";
 import { ArrowUpRight } from "../../_components/icons";
 import { ScrollArea } from "./scroll-area";
 
@@ -132,10 +132,7 @@ function DossierCard({
                       {formatDate(step.date, language)}
                     </p>
                   ) : null}
-                  <p
-                    className={styles.stepTitle}
-                    lang={step.labelTranslated ? undefined : "de"}
-                  >
+                  <p className={styles.stepTitle} lang={step.labelLang}>
                     {step.label || step.title}
                   </p>
                   <Link

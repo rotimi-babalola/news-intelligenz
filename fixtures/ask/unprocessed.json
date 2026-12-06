@@ -18,8 +18,7 @@
           "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
           "date": "2026-07-07T00:00:00.000Z",
           "url": "/source/step/696227",
-          "pdfUrl": "https://dserver.bundestag.de/btd/21/069/2106914.pdf",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/069/2106914.pdf"
         },
         {
           "apiId": "696744",
@@ -27,8 +26,7 @@
           "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
           "date": "2026-07-09T00:00:00.000Z",
           "url": "/source/step/696744",
-          "pdfUrl": "https://dserver.bundestag.de/btp/21/21089.pdf#P.10968",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21089.pdf#P.10968"
         },
         {
           "apiId": "703813",
@@ -36,8 +34,7 @@
           "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
           "date": "2026-11-11T00:00:00.000Z",
           "url": "/source/step/703813",
-          "pdfUrl": "https://dserver.bundestag.de/btd/21/091/2109137.pdf",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/091/2109137.pdf"
         },
         {
           "apiId": "703966",
@@ -45,8 +42,7 @@
           "title": "Gesetz zur Änderung des Erneuerbare-Energien-Gesetzes und weiterer Vorschriften zur Umsetzung unionsrechtlicher Vorgaben im Stromsektor",
           "date": "2026-11-12T00:00:00.000Z",
           "url": "/source/step/703966",
-          "pdfUrl": "https://dserver.bundestag.de/btp/21/21108.pdf#P.13653",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btp/21/21108.pdf#P.13653"
         }
       ],
       "documentUrl": "/source/step/696227"
@@ -60,7 +56,8 @@
         "type": "Legislation",
         "deliberationState": "Rejected",
         "lastActivity": "2026-11-12T00:00:00.000Z",
-        "titleLanguage": "de"
+        "titleLanguage": "de",
+        "documentUrl": "/source/step/696227"
       },
       "brief": {
         "claims": {
@@ -138,20 +135,16 @@
       },
       "stepLabels": {
         "696227": {
-          "text": "Bill",
-          "translated": true
+          "text": "Bill"
         },
         "696744": {
-          "text": "First reading",
-          "translated": true
+          "text": "First reading"
         },
         "703813": {
-          "text": "Recommendation and report",
-          "translated": true
+          "text": "Recommendation and report"
         },
         "703966": {
-          "text": "Second reading",
-          "translated": true
+          "text": "Second reading"
         }
       },
       "reason": "unprocessed_document"

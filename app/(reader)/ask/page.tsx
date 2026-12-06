@@ -25,7 +25,7 @@ import { AnswerSection } from "./answer-section";
 import { AnswerView } from "./answer-view";
 import { AskView } from "./ask-view";
 import { DossierSection } from "./dossier-section";
-import { toDossierView } from "./dossier-item";
+import { toDossierView } from "../../../src/reader/dossier";
 import { FollowUp } from "./follow-up";
 import { QuestionBlock } from "./question-block";
 

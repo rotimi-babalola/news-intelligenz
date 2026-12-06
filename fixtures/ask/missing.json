@@ -18,8 +18,7 @@
           "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
           "date": "2026-10-02T00:00:00.000Z",
           "url": "/source/step/701442",
-          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108312.pdf"
         }
       ],
       "documentUrl": "/source/step/701442"
@@ -33,7 +32,8 @@
         "type": "Written question",
         "deliberationState": "Answered",
         "lastActivity": "2026-10-02T00:00:00.000Z",
-        "titleLanguage": "de"
+        "titleLanguage": "de",
+        "documentUrl": "/source/step/701442"
       },
       "brief": {
         "claims": {
@@ -99,8 +99,7 @@
       },
       "stepLabels": {
         "701442": {
-          "text": "Written question/answer",
-          "translated": true
+          "text": "Written question/answer"
         }
       },
       "reason": "missing_fact"

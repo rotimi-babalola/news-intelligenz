@@ -4,6 +4,7 @@ import type {
   BriefLanguage,
   Claim,
 } from "../dip/explain/types";
+import type { LocalizedLabel } from "./dip-labels";
 
 export type ReaderCitation = {
   label: string;
@@ -68,7 +69,7 @@ const labels: Record<
 function toReaderClaim(
   claim: Claim,
   language: BriefLanguage,
-  stepLabels: Record<string, { text: string; translated: boolean }>,
+  stepLabels: Record<string, LocalizedLabel>,
   documentType: string | null,
   documentTypeLang?: "de",
 ): ReaderClaim {
@@ -81,23 +82,28 @@ function toReaderClaim(
         // A step with no stored label or title must not produce an empty chip.
         label: step?.text || label.step,
         url: claim.citation.url,
-        ...(step && !step.translated ? { lang: "de" as const } : {}),
+        ...(step?.text && step.lang ? { lang: step.lang } : {}),
       },
     };
   }
+  const hasDocumentType = Boolean(
+    documentType && claim.citation.page !== undefined,
+  );
   return {
     text: claim.text,
     citation: {
       label: label.page(documentType ?? undefined, claim.citation.page),
       url: claim.citation.url,
-      ...(documentTypeLang ? { lang: documentTypeLang } : {}),
+      ...(hasDocumentType && documentTypeLang
+        ? { lang: documentTypeLang }
+        : {}),
     },
   };
 }
 
 export function readerAnswer(
   brief: Brief,
-  stepLabels: Record<string, { text: string; translated: boolean }> = {},
+  stepLabels: Record<string, LocalizedLabel> = {},
   documentType: string | null = null,
   documentTypeLang?: "de",
 ): ReaderAnswer {

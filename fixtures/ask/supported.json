@@ -18,8 +18,7 @@
           "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
           "date": "2026-10-01T00:00:00.000Z",
           "url": "/source/step/700852",
-          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108303.pdf",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/083/2108303.pdf"
         },
         {
           "apiId": "701888",
@@ -27,8 +26,7 @@
           "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
           "date": "2026-10-15T00:00:00.000Z",
           "url": "/source/step/701888",
-          "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf",
-          "labelTranslated": true
+          "pdfUrl": "https://dserver.bundestag.de/btd/21/086/2108654.pdf"
         }
       ],
       "documentUrl": "/source/step/700852"
@@ -42,7 +40,8 @@
         "type": "Minor interpellation",
         "deliberationState": "Answered",
         "lastActivity": "2026-10-15T00:00:00.000Z",
-        "titleLanguage": "de"
+        "titleLanguage": "de",
+        "documentUrl": "/source/step/700852"
       },
       "brief": {
         "claims": {
@@ -153,12 +152,10 @@
       },
       "stepLabels": {
         "700852": {
-          "text": "Minor interpellation",
-          "translated": true
+          "text": "Minor interpellation"
         },
         "701888": {
-          "text": "Answer",
-          "translated": true
+          "text": "Answer"
         }
       },
       "reason": "answered"
