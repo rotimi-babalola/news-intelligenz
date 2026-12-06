@@ -1,9 +1,12 @@
-import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { loadDocumentCitation, STALE_REVISION_REASON } from "./citation";
-import { getDocumentPdf } from "./object-store";
+import {
+  getDocumentPdf,
+  readArchivedVariantPdf,
+  type ReadDocumentPdf,
+} from "./object-store";
 import { findDocumentPage, listDocumentSections } from "../db/index";
 import { headingText } from "./headings";
 import { decideSectionEvidence, type PdfEvidence } from "./section-evidence";
@@ -43,7 +46,7 @@ export async function verifyDocumentSection(
   prisma: PrismaClient,
   referenceId: string,
   sectionNo: number,
-  readPdf = getDocumentPdf,
+  readPdf: ReadDocumentPdf = getDocumentPdf,
   inspectPdf = inspectDocumentPdf,
 ) {
   const citation = await loadDocumentCitation(prisma, referenceId);
@@ -107,27 +110,32 @@ export async function verifyDocumentSection(
       variant: identity,
       reason: "Stored page not found",
     };
-  if (!variant.objectKey && !variant.bytes)
+  const archived = await readArchivedVariantPdf(prisma, variant.id, readPdf);
+  if (archived.status === "missing")
     return {
       status: "unavailable",
       source,
       variant: identity,
       reason: "Archived PDF unavailable",
     };
+  if (archived.status === "hash-mismatch")
+    return {
+      status: "unavailable",
+      source,
+      variant: identity,
+      reason: "Archived PDF hash mismatch",
+    };
+  if (archived.status === "read-error")
+    return {
+      status: "unavailable",
+      source,
+      variant: identity,
+      reason: "PDF inspection unavailable",
+    };
 
   let evidence: PdfEvidence;
   try {
-    const bytes = variant.objectKey
-      ? await readPdf(variant.objectKey)
-      : Buffer.from(variant.bytes!);
-    if (createHash("sha256").update(bytes).digest("hex") !== variant.byteHash)
-      return {
-        status: "unavailable",
-        source,
-        variant: identity,
-        reason: "Archived PDF hash mismatch",
-      };
-    evidence = await inspectPdf(bytes, {
+    evidence = await inspectPdf(archived.bytes, {
       pages: [section.startPage, next?.startPage ?? 0],
       headings: [headingText(section), ...(next ? [headingText(next)] : [])],
       startPage: section.startPage,

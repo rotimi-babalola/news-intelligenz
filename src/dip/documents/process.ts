@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { ensureDocumentChunks } from "./chunks";
 import { resolveDocumentCitation } from "./citation";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
@@ -14,7 +13,12 @@ import {
   raiseDocumentJob,
 } from "../jobs/queue";
 import { documentJobKey, documentProcessingPayload } from "../jobs/identity";
-import { documentObjectKey, putDocumentPdf } from "./object-store";
+import {
+  archiveLegacyVariant,
+  hashPdfBytes,
+  uploadVariantPdf,
+  type PutDocumentPdf,
+} from "./object-store";
 import {
   fetchDocumentPdf,
   isPermanentFetchFailure,
@@ -47,7 +51,7 @@ import {
 type ProcessDocumentOptions = {
   fetchPdf?: typeof fetchDocumentPdf;
   extract?: PageExtractor;
-  putPdf?: typeof putDocumentPdf;
+  putPdf?: PutDocumentPdf;
   jobId?: string;
   onExhausted?: (job: ClaimedJob, error: Error) => void;
 };
@@ -150,7 +154,7 @@ async function processDocumentJob(
       ? new PermanentJobError(reason)
       : new Error(reason);
   }
-  const byteHash = createHash("sha256").update(fetched.bytes).digest("hex");
+  const byteHash = hashPdfBytes(fetched.bytes);
 
   // Identical bytes are the same content variant: reuse the cached row and
   // skip extraction entirely. Changed bytes become a new retained variant.
@@ -160,11 +164,10 @@ async function processDocumentJob(
   let reused = content !== null;
   if (!content) {
     const pages = await (options.extract ?? pymupdfExtractor)(fetched.bytes);
-    const objectKey = documentObjectKey(referenceId, byteHash);
-    // Upload before the transaction: a failed upload retries the job, and a
-    // failed transaction leaves an unreferenced object that the same
-    // content-addressed key overwrites on retry.
-    await (options.putPdf ?? putDocumentPdf)(objectKey, fetched.bytes);
+    const { objectKey } = await uploadVariantPdf(referenceId, fetched.bytes, {
+      byteHash,
+      putPdf: options.putPdf,
+    });
     content = await prisma.$transaction(async (tx) => {
       await lockDocumentReference(tx, referenceId);
       const stored = await storeNewVariant(tx, {
@@ -181,17 +184,12 @@ async function processDocumentJob(
   } else {
     const cached = content;
     // Rows written before the object-storage move, or left by an upload that
-    // committed no key, still need their bytes archived. The fetched bytes
-    // are the same content-addressed variant, so upload with the same key.
+    // committed no key, still need their bytes archived.
     if (!cached.objectKey) {
-      const objectKey = documentObjectKey(referenceId, byteHash);
-      await (options.putPdf ?? putDocumentPdf)(objectKey, fetched.bytes);
-      content = await prisma.documentContent.update({
-        where: { id: cached.id },
-        // The fetched bytes now live in object storage, so a legacy row no
-        // longer needs its database copy.
-        data: { objectKey, bytes: null },
-      });
+      content =
+        (await archiveLegacyVariant(prisma, cached, fetched.bytes, {
+          putPdf: options.putPdf,
+        })) ?? cached;
     }
     if (!cached.isLatest) {
       content = await prisma.$transaction(async (tx) => {

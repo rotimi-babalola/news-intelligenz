@@ -25,8 +25,6 @@ const variant: DocumentVariant = {
   variantNo: 2,
   byteHash: "hash",
   pageCount: 3,
-  objectKey: "documents/291522/hash.pdf",
-  bytes: null,
   sourceUrl: pdfUrl,
   requestedUrl: pdfUrl,
   fetchedAt: new Date("2026-10-09T00:00:00Z"),

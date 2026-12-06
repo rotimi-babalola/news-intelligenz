@@ -21,8 +21,6 @@ export type DocumentVariant = Pick<
   | "variantNo"
   | "byteHash"
   | "pageCount"
-  | "objectKey"
-  | "bytes"
   | "sourceUrl"
   | "requestedUrl"
   | "fetchedAt"
