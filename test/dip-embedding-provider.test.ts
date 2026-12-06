@@ -117,6 +117,27 @@ test("default OpenAI endpoint requires a key before requesting an embedding", as
   }
 });
 
+test("invalid OLLAMA_PORT fails at request time rather than config load", async () => {
+  const previous = { ...process.env };
+  try {
+    process.env.EMBEDDING_API_FORMAT = "ollama";
+    delete process.env.EMBEDDING_BASE_URL;
+    process.env.OLLAMA_PORT = "0";
+    assert.equal(embeddingConfig().format, "ollama");
+    const provider = createEmbeddingProvider({
+      fetch: async () => {
+        throw new Error("Unexpected request");
+      },
+    });
+    await assert.rejects(
+      provider.embedText("test"),
+      /OLLAMA_PORT must be a valid TCP port/,
+    );
+  } finally {
+    process.env = previous;
+  }
+});
+
 test("Voyage requests distinct query and document embeddings", async () => {
   const previous = { ...process.env };
   try {

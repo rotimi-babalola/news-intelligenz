@@ -16,12 +16,6 @@ export function embeddingConfig() {
   if (format === "voyage" && !process.env.EMBEDDING_BASE_URL?.trim())
     throw new Error("EMBEDDING_BASE_URL is required for Voyage");
   const port = Number(process.env.OLLAMA_PORT || "11434");
-  if (
-    format === "ollama" &&
-    !process.env.EMBEDDING_BASE_URL?.trim() &&
-    (!Number.isInteger(port) || port < 1 || port > 65535)
-  )
-    throw new Error("OLLAMA_PORT must be a valid TCP port");
   const model = process.env.EMBEDDING_MODEL?.trim() || EMBEDDING_MODEL;
   const baseUrl = (
     process.env.EMBEDDING_BASE_URL?.trim() ||
@@ -122,6 +116,13 @@ export function createEmbeddingProvider({
   ): Promise<number[]> {
     if (config.baseUrl === "https://api.openai.com/v1" && !config.apiKey)
       throw new Error("OPENAI_API_KEY or EMBEDDING_API_KEY is required");
+    const port = Number(process.env.OLLAMA_PORT || "11434");
+    if (
+      config.format === "ollama" &&
+      !process.env.EMBEDDING_BASE_URL?.trim() &&
+      (!Number.isInteger(port) || port < 1 || port > 65535)
+    )
+      throw new Error("OLLAMA_PORT must be a valid TCP port");
     const url = new URL(
       config.format === "ollama" ? "api/embed" : "embeddings",
       `${config.baseUrl.replace(/\/$/, "")}/`,
