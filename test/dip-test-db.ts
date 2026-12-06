@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { readdir, readFile } from "node:fs/promises";
 import { after } from "node:test";
+import path from "node:path";
 import pg from "pg";
 
 const root = process.cwd();
@@ -18,6 +18,39 @@ after(async () => {
   }
 });
 
+// Replaying the migration files over one connection avoids spawning Prisma's
+// schema engine for every schema, which dominated the integration suite.
+let migrations: Promise<string[]> | undefined;
+function migrationScripts() {
+  return (migrations ??= (async () => {
+    const dir = path.join(root, "prisma/migrations");
+    const names = (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    return Promise.all(
+      names.map((name) =>
+        readFile(path.join(dir, name, "migration.sql"), "utf8"),
+      ),
+    );
+  })());
+}
+
+export async function provisionSchema(directUrl: string, schema: string) {
+  const url = new URL(directUrl);
+  url.searchParams.delete("schema");
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    await client.query(
+      `SET search_path TO ${client.escapeIdentifier(schema)}, public`,
+    );
+    for (const sql of await migrationScripts()) await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
 // Each caller gets a fresh schema with all migrations applied; callers never
 // share state, and rerunning a suite leaves no residue behind.
 export async function isolatedDatabase() {
@@ -29,24 +62,12 @@ export async function isolatedDatabase() {
   await admin.query(`CREATE SCHEMA ${schema}`);
   await admin.end();
   schemas.push({ baseUrl, name: schema });
-  configured.searchParams.set("schema", schema);
-  const url = configured.toString();
+  // Neon's pooler keeps a session search_path from whichever client used the
+  // connection last, so tests connect to the direct host.
   const direct = new URL(process.env.DATABASE_URL_UNPOOLED || baseUrl);
   direct.searchParams.set("schema", schema);
-  process.env.DATABASE_URL = url;
-  // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
-  process.env.DATABASE_URL_UNPOOLED = direct.toString();
-  // Every schema is new, so the database-global migration lock only serialises
-  // unrelated work. Neon's pooler can also keep that session lock after an
-  // interrupted run, which blocks every later migrate with P1002.
-  const env = {
-    ...process.env,
-    PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
-  };
-  await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
-    env,
-    cwd: root,
-  });
+  process.env.DATABASE_URL = direct.toString();
+  await provisionSchema(direct.toString(), schema);
   const { database } = await import("../src/db.js");
   return database();
 }
