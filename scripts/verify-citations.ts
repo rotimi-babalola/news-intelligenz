@@ -1,7 +1,7 @@
 import { database } from "../src/db.js";
 import { generateProceedingBrief } from "../src/dip/explain/index.js";
 import type { BriefLanguage } from "../src/dip/explain/types.js";
-import { requestedProceedings } from "../src/dip/search/selection.js";
+import { selectAnswer } from "../src/reader/selection.js";
 import { searchProceedingDossiers } from "../src/dip/search/dossiers.js";
 
 // Resolves every citation an answer emits against a running server and checks
@@ -56,7 +56,13 @@ let checked = 0;
 try {
   const dossiers = await searchProceedingDossiers(prisma, question, 20);
   const pinned = apiId
-    ? requestedProceedings(dossiers, [apiId])
+    ? (() => {
+        const selection = selectAnswer(dossiers, {
+          language,
+          proceedingApiIds: [apiId],
+        });
+        return selection.kind === "selected" ? selection.dossiers : null;
+      })()
     : dossiers.slice(0, 1);
   if (!pinned?.length) {
     console.error(

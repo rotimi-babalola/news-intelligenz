@@ -11,7 +11,7 @@ import {
   sourceProceedingUrl,
   sourceStepUrl,
 } from "../dist/src/dip/proceedings/source.js";
-import { matchedProceedings } from "../dist/src/dip/search/selection.js";
+import { selectAnswer } from "../dist/src/reader/selection.js";
 import { toSectionInput } from "../dist/src/reader/grouped.js";
 import {
   deliberationStateLabel,
@@ -125,10 +125,14 @@ try {
       generated.push({ dossier, brief });
     }
 
+    const selection = selectAnswer(all, {
+      language,
+      proceedingApiIds: spec.ids,
+    });
     const fixture = {
       question,
       language,
-      matched: matchedProceedings(all, language, picked).length,
+      matched: selection.kind === "selected" ? selection.matched : 0,
       note: spec.note,
       dossiers: picked.map(dossierView),
       sections: generated.map((section) => toSectionInput(section, language)),

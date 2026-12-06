@@ -1,10 +1,11 @@
-import { PROCEEDING_SELECTION_LIMIT } from "../dip/constants";
-import type { BriefLanguage, Dossier } from "../dip/explain/types";
 import {
-  matchedProceedings,
-  requestedProceedings,
-  selectProceedings,
-} from "../dip/search/selection";
+  MULTI_PROCEEDING_LIMIT,
+  PROCEEDING_EVIDENCE_FLOOR,
+  PROCEEDING_SELECTION_LIMIT,
+} from "../dip/constants";
+import type { BriefLanguage, Dossier } from "../dip/explain/types";
+
+export const PROCEEDING_API_ID_PATTERN = /^\d+$/;
 
 export type AskErrorCode =
   "no_match" | "proceeding_missing" | "proceeding_not_found" | "search_failed";
@@ -21,8 +22,57 @@ type SelectionRequest = {
   all?: boolean;
 };
 
+// HTTP status code for each selection error so /api/select and /api/ask agree.
+export function askErrorHttpStatus(code: AskErrorCode): number {
+  return code === "search_failed" ? 503 : 404;
+}
+
+// Parse repeated `p` query parameters into unique numeric proceeding IDs capped
+// at the reading-length limit.
+export function parseProceedingApiIds(
+  value: string | string[] | undefined,
+): string[] {
+  const values = Array.isArray(value) ? value : value ? [value] : [];
+  return [
+    ...new Set(values.filter((item) => PROCEEDING_API_ID_PATTERN.test(item))),
+  ].slice(0, MULTI_PROCEEDING_LIMIT);
+}
+
+// Strongest evidence first, then the api id so the order is stable.
+const strongestFirst = (a: Dossier, b: Dossier) =>
+  b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
+  a.apiId.localeCompare(b.apiId, "en", { numeric: true });
+
+// Everything a reader's question legitimately matches, before the reading
+// length cap. The page states this count; it must never be derived from the
+// sections rendered.
+function aboveFloor(dossiers: Dossier[], language: BriefLanguage) {
+  const floor = PROCEEDING_EVIDENCE_FLOOR[language];
+  return dossiers.filter(
+    (dossier) =>
+      !dossier.parentMissing && dossier.ranking.strongestEvidence >= floor,
+  );
+}
+
+// Every proceeding an answer can show: above the evidence floor plus anything
+// the reader pinned, strongest first. A pin below the floor still counts, so
+// "show all" is the union of what the reader selected and what else matched.
+function matchedProceedings(
+  dossiers: Dossier[],
+  language: BriefLanguage,
+  pinned: Dossier[] = [],
+) {
+  const byId = new Map<string, Dossier>();
+  for (const dossier of [...aboveFloor(dossiers, language), ...pinned])
+    byId.set(dossier.apiId, dossier);
+  return [...byId.values()].sort(strongestFirst);
+}
+
 // Pure selection over search results, so the route, the cold page and the
-// tests share one path without a database.
+// tests share one path without a database. Ranked by strongest evidence rather
+// than the composite score: on the 2026-11-30 calibration matrix the step,
+// recency and activity weights moved the labelled proceeding down in 6 of 13
+// cases and never up.
 export function selectAnswer(
   dossiers: Dossier[],
   { language, proceedingApiIds, all = false }: SelectionRequest,
@@ -34,13 +84,25 @@ export function selectAnswer(
     // phrased far from the record gets proceeding_not_found. Retrieve within the
     // pinned proceeding when the reader thread needs the pin to survive any
     // follow-up.
-    const pinned = requestedProceedings(dossiers, requested);
-    if (!pinned)
-      return {
-        kind: "error",
-        code: "proceeding_not_found",
-        message: `One of the selected proceedings was not among the top ${PROCEEDING_SELECTION_LIMIT} results for this question. Try a question closer to its title.`,
-      };
+    const found: Dossier[] = [];
+    for (const id of requested) {
+      const dossier = dossiers.find((item) => item.apiId === id);
+      if (!dossier)
+        return {
+          kind: "error",
+          code: "proceeding_not_found",
+          message: `One of the selected proceedings was not among the top ${PROCEEDING_SELECTION_LIMIT} results for this question. Try a question closer to its title.`,
+        };
+      if (dossier.parentMissing)
+        return {
+          kind: "error",
+          code: "proceeding_missing",
+          message:
+            "The proceeding record for this timeline is missing; no explainer can be offered.",
+        };
+      found.push(dossier);
+    }
+    const pinned = found.sort(strongestFirst);
     // "Show all" keeps the pins and adds the rest, so the count and the
     // sections the reader sees always describe the same set.
     const matches = matchedProceedings(dossiers, language, pinned);
@@ -51,23 +113,27 @@ export function selectAnswer(
     };
   }
 
-  const selection = selectProceedings(dossiers, language, { all });
-  if (selection.kind === "parent_missing")
+  const answerable = dossiers.filter((dossier) => !dossier.parentMissing);
+  const candidates = matchedProceedings(answerable, language);
+  const included = all
+    ? candidates
+    : candidates.slice(0, MULTI_PROCEEDING_LIMIT);
+  if (included.length)
+    return { kind: "selected", dossiers: included, matched: candidates.length };
+  if (answerable.length)
+    // `below_floor` abstains with the existing limitation copy rather than
+    // asking the reader to choose.
+    return { kind: "selected", dossiers: [], matched: 0 };
+  if (dossiers.some((dossier) => dossier.parentMissing))
     return {
       kind: "error",
       code: "proceeding_missing",
       message:
         "The proceeding record for this timeline is missing; no explainer can be offered.",
     };
-  if (selection.kind === "no_match")
-    return {
-      kind: "error",
-      code: "no_match",
-      message: "No proceeding matched this question.",
-    };
-  // `below_floor` abstains with the existing limitation copy rather than asking
-  // the reader to choose.
-  return selection.kind === "selected"
-    ? selection
-    : { kind: "selected", dossiers: [], matched: 0 };
+  return {
+    kind: "error",
+    code: "no_match",
+    message: "No proceeding matched this question.",
+  };
 }

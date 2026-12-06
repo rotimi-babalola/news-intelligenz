@@ -6,6 +6,11 @@ import {
 } from "../../../src/dip/constants";
 import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
+import {
+  askErrorHttpStatus,
+  PROCEEDING_API_ID_PATTERN,
+  type AskErrorCode,
+} from "../../../src/reader/selection";
 import { isLocalPageRequest } from "../local-page";
 
 const bodySchema = z.object({
@@ -14,19 +19,13 @@ const bodySchema = z.object({
   // Omitted means the server resolves the capped set. Repeated `p` parameters
   // on /ask resolve to this array.
   proceedingApiIds: z
-    .array(z.string().max(20).regex(/^\d+$/))
+    .array(z.string().max(20).regex(PROCEEDING_API_ID_PATTERN))
     .max(MULTI_PROCEEDING_LIMIT)
     .optional(),
 });
 
 type ErrorCode =
-  | "forbidden"
-  | "invalid_request"
-  | "no_match"
-  | "proceeding_missing"
-  | "proceeding_not_found"
-  | "search_failed"
-  | "generation_failed";
+  "forbidden" | "invalid_request" | "generation_failed" | AskErrorCode;
 
 function failure(code: ErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
@@ -65,7 +64,7 @@ export async function POST(request: Request) {
       return failure(
         selection.code,
         selection.message,
-        selection.code === "search_failed" ? 503 : 404,
+        askErrorHttpStatus(selection.code),
       );
 
     const answer = await answerProceedings(client, {
