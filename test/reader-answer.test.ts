@@ -121,8 +121,8 @@ test("a step citation uses the dossier's step label", () => {
   const answer = readerAnswer(
     buildBrief(dossier, "en", "What happened?", supportedClaims(), []),
     {
-      "600001": { text: "Submission step", translated: true },
-      "600002": { text: "Referral step", translated: true },
+      "600001": { text: "Submission step" },
+      "600002": { text: "Referral step" },
     },
   );
   assert.equal(answer.shortAnswer?.[0]?.citation.label, "Referral step");
@@ -135,7 +135,7 @@ test("an untranslated step label carries lang=de", () => {
     {
       "600002": {
         text: "Empfehlungen der Ausschüsse",
-        translated: false,
+        lang: "de",
       },
     },
   );

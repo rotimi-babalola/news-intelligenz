@@ -6,12 +6,12 @@ import type {
 } from "../dip/explain/types";
 import { readerAnswer, type ReaderAnswer } from "./answer";
 import {
-  deliberationStateLabel,
-  isProceedingTypeTranslated,
-  isStepLabelTranslated,
-  proceedingTypeLabel,
-  stepLabelText,
+  localizeDeliberationState,
+  localizeProceedingType,
+  localizeStepLabel,
+  type LocalizedLabel,
 } from "./dip-labels";
+import { sectionDocumentUrl } from "./dossier";
 
 type Brief = ReturnType<typeof buildBrief>;
 
@@ -50,6 +50,8 @@ export type ReaderProceeding = {
   typeLang?: "de";
   deliberationState: string | null;
   lastActivity: string | null;
+  // Source view of the referenced document when one exists.
+  documentUrl?: string;
 };
 
 export type ReaderSection = {
@@ -83,9 +85,8 @@ export type ReaderSectionInput =
       proceeding: ReaderProceeding;
       reason: DerivedSectionReason;
       brief: Brief;
-      // Step id to the short label a citation chip shows and whether it was
-      // translated from the stored German.
-      stepLabels?: Record<string, { text: string; translated: boolean }>;
+      // Step id to the short label a citation chip shows and optional German tag.
+      stepLabels?: Record<string, LocalizedLabel>;
     };
 
 // The first gap a reader can act on wins: document text missing from the
@@ -113,18 +114,17 @@ export function toReaderProceeding(
   dossier: Dossier,
   language: BriefLanguage,
 ): ReaderProceeding {
+  const type = localizeProceedingType(dossier.type, language);
+  const stage = localizeDeliberationState(dossier.deliberationState, language);
+  const documentUrl = sectionDocumentUrl(dossier);
   return {
     apiId: dossier.apiId,
     title: dossier.title,
-    type: proceedingTypeLabel(dossier.type, language),
-    typeLang: isProceedingTypeTranslated(dossier.type, language)
-      ? undefined
-      : "de",
-    deliberationState: deliberationStateLabel(
-      dossier.deliberationState,
-      language,
-    ),
+    type: type?.text ?? null,
+    ...(type?.lang ? { typeLang: type.lang } : {}),
+    deliberationState: stage?.text ?? null,
     lastActivity: dossier.lastActivity,
+    ...(documentUrl ? { documentUrl } : {}),
   };
 }
 
@@ -135,21 +135,15 @@ export function toSectionInput(
   const proceeding = toReaderProceeding(section.dossier, language);
   if (!section.brief) return { proceeding, reason: section.failure };
   const { dossier, brief } = section;
+  const stepLabels: Record<string, LocalizedLabel> = {};
+  for (const step of dossier.steps) {
+    const localized = localizeStepLabel(step.label || step.title, language);
+    if (localized) stepLabels[step.apiId] = localized;
+  }
   return {
     proceeding,
     brief,
-    stepLabels: Object.fromEntries(
-      dossier.steps.map((step) => {
-        const label = step.label || step.title;
-        return [
-          step.apiId,
-          {
-            text: stepLabelText(label, language) ?? "",
-            translated: isStepLabelTranslated(label, language),
-          },
-        ];
-      }),
-    ),
+    stepLabels,
     reason: sectionReason(dossier, brief),
   };
 }

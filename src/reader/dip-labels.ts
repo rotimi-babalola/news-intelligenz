@@ -96,59 +96,40 @@ const deliberationStates: Record<string, string> = {
     "Bundesrat did not call the mediation committee",
 };
 
-export function proceedingTypeLabel(
+export type LocalizedLabel = {
+  text: string;
+  // Set only when an English reader falls back to stored German text.
+  lang?: "de";
+};
+
+function localize(
   value: string | null,
   language: BriefLanguage,
-): string | null {
-  if (!value || language === "de") return value;
-  return proceedingTypes[value] ?? value;
+  glossary: Record<string, string>,
+): LocalizedLabel | null {
+  if (!value) return null;
+  if (language === "de") return { text: value };
+  if (Object.hasOwn(glossary, value)) return { text: glossary[value]! };
+  return { text: value, lang: "de" };
 }
 
-export function deliberationStateLabel(
+export function localizeProceedingType(
   value: string | null,
   language: BriefLanguage,
-): string | null {
-  if (!value || language === "de") return value;
-  return deliberationStates[value] ?? value;
+): LocalizedLabel | null {
+  return localize(value, language, proceedingTypes);
 }
 
-// A fallback label is still German. These predicates let the reader mark it
-// with lang="de" instead of presenting it as English page text.
-export function isProceedingTypeTranslated(
+export function localizeDeliberationState(
   value: string | null,
   language: BriefLanguage,
-): boolean {
-  return (
-    language === "en" && value !== null && Object.hasOwn(proceedingTypes, value)
-  );
+): LocalizedLabel | null {
+  return localize(value, language, deliberationStates);
 }
 
-export function isDeliberationStateTranslated(
+export function localizeStepLabel(
   value: string | null,
   language: BriefLanguage,
-): boolean {
-  return (
-    language === "en" &&
-    value !== null &&
-    Object.hasOwn(deliberationStates, value)
-  );
-}
-
-export function stepLabelText(
-  value: string | null,
-  language: BriefLanguage,
-): string | null {
-  if (!value || language === "de") return value;
-  return stepLabels[value] ?? value;
-}
-
-// The reader uses this to put lang="de" on a label that fell back to the stored
-// German instead of an English translation.
-export function isStepLabelTranslated(
-  value: string | null,
-  language: BriefLanguage,
-): boolean {
-  return (
-    language === "en" && value !== null && Object.hasOwn(stepLabels, value)
-  );
+): LocalizedLabel | null {
+  return localize(value, language, stepLabels);
 }

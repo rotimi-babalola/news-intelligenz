@@ -1,27 +1,17 @@
-import type { BriefLanguage, Dossier } from "../../../src/dip/explain/types";
+import type { BriefLanguage, Dossier } from "../dip/explain/types";
+import { isSafePdfUrl, sourceDocumentUrl } from "../dip/documents/source";
+import { sourceProceedingUrl, sourceStepUrl } from "../dip/proceedings/source";
 import {
-  isSafePdfUrl,
-  sourceDocumentUrl,
-} from "../../../src/dip/documents/source";
-import {
-  sourceProceedingUrl,
-  sourceStepUrl,
-} from "../../../src/dip/proceedings/source";
-import {
-  deliberationStateLabel,
-  isDeliberationStateTranslated,
-  isProceedingTypeTranslated,
-  isStepLabelTranslated,
-  proceedingTypeLabel,
-  stepLabelText,
-} from "../../../src/reader/dip-labels";
+  localizeDeliberationState,
+  localizeProceedingType,
+  localizeStepLabel,
+} from "./dip-labels";
 
 export type DossierStepView = {
   apiId: string;
   label: string;
-  // False when the label is the stored German text rather than a glossary
-  // translation; the card marks it with lang="de".
-  labelTranslated: boolean;
+  // Set only when an English reader falls back to stored German text.
+  labelLang?: "de";
   title: string;
   date: string | null;
   url: string;
@@ -59,32 +49,30 @@ export function toDossierView(
   dossier: Dossier,
   language: BriefLanguage,
 ): DossierViewItem {
+  const type = localizeProceedingType(dossier.type, language);
+  const stage = localizeDeliberationState(dossier.deliberationState, language);
+  const documentUrl = sectionDocumentUrl(dossier);
   return {
     apiId: dossier.apiId,
     title: dossier.title,
-    type: proceedingTypeLabel(dossier.type, language),
-    typeLang: isProceedingTypeTranslated(dossier.type, language)
-      ? undefined
-      : "de",
-    stage: deliberationStateLabel(dossier.deliberationState, language),
-    stageLang:
-      dossier.deliberationState &&
-      !isDeliberationStateTranslated(dossier.deliberationState, language)
-        ? "de"
-        : undefined,
+    type: type?.text ?? null,
+    ...(type?.lang ? { typeLang: type.lang } : {}),
+    stage: stage?.text ?? null,
+    ...(stage?.lang ? { stageLang: stage.lang } : {}),
     lastActivity: dossier.lastActivity,
     sourceUrl: sourceProceedingUrl(dossier.apiId),
-    documentUrl: sectionDocumentUrl(dossier),
+    ...(documentUrl ? { documentUrl } : {}),
     steps: dossier.steps.map((step) => {
       const pdfUrl = step.document?.pdfUrl ?? null;
+      const label = localizeStepLabel(step.label || step.title, language);
       return {
         apiId: step.apiId,
-        label: stepLabelText(step.label, language) ?? step.label,
-        labelTranslated: isStepLabelTranslated(step.label, language),
+        label: label?.text ?? "",
+        ...(label?.lang ? { labelLang: label.lang } : {}),
         title: step.title,
         date: step.documentDate,
         url: sourceStepUrl(step.apiId),
-        pdfUrl: isSafePdfUrl(pdfUrl) ? pdfUrl : undefined,
+        ...(isSafePdfUrl(pdfUrl) ? { pdfUrl } : {}),
       };
     }),
   };

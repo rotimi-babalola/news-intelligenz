@@ -51,9 +51,6 @@ export default async function FixturePage({
     fixture.sections,
     fixture.matched,
   );
-  const documentUrls = Object.fromEntries(
-    fixture.dossiers.map((item) => [item.apiId, item.documentUrl]),
-  );
   const abstain = state === "abstain";
   const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;
 
@@ -93,12 +90,7 @@ export default async function FixturePage({
           messages={messages}
         />
       ) : (
-        <AnswerView
-          answer={answer}
-          messages={messages}
-          documentUrls={documentUrls}
-          retryHref={copyHref}
-        />
+        <AnswerView answer={answer} messages={messages} retryHref={copyHref} />
       )}
       <FollowUp
         key={`${fixture.language}:${fixture.question}`}

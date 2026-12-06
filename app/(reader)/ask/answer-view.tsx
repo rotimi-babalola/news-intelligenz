@@ -9,9 +9,6 @@ import { Outcome, presentationFor } from "./outcome";
 type AnswerViewProps = {
   answer: ReaderGroupedAnswer;
   messages: AskMessages;
-  // Where to check the original document when its text was not available, per
-  // proceeding.
-  documentUrls?: Record<string, string | undefined>;
   // Regenerates the answer after a section could not be generated.
   retryHref?: string;
 };
@@ -19,12 +16,7 @@ type AnswerViewProps = {
 // The cited answer as a reading stream. With one proceeding it is the design's
 // page; with several, the same blocks repeat under the proceeding title so a
 // mixed set never collapses into one page-wide badge.
-export function AnswerView({
-  answer,
-  messages,
-  documentUrls = {},
-  retryHref,
-}: AnswerViewProps) {
+export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
   const [first] = answer.sections;
   const uniform =
     first !== undefined &&
@@ -95,7 +87,7 @@ export function AnswerView({
                 answer={section.answer}
                 reason={section.reason}
                 messages={messages}
-                documentUrl={documentUrls[section.proceeding.apiId]}
+                documentUrl={section.proceeding.documentUrl}
                 retryHref={retryHref}
                 grouped={grouped}
               />
