@@ -7,6 +7,12 @@ import {
   REINDEX_DOCUMENT_PAGE_SIZE,
   REINDEX_PAGE_SIZE,
 } from "../constants";
+import {
+  listDocumentPages,
+  listLatestDocumentContentsPage,
+  listProceedingsPage,
+  listStepsPage,
+} from "../db/index";
 import { enqueueDocumentEmbeddings, enqueueRecordReindex } from "./queue";
 import { ensureDocumentChunks } from "../documents/chunks";
 import { ensureDocumentSections } from "../documents/sections";
@@ -40,11 +46,9 @@ export async function enqueueDipReindex(
   const counts = { proceedings: 0, steps: 0, chunks: 0 };
   let cursor: string | undefined;
   do {
-    const rows = await prisma.proceeding.findMany({
-      select: { apiId: true, latestVersionNo: true },
-      orderBy: { apiId: "asc" },
+    const rows = await listProceedingsPage(prisma, {
+      cursor,
       take: REINDEX_PAGE_SIZE,
-      ...(cursor ? { cursor: { apiId: cursor }, skip: 1 } : {}),
     });
     if (!rows.length) break;
     const result = await enqueueRecordReindex(prisma, {
@@ -61,13 +65,10 @@ export async function enqueueDipReindex(
   } while (true);
   cursor = undefined;
   do {
-    const rows: { apiId: string; latestVersionNo: number }[] =
-      await prisma.proceedingStep.findMany({
-        select: { apiId: true, latestVersionNo: true },
-        orderBy: { apiId: "asc" },
-        take: REINDEX_PAGE_SIZE,
-        ...(cursor ? { cursor: { apiId: cursor }, skip: 1 } : {}),
-      });
+    const rows = await listStepsPage(prisma, {
+      cursor,
+      take: REINDEX_PAGE_SIZE,
+    });
     if (!rows.length) break;
     const result = await enqueueRecordReindex(prisma, {
       runId,
@@ -84,21 +85,14 @@ export async function enqueueDipReindex(
   } while (true);
   cursor = undefined;
   do {
-    const rows: { id: string; referenceId: string; variantNo: number }[] =
-      await prisma.documentContent.findMany({
-        where: { isLatest: true },
-        select: { id: true, referenceId: true, variantNo: true },
-        orderBy: { id: "asc" },
-        take: REINDEX_DOCUMENT_PAGE_SIZE,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      });
+    const rows = await listLatestDocumentContentsPage(prisma, {
+      cursor,
+      take: REINDEX_DOCUMENT_PAGE_SIZE,
+    });
     if (!rows.length) break;
     for (const content of rows) {
       if (!selected("dokument", content.referenceId)) continue;
-      const pages = await prisma.documentPage.findMany({
-        where: { contentId: content.id },
-        select: { pageNo: true, text: true },
-      });
+      const pages = await listDocumentPages(prisma, content.id);
       const chunks = await ensureDocumentChunks(prisma, content.id, pages);
       await ensureDocumentSections(prisma, content.id, pages);
       counts.chunks += await enqueueDocumentEmbeddings(prisma, {

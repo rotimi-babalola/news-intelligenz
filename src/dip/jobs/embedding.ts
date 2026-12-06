@@ -2,7 +2,9 @@ import type { PrismaClient } from "../../generated/prisma/client";
 import { runJobs, runNextJob, type ClaimedJob } from "../../jobs/index";
 import { ensureDocumentChunks } from "../documents/chunks";
 import {
+  findDocumentChunk,
   findDocumentContent,
+  findDocumentPage,
   findProceedingVersion,
   findStepVersion,
   saveDipEmbedding,
@@ -97,11 +99,7 @@ async function embedJob(
       throw new Error("Document variant for embedding no longer exists");
     if (payload.chunkNo === undefined) {
       // Page jobs queued before chunking hand off to passage jobs.
-      const page = await prisma.documentPage.findUnique({
-        where: {
-          contentId_pageNo: { contentId: content.id, pageNo: payload.pageNo },
-        },
-      });
+      const page = await findDocumentPage(prisma, content.id, payload.pageNo);
       if (!page)
         throw new Error("Document page for embedding no longer exists");
       const chunks = await ensureDocumentChunks(prisma, content.id, [page]);
@@ -116,15 +114,12 @@ async function embedJob(
         priority: job.priority,
       });
     } else {
-      const chunk = await prisma.documentChunk.findUnique({
-        where: {
-          contentId_pageNo_chunkNo: {
-            contentId: content.id,
-            pageNo: payload.pageNo,
-            chunkNo: payload.chunkNo,
-          },
-        },
-      });
+      const chunk = await findDocumentChunk(
+        prisma,
+        content.id,
+        payload.pageNo,
+        payload.chunkNo,
+      );
       if (!chunk)
         throw new Error("Document chunk for embedding no longer exists");
       const embedding = await (options.embed ?? embedText)(chunk.text);

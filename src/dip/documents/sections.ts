@@ -3,6 +3,7 @@ import {
   createDocumentSections,
   listDocumentPages,
   listDocumentSections,
+  listLatestDocumentContentIds,
 } from "../db/index";
 import { isContentsPage, readHeading } from "./headings";
 
@@ -104,11 +105,7 @@ export async function ensureDocumentSections(
 // Only latest variants are outlined, mirroring retrieval, and re-running is
 // safe because ensureDocumentSections leaves an existing outline untouched.
 export async function backfillDocumentSections(client: Client) {
-  const contents = await client.documentContent.findMany({
-    where: { isLatest: true },
-    select: { id: true },
-    orderBy: { id: "asc" },
-  });
+  const contents = await listLatestDocumentContentIds(client);
   let outlines = 0;
   for (const { id } of contents) {
     const pages = await listDocumentPages(client, id);

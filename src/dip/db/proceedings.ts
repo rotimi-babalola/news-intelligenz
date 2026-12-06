@@ -125,3 +125,26 @@ export function listProceedingApiIdsByTerm(
     orderBy: { apiId: "asc" },
   });
 }
+
+export function countProceedingVersionsForRun(client: Client, runId: string) {
+  return client.proceedingVersion.count({ where: { runId } });
+}
+
+export function listExistingProceedingApiIds(client: Client, apiIds: string[]) {
+  return client.proceeding.findMany({
+    where: { apiId: { in: apiIds } },
+    select: { apiId: true },
+  });
+}
+
+export function listProceedingsPage(
+  client: Client,
+  options: { cursor?: string; take: number },
+) {
+  return client.proceeding.findMany({
+    select: { apiId: true, latestVersionNo: true },
+    orderBy: { apiId: "asc" },
+    take: options.take,
+    ...(options.cursor ? { cursor: { apiId: options.cursor }, skip: 1 } : {}),
+  });
+}

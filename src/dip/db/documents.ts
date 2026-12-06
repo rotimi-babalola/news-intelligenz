@@ -1,4 +1,4 @@
-import type { Prisma } from "../../generated/prisma/client";
+import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { qualifiedTable } from "../../db";
 import type { Client } from "./client";
 
@@ -138,17 +138,44 @@ export function findDocumentChunk(
   });
 }
 
-// Variant numbers only grow, even when an older variant is promoted back to
-// latest: reused bytes must never reuse a number held by another variant.
-export async function maxDocumentVariantNo(
+export function listDocumentChunks(client: Client, contentId: string) {
+  return client.documentChunk.findMany({
+    where: { contentId },
+    orderBy: [{ pageNo: "asc" }, { chunkNo: "asc" }],
+  });
+}
+
+export function createDocumentChunks(
   client: Client,
+  data: Prisma.DocumentChunkCreateManyInput[],
+) {
+  return client.documentChunk.createMany({ data, skipDuplicates: true });
+}
+
+// Concurrent revisions of one document must not pick the same variant number
+// or leave two rows marked latest. The lock is per reference and short-lived.
+function lockDocumentReference(
+  tx: Prisma.TransactionClient,
   referenceId: string,
 ) {
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${referenceId}, 0))`;
+}
+
+// Variant numbers only grow, even when an older variant is promoted back to
+// latest: reused bytes must never reuse a number held by another variant.
+async function maxDocumentVariantNo(client: Client, referenceId: string) {
   const result = await client.documentContent.aggregate({
     where: { referenceId },
     _max: { variantNo: true },
   });
   return result._max.variantNo ?? 0;
+}
+
+function supersedeDocumentContents(client: Client, referenceId: string) {
+  return client.documentContent.updateMany({
+    where: { referenceId, isLatest: true },
+    data: { isLatest: false },
+  });
 }
 
 export function findDocumentContent(
@@ -161,18 +188,141 @@ export function findDocumentContent(
   });
 }
 
-export function createDocumentContent(
-  client: Client,
-  data: Prisma.DocumentContentUncheckedCreateInput,
+// Advisory-locked variant persistence: reuses an identical hash stored by a
+// concurrent worker, or creates the next monotonic variant and its pages.
+export function storeDocumentVariant(
+  prisma: PrismaClient,
+  input: {
+    referenceId: string;
+    byteHash: string;
+    objectKey: string;
+    byteSize: number;
+    finalUrl: string;
+    pages: { page: number; text: string }[];
+  },
 ) {
-  return client.documentContent.create({ data });
+  return prisma.$transaction(async (tx) => {
+    await lockDocumentReference(tx, input.referenceId);
+    const existing = await findDocumentContentByHash(
+      tx,
+      input.referenceId,
+      input.byteHash,
+    );
+    if (existing) {
+      if (existing.isLatest) return { content: existing, reused: true };
+      await supersedeDocumentContents(tx, input.referenceId);
+      return {
+        content: await tx.documentContent.update({
+          where: { id: existing.id },
+          data: { isLatest: true },
+        }),
+        reused: true,
+      };
+    }
+    const variantNo = (await maxDocumentVariantNo(tx, input.referenceId)) + 1;
+    await supersedeDocumentContents(tx, input.referenceId);
+    const content = await tx.documentContent.create({
+      data: {
+        referenceId: input.referenceId,
+        variantNo,
+        byteHash: input.byteHash,
+        byteSize: input.byteSize,
+        pageCount: input.pages.length,
+        objectKey: input.objectKey,
+        sourceUrl: input.finalUrl,
+      },
+    });
+    if (input.pages.length)
+      await tx.documentPage.createMany({
+        data: input.pages.map((page) => ({
+          contentId: content.id,
+          pageNo: page.page,
+          text: page.text,
+        })),
+      });
+    return { content, reused: false };
+  });
 }
 
-export function createDocumentPages(
-  client: Client,
-  data: Prisma.DocumentPageUncheckedCreateInput[],
+export function promoteDocumentVariant(
+  prisma: PrismaClient,
+  referenceId: string,
+  contentId: string,
 ) {
-  return client.documentPage.createMany({ data });
+  return prisma.$transaction(async (tx) => {
+    await lockDocumentReference(tx, referenceId);
+    await supersedeDocumentContents(tx, referenceId);
+    return tx.documentContent.update({
+      where: { id: contentId },
+      data: { isLatest: true },
+    });
+  });
+}
+
+export function setDocumentRequestedUrl(
+  client: Client,
+  contentId: string,
+  requestedUrl: string,
+) {
+  return client.documentContent.update({
+    where: { id: contentId },
+    data: { requestedUrl },
+  });
+}
+
+export function updateDocumentArchiveKey(
+  client: Client,
+  contentId: string,
+  objectKey: string,
+) {
+  return client.documentContent.update({
+    where: { id: contentId },
+    // The bytes now live in object storage, so the legacy database copy can be
+    // reclaimed while keeping the column until contract cleanup drops it.
+    data: { objectKey, bytes: null },
+  });
+}
+
+export function readDocumentArchiveFields(client: Client, contentId: string) {
+  return client.documentContent.findUnique({
+    where: { id: contentId },
+    select: { objectKey: true, bytes: true, byteHash: true },
+  });
+}
+
+export function listUnarchivedDocumentContents(
+  client: Client,
+  options: { cursor?: string; take: number },
+) {
+  return client.documentContent.findMany({
+    where: {
+      OR: [{ objectKey: null }, { objectKey: "" }],
+      ...(options.cursor ? { id: { gt: options.cursor } } : {}),
+    },
+    orderBy: { id: "asc" },
+    take: options.take,
+  });
+}
+
+export function listLatestDocumentContentIds(client: Client) {
+  return client.documentContent.findMany({
+    where: { isLatest: true },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+}
+
+export function listLatestDocumentContentsPage(
+  client: Client,
+  options: { cursor?: string; take: number },
+) {
+  return client.documentContent.findMany({
+    where: { isLatest: true },
+    select: { id: true, referenceId: true, variantNo: true },
+    orderBy: { id: "asc" },
+    take: options.take,
+    ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+  });
 }
 
 export function listDocumentPages(client: Client, contentId: string) {
@@ -218,13 +368,6 @@ export function createDocumentSections(
   data: Prisma.DocumentSectionUncheckedCreateInput[],
 ) {
   return client.documentSection.createMany({ data, skipDuplicates: true });
-}
-
-export function supersedeDocumentContents(client: Client, referenceId: string) {
-  return client.documentContent.updateMany({
-    where: { referenceId, isLatest: true },
-    data: { isLatest: false },
-  });
 }
 
 export function upsertDocumentReference(

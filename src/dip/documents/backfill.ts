@@ -6,6 +6,7 @@ import {
   latestDocumentContents,
   latestStepDiscoveries,
   listLatestDocumentReferences,
+  listUnarchivedDocumentContents,
 } from "../db/index";
 import { documentJobKey } from "../jobs/identity";
 import { enqueueDocumentProcessingBatch } from "../jobs/queue";
@@ -38,12 +39,8 @@ export async function backfillDocumentObjects(
   const result: BackfillResult = { archived: 0, skipped: 0, failed: 0 };
   let cursor: string | undefined;
   for (;;) {
-    const rows = await prisma.documentContent.findMany({
-      where: {
-        OR: [{ objectKey: null }, { objectKey: "" }],
-        ...(cursor ? { id: { gt: cursor } } : {}),
-      },
-      orderBy: { id: "asc" },
+    const rows = await listUnarchivedDocumentContents(prisma, {
+      cursor,
       take: batchSize,
     });
     if (!rows.length) break;
