@@ -6,6 +6,8 @@
 export function mayGenerateAnswer(headers: {
   get(name: string): string | null;
 }): boolean {
+  // Next hides its internal `rsc` request header from `headers()` in a page,
+  // so a client route fetch is only visible as `sec-fetch-dest: empty`.
   const dest = headers.get("sec-fetch-dest");
-  return dest === null || dest === "document" || headers.get("rsc") !== null;
+  return dest === null || dest === "document" || dest === "empty";
 }

@@ -12,10 +12,8 @@ test("a document navigation, a client route fetch and a headerless client may ge
     mayGenerateAnswer(headers({ "sec-fetch-dest": "document" })),
     true,
   );
-  assert.equal(
-    mayGenerateAnswer(headers({ "sec-fetch-dest": "empty", rsc: "1" })),
-    true,
-  );
+  // Next hides the rsc header, so this is all a client route fetch leaves.
+  assert.equal(mayGenerateAnswer(headers({ "sec-fetch-dest": "empty" })), true);
 });
 
 test("a subresource load may not generate", () => {
