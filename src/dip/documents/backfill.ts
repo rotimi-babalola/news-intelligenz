@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { DOCUMENT_BACKFILL_BATCH_SIZE } from "../constants";
 import {
@@ -10,8 +9,9 @@ import {
 } from "../db/index";
 import { documentJobKey } from "../jobs/identity";
 import { enqueueDocumentProcessingBatch } from "../jobs/queue";
+import { isCurrentDocumentVariant } from "./citation";
 import { classifyDocumentReference } from "./excerpts";
-import { documentObjectKey, putDocumentPdf } from "./object-store";
+import { archiveLegacyVariant, type PutDocumentPdf } from "./object-store";
 import { fetchDocumentPdf } from "./pdf";
 
 // Rows written before the object-storage move keep their bytes, or at least
@@ -29,12 +29,11 @@ export async function backfillDocumentObjects(
   options: {
     batchSize?: number;
     dryRun?: boolean;
-    putPdf?: typeof putDocumentPdf;
+    putPdf?: PutDocumentPdf;
     fetchPdf?: typeof fetchDocumentPdf;
   } = {},
 ): Promise<BackfillResult> {
   const batchSize = options.batchSize ?? DOCUMENT_BACKFILL_BATCH_SIZE;
-  const putPdf = options.putPdf ?? putDocumentPdf;
   const fetchPdf = options.fetchPdf ?? fetchDocumentPdf;
   const result: BackfillResult = { archived: 0, skipped: 0, failed: 0 };
   let cursor: string | undefined;
@@ -61,19 +60,10 @@ export async function backfillDocumentObjects(
           console.warn(`${row.id}: no stored bytes and no source url; skipped`);
           continue;
         }
-        const hash = createHash("sha256").update(bytes).digest("hex");
-        if (hash !== row.byteHash)
-          throw new Error("source bytes no longer match the stored hash");
-        const objectKey = documentObjectKey(row.referenceId, row.byteHash);
-        if (!options.dryRun) {
-          await putPdf(objectKey, bytes);
-          await prisma.documentContent.update({
-            where: { id: row.id },
-            // Keep the column for contract compatibility but reclaim the row's
-            // bytes now that the object is archived.
-            data: { objectKey, bytes: null },
-          });
-        }
+        await archiveLegacyVariant(prisma, row, bytes, {
+          putPdf: options.putPdf,
+          dryRun: options.dryRun,
+        });
         result.archived += 1;
       } catch (error) {
         result.failed += 1;
@@ -178,8 +168,10 @@ export async function queueUnprocessedDocuments(
     }[] = [];
     for (const reference of references) {
       if (
-        requestedUrls.get(reference.referenceId) === reference.pdfUrl &&
-        reference.pdfUrl !== null
+        isCurrentDocumentVariant(
+          requestedUrls.get(reference.referenceId) ?? null,
+          reference.pdfUrl,
+        )
       ) {
         result.current += 1;
         continue;
