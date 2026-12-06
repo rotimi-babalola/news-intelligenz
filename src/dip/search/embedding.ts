@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createSingleFlight } from "../../in-flight";
 import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
 import {
   DOCUMENT_INSTRUCTION,
@@ -15,6 +16,12 @@ export function embeddingConfig() {
   if (format === "voyage" && !process.env.EMBEDDING_BASE_URL?.trim())
     throw new Error("EMBEDDING_BASE_URL is required for Voyage");
   const port = Number(process.env.OLLAMA_PORT || "11434");
+  if (
+    format === "ollama" &&
+    !process.env.EMBEDDING_BASE_URL?.trim() &&
+    (!Number.isInteger(port) || port < 1 || port > 65535)
+  )
+    throw new Error("OLLAMA_PORT must be a valid TCP port");
   const model = process.env.EMBEDDING_MODEL?.trim() || EMBEDDING_MODEL;
   const baseUrl = (
     process.env.EMBEDDING_BASE_URL?.trim() ||
@@ -57,6 +64,8 @@ export function embeddingConfig() {
   };
 }
 
+export type EmbeddingConfig = ReturnType<typeof embeddingConfig>;
+
 export function embeddingInput(
   text: string,
   kind: "query" | "document",
@@ -70,31 +79,13 @@ export function embeddingInput(
     : `Instruct: ${instruction}\nDocument:${text}`;
 }
 
-let billedTokens = 0;
-let unmeteredRequests = 0;
-let cachedQueries = 0;
-
 // A repeated question should not pay for its query embedding again. Process
 // local: a multi-instance deployment needs a shared cache (see #134). Bounded
 // FIFO is enough because the working set is a reader session, not the corpus.
 const QUERY_EMBEDDING_CACHE_LIMIT = 500;
-const queryEmbeddings = new Map<string, number[]>();
 
 function queryKey(text: string, indexId: string) {
   return `${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
-}
-
-export function embeddingCost() {
-  const price = Number(process.env.EMBEDDING_PRICE_PER_MILLION_TOKENS);
-  return {
-    billedTokens,
-    unmeteredRequests,
-    cachedQueries,
-    estimatedCost:
-      unmeteredRequests === 0 && Number.isFinite(price) && price > 0
-        ? (billedTokens * price) / 1_000_000
-        : null,
-  };
 }
 
 export function assertEmbedding(embedding: number[]) {
@@ -111,93 +102,136 @@ export function assertEmbedding(embedding: number[]) {
     );
 }
 
-export async function embedText(
+export function createEmbeddingProvider({
+  fetch: fetchImpl,
+  config: loadConfig = embeddingConfig,
+}: {
+  fetch?: typeof globalThis.fetch;
+  config?: () => EmbeddingConfig;
+} = {}) {
+  let billedTokens = 0;
+  let unmeteredRequests = 0;
+  let cachedQueries = 0;
+  const queryEmbeddings = new Map<string, number[]>();
+  const coalesce = createSingleFlight();
+
+  async function requestEmbedding(
+    text: string,
+    kind: "query" | "document",
+    config: EmbeddingConfig,
+  ): Promise<number[]> {
+    if (config.baseUrl === "https://api.openai.com/v1" && !config.apiKey)
+      throw new Error("OPENAI_API_KEY or EMBEDDING_API_KEY is required");
+    const url = new URL(
+      config.format === "ollama" ? "api/embed" : "embeddings",
+      `${config.baseUrl.replace(/\/$/, "")}/`,
+    );
+    if (
+      url.protocol !== "https:" &&
+      url.hostname !== "127.0.0.1" &&
+      url.hostname !== "localhost"
+    )
+      throw new Error("Remote embedding endpoints must use HTTPS");
+    const response = await (fetchImpl ?? globalThis.fetch)(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: config.model,
+        input: embeddingInput(text, kind, config),
+        ...(config.format === "ollama"
+          ? { truncate: false }
+          : config.format === "voyage"
+            ? {
+                input_type: kind,
+                output_dimension: EMBEDDING_DIMENSIONS,
+                truncation: false,
+              }
+            : {
+                dimensions: EMBEDDING_DIMENSIONS,
+                encoding_format: "float",
+              }),
+      }),
+      signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const message = `Embedding provider failed: HTTP ${response.status}`;
+      if (response.status === 429)
+        throw new RateLimitedError(
+          message,
+          parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
+        );
+      throw new Error(message);
+    }
+    const body = (await response.json()) as {
+      model?: string;
+      embeddings?: number[][];
+      data?: { embedding: number[] }[];
+      usage?: { total_tokens?: number };
+    };
+    if (body.model && body.model !== config.model)
+      throw new Error("Embedding provider returned an unexpected model");
+    const embedding =
+      config.format === "ollama"
+        ? body.embeddings?.[0]
+        : body.data?.[0]?.embedding;
+    assertEmbedding(embedding ?? []);
+    if (typeof body.usage?.total_tokens === "number")
+      billedTokens += body.usage.total_tokens;
+    else unmeteredRequests++;
+    return embedding!;
+  }
+
+  return {
+    cost() {
+      const price = Number(process.env.EMBEDDING_PRICE_PER_MILLION_TOKENS);
+      return {
+        billedTokens,
+        unmeteredRequests,
+        cachedQueries,
+        estimatedCost:
+          unmeteredRequests === 0 && Number.isFinite(price) && price > 0
+            ? (billedTokens * price) / 1_000_000
+            : null,
+      };
+    },
+
+    async embedText(
+      text: string,
+      kind: "query" | "document" = "document",
+    ): Promise<number[]> {
+      const config = loadConfig();
+      if (kind !== "query") return requestEmbedding(text, kind, config);
+      const cacheKey = queryKey(text, config.indexId);
+      const cached = queryEmbeddings.get(cacheKey);
+      if (cached) {
+        cachedQueries++;
+        return cached;
+      }
+      return coalesce(cacheKey, async () => {
+        const embedding = await requestEmbedding(text, kind, config);
+        if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
+          const oldest = queryEmbeddings.keys().next().value;
+          if (oldest !== undefined) queryEmbeddings.delete(oldest);
+        }
+        queryEmbeddings.set(cacheKey, embedding);
+        return embedding;
+      });
+    },
+  };
+}
+
+const defaultProvider = createEmbeddingProvider();
+
+export function embeddingCost() {
+  return defaultProvider.cost();
+}
+
+export function embedText(
   text: string,
   kind: "query" | "document" = "document",
 ): Promise<number[]> {
-  const config = embeddingConfig();
-  const cacheKey = kind === "query" ? queryKey(text, config.indexId) : null;
-  if (cacheKey) {
-    const cached = queryEmbeddings.get(cacheKey);
-    if (cached) {
-      cachedQueries++;
-      return cached;
-    }
-  }
-  if (config.baseUrl === "https://api.openai.com/v1" && !config.apiKey)
-    throw new Error("OPENAI_API_KEY or EMBEDDING_API_KEY is required");
-  const port = Number(process.env.OLLAMA_PORT || "11434");
-  if (
-    config.format === "ollama" &&
-    !process.env.EMBEDDING_BASE_URL &&
-    (!Number.isInteger(port) || port < 1 || port > 65535)
-  )
-    throw new Error("OLLAMA_PORT must be a valid TCP port");
-  const url = new URL(
-    config.format === "ollama" ? "api/embed" : "embeddings",
-    `${config.baseUrl.replace(/\/$/, "")}/`,
-  );
-  if (
-    url.protocol !== "https:" &&
-    url.hostname !== "127.0.0.1" &&
-    url.hostname !== "localhost"
-  )
-    throw new Error("Remote embedding endpoints must use HTTPS");
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model: config.model,
-      input: embeddingInput(text, kind, config),
-      ...(config.format === "ollama"
-        ? { truncate: false }
-        : config.format === "voyage"
-          ? {
-              input_type: kind,
-              output_dimension: EMBEDDING_DIMENSIONS,
-              truncation: false,
-            }
-          : {
-              dimensions: EMBEDDING_DIMENSIONS,
-              encoding_format: "float",
-            }),
-    }),
-    signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const message = `Embedding provider failed: HTTP ${response.status}`;
-    if (response.status === 429)
-      throw new RateLimitedError(
-        message,
-        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-      );
-    throw new Error(message);
-  }
-  const body = (await response.json()) as {
-    model?: string;
-    embeddings?: number[][];
-    data?: { embedding: number[] }[];
-    usage?: { total_tokens?: number };
-  };
-  if (body.model && body.model !== config.model)
-    throw new Error("Embedding provider returned an unexpected model");
-  const embedding =
-    config.format === "ollama"
-      ? body.embeddings?.[0]
-      : body.data?.[0]?.embedding;
-  assertEmbedding(embedding ?? []);
-  if (typeof body.usage?.total_tokens === "number")
-    billedTokens += body.usage.total_tokens;
-  else unmeteredRequests++;
-  if (cacheKey) {
-    if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
-      const oldest = queryEmbeddings.keys().next().value;
-      if (oldest !== undefined) queryEmbeddings.delete(oldest);
-    }
-    queryEmbeddings.set(cacheKey, embedding!);
-  }
-  return embedding!;
+  return defaultProvider.embedText(text, kind);
 }

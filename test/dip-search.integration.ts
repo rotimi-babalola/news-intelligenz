@@ -7,6 +7,7 @@ import {
 } from "../src/dip/search/embedding.js";
 import { processNextDipEmbedding } from "../src/dip/jobs/embedding.js";
 import { saveDipEmbedding } from "../src/dip/db/index.js";
+import { searchProceedingDossiers } from "../src/dip/search/dossiers.js";
 import { searchDip } from "../src/dip/search/search.js";
 import { EMBED_PROCEEDING } from "../src/dip/constants.js";
 import type { VorgangPage } from "../src/dip/collection/types.js";
@@ -811,6 +812,110 @@ test("a scoped search ranks inside its own proceedings, not the global nearest",
       scoped.map((hit) => hit.proceedingApiId),
       ["123"],
     );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("searchProceedingDossiers embeds once and enriches proceedings lacking page evidence", async () => {
+  const prisma = await isolatedDatabase();
+  const pdfUrl = "https://dserver.bundestag.de/btd/21/001/2100101.pdf";
+  const date = new Date("2026-10-14");
+  const config = embeddingConfig();
+  try {
+    await prisma.proceeding.create({
+      data: {
+        apiId: "500",
+        electoralTerm: 21,
+        title: "Stromnetzentgelte",
+        proceedingType: "Gesetzgebung",
+        deliberationState: "Überwiesen",
+        sourceUpdatedAt: date,
+        metadata: {},
+        latestVersionNo: 1,
+      },
+    });
+    await prisma.proceedingStep.create({
+      data: {
+        apiId: "5001",
+        proceedingApiId: "500",
+        institution: "BT",
+        stepLabel: "Antrag",
+        title: "Stromnetzentgelte ab 2029",
+        documentType: "Drucksache",
+        sourceUpdatedAt: date,
+        metadata: {},
+        latestVersionNo: 1,
+        documentReference: {
+          create: {
+            proceedingApiId: "500",
+            referenceId: "doc-500",
+            documentNumber: "21/101",
+            pdfUrl,
+            metadata: { herausgeber: "BT", dokumentart: "Drucksache" },
+            observedAt: date,
+          },
+        },
+      },
+    });
+    const content = await prisma.documentContent.create({
+      data: {
+        referenceId: "doc-500",
+        variantNo: 1,
+        byteHash: "hash-500",
+        byteSize: 12,
+        pageCount: 1,
+        objectKey: "documents/doc-500.pdf",
+        requestedUrl: pdfUrl,
+      },
+    });
+    await prisma.documentChunk.create({
+      data: {
+        contentId: content.id,
+        pageNo: 1,
+        chunkNo: 1,
+        text: "Reorganisation der Stromnetzentgelte ab 2029.",
+      },
+    });
+    // Step hit matches the query strongly; document hit is orthogonal in pass 1
+    // but still attached when pass 2 scopes to proceeding 500.
+    await saveDipEmbedding(prisma, {
+      sourceEntity: "vorgangsposition",
+      apiId: "5001",
+      versionNo: 1,
+      model: config.indexId,
+      documentInstruction: config.documentInstruction,
+      queryInstruction: config.queryInstruction,
+      embedding: vector(1, 0),
+    });
+    await saveDipEmbedding(prisma, {
+      sourceEntity: "dokument",
+      apiId: "doc-500",
+      versionNo: 1,
+      sourcePage: 1,
+      sourceChunk: 1,
+      model: config.indexId,
+      documentInstruction: config.documentInstruction,
+      queryInstruction: config.queryInstruction,
+      embedding: vector(0.5, 0.5),
+    });
+
+    let embedCalls = 0;
+    const dossiers = await searchProceedingDossiers(
+      prisma,
+      "Stromnetzentgelte",
+      5,
+      {
+        embed: async () => {
+          embedCalls++;
+          return vector(1, 0);
+        },
+      },
+    );
+    assert.equal(embedCalls, 1);
+    assert.equal(dossiers.length, 1);
+    assert.equal(dossiers[0]?.apiId, "500");
+    assert.equal(dossiers[0]?.hasPageEvidence, true);
   } finally {
     await prisma.$disconnect();
   }
