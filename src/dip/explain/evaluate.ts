@@ -1,10 +1,12 @@
+import { citationEvidenceId } from "./evidence";
 import {
   sections,
   type AnswerConfidence,
   type BriefLanguage,
   type Claims,
-  type Evidence,
 } from "./types";
+
+export { citationEvidenceId };
 
 type ExpectedFact = {
   text: string;
@@ -40,12 +42,6 @@ const EVIDENCE_ID = /^(step:\d+|page:\d+:\d+)$/u;
 
 export function isEvidenceId(value: string) {
   return EVIDENCE_ID.test(value);
-}
-
-export function citationEvidenceId(citation: Evidence["citation"]) {
-  return citation.kind === "step"
-    ? `step:${citation.stepId}`
-    : `page:${citation.referenceId}:${citation.page}`;
 }
 
 // PDF extraction wraps lines, hyphenates at line breaks, and inserts soft

@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { buildBrief } from "../src/dip/explain/brief.js";
-import type { AnswerConfidence, Claim } from "../src/dip/explain/types.js";
+import type {
+  AnswerConfidence,
+  Claim,
+  ProceedingBrief,
+} from "../src/dip/explain/index.js";
 import { readerAnswer } from "../src/reader/answer.js";
 import {
   groupedAnswer,
   type ReaderProceeding,
   type ReaderSectionInput,
 } from "../src/reader/grouped.js";
-
-type Brief = ReturnType<typeof buildBrief>;
 
 const claim = (text: string, url: string): Claim => ({
   text,
@@ -21,7 +22,7 @@ const brief = (
   apiId: string,
   answer: Claim[],
   status: AnswerConfidence = "supported",
-): Brief => ({
+): ProceedingBrief => ({
   proceedingApiId: apiId,
   question: "housing costs",
   language: "en",
@@ -47,7 +48,10 @@ const proceeding = (apiId: string): ReaderProceeding => ({
   lastActivity: "2026-11-05",
 });
 
-const section = (apiId: string, source: Brief): ReaderSectionInput => ({
+const section = (
+  apiId: string,
+  source: ProceedingBrief,
+): ReaderSectionInput => ({
   proceeding: proceeding(apiId),
   reason: "answered",
   brief: source,

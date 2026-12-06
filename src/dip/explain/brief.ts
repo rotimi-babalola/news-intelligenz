@@ -4,6 +4,7 @@ import {
   type BriefLanguage,
   type Claims,
   type Dossier,
+  type ProceedingBrief,
 } from "./types";
 
 const qualificationMessages: Record<
@@ -27,13 +28,42 @@ export function limitationFor(
   return qualificationMessages[language][status];
 }
 
+export function orphanBrief(
+  dossier: Dossier,
+  language: BriefLanguage,
+  question: string,
+): ProceedingBrief {
+  // An orphan step timeline has no proceeding to explain, so it can only
+  // abstain; never present those steps as an answer.
+  return {
+    ...buildBrief(
+      dossier,
+      language,
+      question,
+      {
+        answer: [],
+        matter: [],
+        stage: [],
+        steps: [],
+        documents: [],
+        unresolved: [],
+      },
+      [],
+    ),
+    qualification:
+      language === "en"
+        ? "The proceeding record for this timeline is missing; no explainer can be offered."
+        : "Der Vorgang zu dieser Chronologie fehlt; es kann keine Erläuterung angeboten werden.",
+  };
+}
+
 export function buildBrief(
   dossier: Dossier,
   language: BriefLanguage,
   question: string,
   claims: Claims,
   missing: string[],
-) {
+): ProceedingBrief {
   // The lead is additive: a brief that fills the original categories is still
   // supported when no question-facing lead survives.
   const requiredSections = sections.filter((section) => section !== "answer");

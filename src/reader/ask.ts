@@ -1,8 +1,11 @@
 import type { PrismaClient } from "../generated/prisma/client";
 import { PROCEEDING_SELECTION_LIMIT } from "../dip/constants";
-import type { buildBrief } from "../dip/explain/brief";
-import type { BriefLanguage, Dossier } from "../dip/explain/types";
-import { generateProceedingBrief } from "../dip/explain/index";
+import {
+  generateProceedingBrief,
+  type BriefLanguage,
+  type Dossier,
+  type ProceedingBrief,
+} from "../dip/explain/index";
 import { searchProceedingDossiers } from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
 import {
@@ -52,9 +55,7 @@ type BriefRequest = {
   dossier: Dossier;
 };
 
-type GenerateBrief = (
-  request: BriefRequest,
-) => Promise<ReturnType<typeof buildBrief>>;
+type GenerateBrief = (request: BriefRequest) => Promise<ProceedingBrief>;
 
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per

@@ -1,9 +1,10 @@
-import { limitationFor, type buildBrief } from "../dip/explain/brief";
-import type {
-  AnswerConfidence,
-  BriefLanguage,
-  Dossier,
-} from "../dip/explain/types";
+import {
+  limitationFor,
+  type AnswerConfidence,
+  type BriefLanguage,
+  type Dossier,
+  type ProceedingBrief,
+} from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
 import {
   localizeDeliberationState,
@@ -12,8 +13,6 @@ import {
   type LocalizedLabel,
 } from "./dip-labels";
 import { sectionDocumentUrl } from "./dossier";
-
-type Brief = ReturnType<typeof buildBrief>;
 
 // The reader-facing outcome of one section. Order in the union is reading
 // order, not precedence; sectionReason holds the precedence. `generation_failed`
@@ -34,7 +33,7 @@ type DerivedSectionReason = Exclude<
 >;
 
 export type GeneratedSection =
-  | { dossier: Dossier; brief: Brief }
+  | { dossier: Dossier; brief: ProceedingBrief }
   | {
       dossier: Dossier;
       brief: null;
@@ -84,7 +83,7 @@ export type ReaderSectionInput =
   | {
       proceeding: ReaderProceeding;
       reason: DerivedSectionReason;
-      brief: Brief;
+      brief: ProceedingBrief;
       // Step id to the short label a citation chip shows and optional German tag.
       stepLabels?: Record<string, LocalizedLabel>;
     };
@@ -94,7 +93,10 @@ export type ReaderSectionInput =
 // bare "partial". A stage the record does not document is its own outcome,
 // because "the stage is not recorded" is different from "the answer is
 // incomplete".
-function sectionReason(dossier: Dossier, brief: Brief): DerivedSectionReason {
+function sectionReason(
+  dossier: Dossier,
+  brief: ProceedingBrief,
+): DerivedSectionReason {
   const claimCount = Object.values(brief.claims).reduce(
     (sum, claims) => sum + claims.length,
     0,

@@ -1,4 +1,12 @@
+export { limitationFor } from "./brief";
+export { validateAnswer } from "./citations";
 export { generateProceedingBrief } from "./generate";
 export type { ExplainerProvider } from "./provider";
-export { validateAnswer } from "./citations";
-export type { BriefLanguage } from "./types";
+export type {
+  AnswerConfidence,
+  BriefLanguage,
+  Claim,
+  Claims,
+  Dossier,
+  ProceedingBrief,
+} from "./types";

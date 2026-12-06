@@ -44,3 +44,14 @@ export type Claim = {
 };
 
 export type Claims = Record<Section, Claim[]>;
+
+export type ProceedingBrief = {
+  proceedingApiId: string;
+  question: string;
+  language: BriefLanguage;
+  answerConfidence: AnswerConfidence;
+  retrievalRelevance: number;
+  claims: Claims;
+  missing: string[];
+  qualification: string | null;
+};

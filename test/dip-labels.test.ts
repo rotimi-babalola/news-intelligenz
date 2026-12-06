@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { buildBrief } from "../src/dip/explain/brief.js";
-import type { Dossier } from "../src/dip/explain/types.js";
+import type { Dossier, ProceedingBrief } from "../src/dip/explain/index.js";
 import {
   localizeDeliberationState,
   localizeProceedingType,
@@ -13,8 +12,6 @@ import {
   toReaderProceeding,
   toSectionInput,
 } from "../src/reader/grouped.js";
-
-type Brief = ReturnType<typeof buildBrief>;
 
 const sampleDossier = (overrides: Partial<Dossier> = {}): Dossier =>
   ({
@@ -131,7 +128,7 @@ test("null proceeding type and empty step labels never tag English fallback copy
   assert.equal(proceeding.typeLang, undefined);
   assert.equal(proceeding.documentUrl, "/source/document/ref-1?step=700852");
 
-  const brief: Brief = {
+  const brief: ProceedingBrief = {
     proceedingApiId: dossier.apiId,
     question: "grid charges",
     language: "en",
