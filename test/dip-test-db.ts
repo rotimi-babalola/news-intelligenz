@@ -36,7 +36,13 @@ export async function isolatedDatabase() {
   process.env.DATABASE_URL = url;
   // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
   process.env.DATABASE_URL_UNPOOLED = direct.toString();
-  const env = { ...process.env };
+  // Every schema is new, so the database-global migration lock only serialises
+  // unrelated work. Neon's pooler can also keep that session lock after an
+  // interrupted run, which blocks every later migrate with P1002.
+  const env = {
+    ...process.env,
+    PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
+  };
   await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
     env,
     cwd: root,
