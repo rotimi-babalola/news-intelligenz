@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { join } from "node:path";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { loadDocumentCitation, STALE_REVISION_REASON } from "./citation";
 import {
@@ -7,47 +5,21 @@ import {
   readArchivedVariantPdf,
   type ReadDocumentPdf,
 } from "./object-store";
+import { inspectDocumentPdf, type PdfInspectionRequest } from "./pdf";
 import { findDocumentPage, listDocumentSections } from "../db/index";
 import { headingText } from "./headings";
 import { decideSectionEvidence, type PdfEvidence } from "./section-evidence";
-
-function inspectDocumentPdf(
-  bytes: Buffer,
-  request: {
-    pages: number[];
-    headings: string[];
-    startPage: number;
-    endPage: number;
-  },
-): Promise<PdfEvidence> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      "python3",
-      [
-        join(process.cwd(), "scripts", "inspect_pdf.py"),
-        JSON.stringify(request),
-      ],
-      { maxBuffer: 2 * 1024 * 1024 },
-      (error, stdout) => {
-        if (error) return reject(error);
-        try {
-          resolve(JSON.parse(stdout) as PdfEvidence);
-        } catch {
-          reject(new Error("PDF inspection returned invalid JSON"));
-        }
-      },
-    );
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(bytes);
-  });
-}
 
 export async function verifyDocumentSection(
   prisma: PrismaClient,
   referenceId: string,
   sectionNo: number,
   readPdf: ReadDocumentPdf = getDocumentPdf,
-  inspectPdf = inspectDocumentPdf,
+  inspectPdf: (
+    bytes: Buffer,
+    request: PdfInspectionRequest,
+  ) => Promise<PdfEvidence> = (bytes, request) =>
+    inspectDocumentPdf(bytes, request),
 ) {
   const citation = await loadDocumentCitation(prisma, referenceId);
   if (citation.status === "unknown")
@@ -174,7 +146,7 @@ export async function verifyDocumentSection(
       pdfPageCount: evidence.pageCount,
       heading: decision.headingLines,
       nextHeading: decision.nextHeadingLines,
-      interveningHeadings: evidence.intervening,
+      interveningHeadings: decision.interveningHeadings,
     },
   };
 }

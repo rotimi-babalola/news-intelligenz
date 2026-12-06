@@ -1,7 +1,6 @@
 """Return positional PDF lines on selected pages for section verification."""
 
 import json
-import re
 import sys
 
 try:
@@ -14,12 +13,12 @@ def main() -> int:
     document = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
     try:
         request = json.loads(sys.argv[1])
-        numbers = request["pages"]
-        headings = request["headings"]
+        numbers = set(request["pages"])
+        headings = set(request["headings"])
+        start_page = request["startPage"]
+        end_page = request["endPage"]
         pages = []
         occurrences = []
-        intervening = []
-        pattern = re.compile(r"^(?:[A-Z]\.\d+[.)]?|[A-Z]\.|[IVXLC]+\.)(?:\s+\S|$)")
         for number, page in enumerate(document, start=1):
             lines = []
             for block in page.get_text("dict")["blocks"]:
@@ -31,12 +30,10 @@ def main() -> int:
                 normalized = " ".join(line["text"].split())
                 if normalized in headings:
                     occurrences.append({"page": number, **line})
-                elif request["startPage"] <= number <= request["endPage"] and pattern.match(normalized):
-                    intervening.append({"page": number, **line})
-            if number in numbers:
+            if number in numbers or start_page <= number <= end_page:
                 pages.append({"page": number, "height": page.rect.height, "lines": lines})
         print(json.dumps({"pageCount": len(document), "pages": pages,
-                          "occurrences": occurrences, "intervening": intervening[:10]}))
+                          "occurrences": occurrences}))
     finally:
         document.close()
     return 0

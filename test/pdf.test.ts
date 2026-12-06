@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { MAX_PDF_BYTES } from "../src/dip/constants.js";
 import {
   fetchDocumentPdf,
+  inspectDocumentPdf,
   isPermanentFetchFailure,
   pymupdfExtractor,
 } from "../src/dip/documents/pdf.js";
@@ -199,5 +200,56 @@ test("extraction adapter parses page text and fails loudly otherwise", async () 
       scriptPath: garbage,
     }),
     /invalid JSON/,
+  );
+});
+
+test("inspection adapter forwards request JSON, parses layout evidence, and reports stderr", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dip-inspect-"));
+  const ok = join(dir, "ok.sh");
+  writeFileSync(
+    ok,
+    '#!/bin/sh\ncat >/dev/null\nprintf \'{"pageCount":3,"pages":[{"page":2,"height":800,"lines":[{"text":"A.4 Heading","y":140}]}],"occurrences":[{"page":2,"text":"A.4 Heading","y":140}]}\'\n',
+  );
+  const request = {
+    pages: [2, 3],
+    headings: ["A.4 Heading"],
+    startPage: 2,
+    endPage: 2,
+  };
+  assert.deepEqual(
+    await inspectDocumentPdf(Buffer.from("%PDF"), request, {
+      command: "sh",
+      scriptPath: ok,
+    }),
+    {
+      pageCount: 3,
+      pages: [
+        { page: 2, height: 800, lines: [{ text: "A.4 Heading", y: 140 }] },
+      ],
+      occurrences: [{ page: 2, text: "A.4 Heading", y: 140 }],
+    },
+  );
+
+  const broken = join(dir, "broken.sh");
+  writeFileSync(
+    broken,
+    '#!/bin/sh\ncat >/dev/null\necho "inspect failed: corrupt" >&2\nexit 2\n',
+  );
+  await assert.rejects(
+    inspectDocumentPdf(Buffer.from("%PDF"), request, {
+      command: "sh",
+      scriptPath: broken,
+    }),
+    /PDF inspection failed: inspect failed: corrupt/,
+  );
+
+  const invalid = join(dir, "invalid.sh");
+  writeFileSync(invalid, "#!/bin/sh\ncat >/dev/null\nprintf '{}'\n");
+  await assert.rejects(
+    inspectDocumentPdf(Buffer.from("%PDF"), request, {
+      command: "sh",
+      scriptPath: invalid,
+    }),
+    /invalid layout evidence/,
   );
 });
