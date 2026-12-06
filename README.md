@@ -45,9 +45,9 @@ Migrations use `DATABASE_URL_UNPOOLED`; application queries use the pooled
 `DATABASE_URL`. PDFs stay in Cloudflare R2.
 
 The [production migration workflow](.github/workflows/migrate.yml) runs
-committed migrations on the existing Neon production branch when a pull request
-is merged into `main`, and on a manual workflow run. Add a repository Actions
-secret named `PRODUCTION_DATABASE_URL_UNPOOLED` containing that branch's
+committed migrations on the existing Neon production branch on pushes to `main`
+(including merged pull requests), and on a manual workflow run. Add a repository
+Actions secret named `PRODUCTION_DATABASE_URL_UNPOOLED` containing that branch's
 **direct** connection string (without `-pooler` in the hostname). The migration
 job fails clearly if the secret is missing. It runs `pnpm db:migrate`, so
 repeated runs only apply pending migrations. A manual run from `main` can retry
