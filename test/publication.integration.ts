@@ -47,7 +47,9 @@ async function isolatedDb() {
   const url = configured.toString();
   process.env.DATABASE_URL = url;
   // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
-  process.env.DATABASE_URL_UNPOOLED = url;
+  const direct = new URL(process.env.DATABASE_URL_UNPOOLED || baseUrl);
+  direct.searchParams.set("schema", schema);
+  process.env.DATABASE_URL_UNPOOLED = direct.toString();
   await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
     env: {
       ...process.env,
