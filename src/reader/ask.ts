@@ -5,10 +5,12 @@ import type { BriefLanguage, Dossier } from "../dip/explain/types";
 import { generateProceedingBrief } from "../dip/explain/index";
 import { searchProceedingDossiers } from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
-import { isStepLabelTranslated, stepLabelText } from "./dip-labels";
-import type { ReaderSectionInput } from "./grouped";
-import { toReaderProceeding } from "./grouped";
-import { sectionReason } from "./reason";
+import {
+  groupedAnswer,
+  toSectionInput,
+  type GeneratedSection,
+  type ReaderGroupedAnswer,
+} from "./grouped";
 import { selectAnswer, type AskSelection } from "./selection";
 
 type SelectionRequest = {
@@ -44,18 +46,20 @@ export async function selectForAnswer(
   return selectAnswer(dossiers, { language, proceedingApiIds, all });
 }
 
-type GeneratedSection =
-  | { dossier: Dossier; brief: ReturnType<typeof buildBrief> }
-  | {
-      dossier: Dossier;
-      brief: null;
-      failure: "generation_failed" | "provider_busy";
-    };
+type BriefRequest = {
+  question: string;
+  language: BriefLanguage;
+  dossier: Dossier;
+};
+
+type GenerateBrief = (
+  request: BriefRequest,
+) => Promise<ReturnType<typeof buildBrief>>;
 
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per
 // match; results keep the input order.
-export async function mapConcurrent<T, R>(
+async function mapConcurrent<T, R>(
   items: T[],
   limit: number,
   run: (item: T) => Promise<R>,
@@ -77,72 +81,47 @@ export async function mapConcurrent<T, R>(
 
 const BRIEF_CONCURRENCY = 3;
 
-// One brief per included proceeding. A failed brief is carried as a section
-// with no brief so the page can say why instead of silently shrinking the set.
-export async function generateSections(
+// Generate one brief per included proceeding and assemble the grouped reader
+// answer. A failed brief stays as a section with its failure reason instead of
+// silently shrinking the set.
+export async function answerProceedings(
   client: PrismaClient,
   {
     question,
     language,
     dossiers,
-  }: { question: string; language: BriefLanguage; dossiers: Dossier[] },
-): Promise<GeneratedSection[]> {
-  return mapConcurrent(dossiers, BRIEF_CONCURRENCY, async (dossier) => {
-    try {
-      return {
-        dossier,
-        brief: await generateProceedingBrief(client, {
-          question,
-          language,
+    matched,
+  }: {
+    question: string;
+    language: BriefLanguage;
+    dossiers: Dossier[];
+    matched: number;
+  },
+  generateBrief: GenerateBrief = (request) =>
+    generateProceedingBrief(client, request),
+): Promise<ReaderGroupedAnswer> {
+  const sections = await mapConcurrent<Dossier, GeneratedSection>(
+    dossiers,
+    BRIEF_CONCURRENCY,
+    async (dossier) => {
+      try {
+        return {
           dossier,
-        }),
-      };
-    } catch (cause) {
-      const failure =
-        cause instanceof RateLimitedError
-          ? ("provider_busy" as const)
-          : ("generation_failed" as const);
-      console.error(`Brief generation failed for ${dossier.apiId}`, cause);
-      return { dossier, brief: null, failure };
-    }
-  });
-}
-
-export function toSectionInputs(
-  sections: GeneratedSection[],
-  language: BriefLanguage,
-): ReaderSectionInput[] {
-  return sections.map((section) => {
-    const proceeding = toReaderProceeding(section.dossier, language);
-    if (!section.brief) return { proceeding, reason: section.failure };
-    const { dossier, brief } = section;
-    return {
-      proceeding,
-      brief,
-      stepLabels: Object.fromEntries(
-        dossier.steps.map((step) => {
-          const label = step.label || step.title;
-          return [
-            step.apiId,
-            {
-              text: stepLabelText(label, language) ?? "",
-              translated: isStepLabelTranslated(label, language),
-            },
-          ];
-        }),
-      ),
-      reason: sectionReason({
-        confidence: brief.answerConfidence,
-        claimCount: Object.values(brief.claims).reduce(
-          (sum, claims) => sum + claims.length,
-          0,
-        ),
-        missing: brief.missing.length,
-        hasDocumentReference: dossier.hasDocumentReference,
-        hasPageEvidence: dossier.hasPageEvidence,
-        stageClaimCount: brief.claims.stage.length,
-        deliberationState: dossier.deliberationState,
-      }),
-    };
-  });
+          brief: await generateBrief({ question, language, dossier }),
+        };
+      } catch (cause) {
+        const failure =
+          cause instanceof RateLimitedError
+            ? ("provider_busy" as const)
+            : ("generation_failed" as const);
+        console.error(`Brief generation failed for ${dossier.apiId}`, cause);
+        return { dossier, brief: null, failure };
+      }
+    },
+  );
+  return groupedAnswer(
+    language,
+    sections.map((section) => toSectionInput(section, language)),
+    matched,
+  );
 }

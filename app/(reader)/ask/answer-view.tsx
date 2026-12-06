@@ -1,11 +1,10 @@
 import type { AskMessages } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
-import type { SectionReason } from "../../../src/reader/reason";
 import styles from "./ask-reading.module.css";
 import { AnswerBody } from "./answer-body";
 import { CollapsibleSection } from "./collapsible-section";
-import { Outcome } from "./outcome";
+import { Outcome, presentationFor } from "./outcome";
 
 type AnswerViewProps = {
   answer: ReaderGroupedAnswer;
@@ -16,11 +15,6 @@ type AnswerViewProps = {
   // Regenerates the answer after a section could not be generated.
   retryHref?: string;
 };
-
-function badgeFor(reason: SectionReason, messages: AskMessages) {
-  if (reason === "answered" || reason === "abstain") return null;
-  return messages.answer.badges[reason];
-}
 
 // The cited answer as a reading stream. With one proceeding it is the design's
 // page; with several, the same blocks repeat under the proceeding title so a
@@ -40,8 +34,7 @@ export function AnswerView({
   const pageBadge =
     uniform &&
     answer.status === "partial" &&
-    first?.reason !== "generation_failed" &&
-    first?.reason !== "provider_busy"
+    presentationFor(first.reason).showsPagePartialBadge
       ? messages.answer.badges.partial
       : null;
   const grouped = answer.sections.length > 1;
@@ -76,9 +69,12 @@ export function AnswerView({
     >
       {answer.sections.length ? (
         answer.sections.map((section) => {
-          const sectionBadge = uniform
+          const badgeKey = uniform
             ? null
-            : badgeFor(section.reason, messages);
+            : presentationFor(section.reason).sectionBadge;
+          const sectionBadge = badgeKey
+            ? messages.answer.badges[badgeKey]
+            : null;
           return (
             <article
               key={section.proceeding.apiId}

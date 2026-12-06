@@ -12,7 +12,7 @@ import {
   sourceStepUrl,
 } from "../dist/src/dip/proceedings/source.js";
 import { matchedProceedings } from "../dist/src/dip/search/selection.js";
-import { toSectionInputs } from "../dist/src/reader/ask.js";
+import { toSectionInput } from "../dist/src/reader/grouped.js";
 import {
   deliberationStateLabel,
   isDeliberationStateTranslated,
@@ -131,7 +131,7 @@ try {
       matched: matchedProceedings(all, language, picked).length,
       note: spec.note,
       dossiers: picked.map(dossierView),
-      sections: toSectionInputs(generated, language),
+      sections: generated.map((section) => toSectionInput(section, language)),
     };
     await writeFile(
       new URL(`${spec.name}.json`, outDir),

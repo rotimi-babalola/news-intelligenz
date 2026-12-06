@@ -4,12 +4,7 @@ import {
   MAX_BRIEF_QUESTION_LENGTH,
   MULTI_PROCEEDING_LIMIT,
 } from "../../../src/dip/constants";
-import { groupedAnswer } from "../../../src/reader/grouped";
-import {
-  generateSections,
-  selectForAnswer,
-  toSectionInputs,
-} from "../../../src/reader/ask";
+import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import { isLocalPageRequest } from "../local-page";
 
@@ -73,18 +68,15 @@ export async function POST(request: Request) {
         selection.code === "search_failed" ? 503 : 404,
       );
 
-    const sections = await generateSections(client, {
+    const answer = await answerProceedings(client, {
       question,
       language,
       dossiers: selection.dossiers,
+      matched: selection.matched,
     });
     return Response.json({
       kind: "answer",
-      answer: groupedAnswer(
-        language,
-        toSectionInputs(sections, language),
-        selection.matched,
-      ),
+      answer,
     });
   } catch (cause) {
     return failure(

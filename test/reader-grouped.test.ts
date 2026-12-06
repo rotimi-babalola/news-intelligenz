@@ -157,3 +157,19 @@ test("section claims are the mapped brief claims, never new prose", () => {
     assert.deepEqual(answer.sections[0]?.answer, readerAnswer(source));
   }
 });
+
+test("a supported brief with a non-answered section reason makes overall status partial", () => {
+  const answer = groupedAnswer(
+    "en",
+    [
+      {
+        proceeding: proceeding("1"),
+        reason: "unprocessed_document",
+        brief: brief("1", [claim("Rent support rose.", "step:1")]),
+      },
+    ],
+    1,
+  );
+  assert.equal(answer.status, "partial");
+  assert.ok(answer.limitation);
+});
