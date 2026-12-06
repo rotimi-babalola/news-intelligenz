@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { test } from "node:test";
 import pg from "pg";
 import {
@@ -24,8 +22,7 @@ import {
   searchSource,
 } from "../src/jobs/index.js";
 import type { Feed } from "../src/sources.js";
-
-const root = process.cwd();
+import { provisionSchema } from "./dip-test-db.js";
 
 const feed: Feed = {
   id: "jobs-test-feed",
@@ -49,28 +46,16 @@ async function isolatedDb() {
   const admin = new pg.Pool({ connectionString: baseUrl });
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
   await admin.query(`CREATE SCHEMA ${schema}`);
-  const url = new URL(baseUrl);
-  url.searchParams.set("schema", schema);
-  const schemaUrl = url.toString();
-  // Neon's pooler cannot run schema migrations; the CLI uses the direct host.
+  // Direct host: the pooler retains a stale search_path.
   const direct = new URL(directUrl);
   direct.searchParams.set("schema", schema);
-  process.env.DATABASE_URL = schemaUrl;
-  process.env.DATABASE_URL_UNPOOLED = direct.toString();
-  await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
-    env: {
-      ...process.env,
-      DATABASE_URL: schemaUrl,
-      PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
-    },
-    cwd: root,
-  });
+  process.env.DATABASE_URL = direct.toString();
+  await provisionSchema(direct.toString(), schema);
   const { database } = await import("../src/db.js");
   return {
     prisma: database(),
     done: async () => {
       process.env.DATABASE_URL = baseUrl;
-      process.env.DATABASE_URL_UNPOOLED = directUrl;
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);
       await admin.end();
     },

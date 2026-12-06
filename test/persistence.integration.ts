@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { get } from "node:http";
-import { promisify } from "node:util";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import pg from "pg";
 import { collect } from "../src/import/service.js";
 import { fixtureFeed } from "../src/sources.js";
+import { provisionSchema } from "./dip-test-db.js";
 
 const root = process.cwd();
 
@@ -78,25 +78,13 @@ test("PostgreSQL retains candidates and distinct discoveries; replay is idempote
   const admin = new pg.Pool({ connectionString: baseUrl });
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
   await admin.query(`CREATE SCHEMA ${schema}`);
-  const url = new URL(baseUrl);
-  url.searchParams.set("schema", schema);
-  const schemaUrl = url.toString();
-  process.env.DATABASE_URL = schemaUrl;
-  // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
+  // Direct host: the pooler retains a stale search_path.
   const direct = new URL(process.env.DATABASE_URL_UNPOOLED || baseUrl);
   direct.searchParams.set("schema", schema);
-  process.env.DATABASE_URL_UNPOOLED = direct.toString();
-  const env = {
-    ...process.env,
-    DATABASE_URL: schemaUrl,
-    PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
-  };
+  process.env.DATABASE_URL = direct.toString();
+  const env = { ...process.env, DATABASE_URL: direct.toString() };
   try {
-    await promisify(execFile)(
-      "node_modules/.bin/prisma",
-      ["migrate", "deploy"],
-      { env, cwd: root },
-    );
+    await provisionSchema(direct.toString(), schema);
     const { database } = await import("../src/db.js");
     const prisma = database();
     const xml = await readFile("fixtures/bundestag.xml", "utf8");

@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { test } from "node:test";
 import pg from "pg";
 import { collect, collectSearch } from "../src/import/service.js";
 import { EXTRACT_TEXT } from "../src/import/publication.js";
 import type { SearchResult } from "../src/search.js";
-
-const root = process.cwd();
+import { provisionSchema } from "./dip-test-db.js";
 
 const query = "Bildung Schule Ausbildung Deutschland";
 const sharedUrl = "https://www.deutschlandfunk.de/shared-provenance-100.html";
@@ -43,21 +40,11 @@ async function isolatedDb() {
   const admin = new pg.Pool({ connectionString: baseUrl });
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
   await admin.query(`CREATE SCHEMA ${schema}`);
-  configured.searchParams.set("schema", schema);
-  const url = configured.toString();
-  process.env.DATABASE_URL = url;
-  // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
+  // Direct host: the pooler retains a stale search_path.
   const direct = new URL(process.env.DATABASE_URL_UNPOOLED || baseUrl);
   direct.searchParams.set("schema", schema);
-  process.env.DATABASE_URL_UNPOOLED = direct.toString();
-  await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
-    env: {
-      ...process.env,
-      DATABASE_URL: url,
-      PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
-    },
-    cwd: root,
-  });
+  process.env.DATABASE_URL = direct.toString();
+  await provisionSchema(direct.toString(), schema);
   const { database } = await import("../src/db.js");
   return {
     prisma: database(),
