@@ -87,7 +87,11 @@ async function isolatedDb() {
   process.env.DATABASE_URL = schemaUrl;
   process.env.DATABASE_URL_UNPOOLED = direct.toString();
   await promisify(execFile)("node_modules/.bin/prisma", ["migrate", "deploy"], {
-    env: { ...process.env, DATABASE_URL: schemaUrl },
+    env: {
+      ...process.env,
+      DATABASE_URL: schemaUrl,
+      PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
+    },
     cwd: root,
   });
   const { database } = await import("../src/db.js");

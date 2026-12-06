@@ -34,11 +34,19 @@ test("exhausted provider pauses while RSS collection continues", async () => {
   const admin = new pg.Pool({ connectionString: baseUrl });
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
   await admin.query(`CREATE SCHEMA ${schema}`);
-  const url = `${baseUrl}?schema=${schema}`;
-  process.env.DATABASE_URL = url;
+  const url = new URL(baseUrl);
+  url.searchParams.set("schema", schema);
+  const schemaUrl = url.toString();
+  process.env.DATABASE_URL = schemaUrl;
   // Prisma migrate prefers DATABASE_URL_UNPOOLED when set (prisma.config.ts).
-  process.env.DATABASE_URL_UNPOOLED = url;
-  const env = { ...process.env, DATABASE_URL: url };
+  const direct = new URL(process.env.DATABASE_URL_UNPOOLED || baseUrl);
+  direct.searchParams.set("schema", schema);
+  process.env.DATABASE_URL_UNPOOLED = direct.toString();
+  const env = {
+    ...process.env,
+    DATABASE_URL: schemaUrl,
+    PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK: "1",
+  };
   try {
     await promisify(execFile)(
       "node_modules/.bin/prisma",
