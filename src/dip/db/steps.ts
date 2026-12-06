@@ -55,3 +55,19 @@ export function createStepVersion(
 ) {
   return client.proceedingStepVersion.create({ data });
 }
+
+export function countStepVersionsForRun(client: Client, runId: string) {
+  return client.proceedingStepVersion.count({ where: { runId } });
+}
+
+export function listStepsPage(
+  client: Client,
+  options: { cursor?: string; take: number },
+) {
+  return client.proceedingStep.findMany({
+    select: { apiId: true, latestVersionNo: true },
+    orderBy: { apiId: "asc" },
+    take: options.take,
+    ...(options.cursor ? { cursor: { apiId: options.cursor }, skip: 1 } : {}),
+  });
+}

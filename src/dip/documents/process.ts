@@ -1,6 +1,6 @@
 import { ensureDocumentChunks } from "./chunks";
 import { resolveDocumentCitation } from "./citation";
-import type { Prisma, PrismaClient } from "../../generated/prisma/client";
+import type { PrismaClient } from "../../generated/prisma/client";
 import {
   runNextJob,
   type ClaimedJob,
@@ -23,20 +23,18 @@ import {
   fetchDocumentPdf,
   isPermanentFetchFailure,
   pymupdfExtractor,
-  type ExtractedPage,
   type PageExtractor,
 } from "./pdf";
 import { ensureDocumentSections } from "./sections";
 import {
-  createDocumentContent,
-  createDocumentPages,
   findDocumentContentByHash,
   findDocumentReferenceById,
   latestDocumentContent,
   latestStepDiscovery,
   listDocumentPages,
-  maxDocumentVariantNo,
-  supersedeDocumentContents,
+  promoteDocumentVariant,
+  setDocumentRequestedUrl,
+  storeDocumentVariant,
 } from "../db/index";
 
 // PDF processing is downstream of DIP collection and never part of it: the
@@ -55,69 +53,6 @@ type ProcessDocumentOptions = {
   jobId?: string;
   onExhausted?: (job: ClaimedJob, error: Error) => void;
 };
-
-// Concurrent revisions of one document must not pick the same variant number
-// or leave two rows marked latest. The lock is per reference and short-lived.
-function lockDocumentReference(
-  tx: Prisma.TransactionClient,
-  referenceId: string,
-) {
-  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${referenceId}, 0))`;
-}
-
-async function storeNewVariant(
-  tx: Prisma.TransactionClient,
-  input: {
-    referenceId: string;
-    byteHash: string;
-    objectKey: string;
-    byteSize: number;
-    finalUrl: string;
-    pages: ExtractedPage[];
-  },
-): Promise<{
-  content: Awaited<ReturnType<typeof createDocumentContent>>;
-  reused: boolean;
-}> {
-  // Another worker may have stored these exact bytes while we extracted.
-  const existing = await findDocumentContentByHash(
-    tx,
-    input.referenceId,
-    input.byteHash,
-  );
-  if (existing) {
-    if (existing.isLatest) return { content: existing, reused: true };
-    await supersedeDocumentContents(tx, input.referenceId);
-    return {
-      content: await tx.documentContent.update({
-        where: { id: existing.id },
-        data: { isLatest: true },
-      }),
-      reused: true,
-    };
-  }
-  const variantNo = (await maxDocumentVariantNo(tx, input.referenceId)) + 1;
-  await supersedeDocumentContents(tx, input.referenceId);
-  const content = await createDocumentContent(tx, {
-    referenceId: input.referenceId,
-    variantNo,
-    byteHash: input.byteHash,
-    byteSize: input.byteSize,
-    pageCount: input.pages.length,
-    objectKey: input.objectKey,
-    sourceUrl: input.finalUrl,
-  });
-  if (input.pages.length)
-    await createDocumentPages(
-      tx,
-      input.pages.map((page) => ({
-        contentId: content.id,
-        pageNo: page.page,
-        text: page.text,
-      })),
-    );
-  return { content, reused: false };
-}
 
 export async function processNextDocument(
   prisma: PrismaClient,
@@ -168,19 +103,16 @@ async function processDocumentJob(
       byteHash,
       putPdf: options.putPdf,
     });
-    content = await prisma.$transaction(async (tx) => {
-      await lockDocumentReference(tx, referenceId);
-      const stored = await storeNewVariant(tx, {
-        referenceId,
-        byteHash,
-        objectKey,
-        byteSize: fetched.bytes.byteLength,
-        finalUrl: fetched.finalUrl,
-        pages,
-      });
-      reused = stored.reused;
-      return stored.content;
+    const stored = await storeDocumentVariant(prisma, {
+      referenceId,
+      byteHash,
+      objectKey,
+      byteSize: fetched.bytes.byteLength,
+      finalUrl: fetched.finalUrl,
+      pages,
     });
+    content = stored.content;
+    reused = stored.reused;
   } else {
     const cached = content;
     // Rows written before the object-storage move, or left by an upload that
@@ -191,24 +123,13 @@ async function processDocumentJob(
           putPdf: options.putPdf,
         })) ?? cached;
     }
-    if (!cached.isLatest) {
-      content = await prisma.$transaction(async (tx) => {
-        await lockDocumentReference(tx, referenceId);
-        await supersedeDocumentContents(tx, referenceId);
-        return tx.documentContent.update({
-          where: { id: cached.id },
-          data: { isLatest: true },
-        });
-      });
-    }
+    if (!cached.isLatest)
+      content = await promoteDocumentVariant(prisma, referenceId, cached.id);
   }
   const pageRows = await listDocumentPages(prisma, content.id);
   const chunks = await ensureDocumentChunks(prisma, content.id, pageRows);
   await ensureDocumentSections(prisma, content.id, pageRows);
-  await prisma.documentContent.update({
-    where: { id: content.id },
-    data: { requestedUrl: pdfUrl },
-  });
+  await setDocumentRequestedUrl(prisma, content.id, pdfUrl);
   await enqueueDocumentEmbeddings(prisma, {
     runId: job.runId,
     itemIndex: job.itemIndex,

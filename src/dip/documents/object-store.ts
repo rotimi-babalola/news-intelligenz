@@ -5,6 +5,10 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import type { PrismaClient } from "../../generated/prisma/client";
+import {
+  readDocumentArchiveFields,
+  updateDocumentArchiveKey,
+} from "../db/index";
 
 export type PutDocumentPdf = (key: string, bytes: Buffer) => Promise<void>;
 export type ReadDocumentPdf = (key: string) => Promise<Buffer>;
@@ -89,12 +93,7 @@ export async function archiveLegacyVariant(
   const objectKey = documentObjectKey(variant.referenceId, variant.byteHash);
   if (options.dryRun) return null;
   await (options.putPdf ?? putDocumentPdf)(objectKey, bytes);
-  return prisma.documentContent.update({
-    where: { id: variant.id },
-    // The bytes now live in object storage, so the legacy database copy can be
-    // reclaimed while keeping the column until contract cleanup drops it.
-    data: { objectKey, bytes: null },
-  });
+  return updateDocumentArchiveKey(prisma, variant.id, objectKey);
 }
 
 export type ArchivedVariantRead =
@@ -111,10 +110,7 @@ export async function readArchivedVariantPdf(
   variantId: string,
   readPdf: ReadDocumentPdf = getDocumentPdf,
 ): Promise<ArchivedVariantRead> {
-  const row = await prisma.documentContent.findUnique({
-    where: { id: variantId },
-    select: { objectKey: true, bytes: true, byteHash: true },
-  });
+  const row = await readDocumentArchiveFields(prisma, variantId);
   if (!row || (!row.objectKey && !row.bytes)) return { status: "missing" };
   let bytes: Buffer;
   try {

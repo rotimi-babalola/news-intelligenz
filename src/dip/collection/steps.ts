@@ -3,6 +3,7 @@ import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   findDocumentReference,
   findProceeding,
+  listExistingProceedingApiIds,
   listProceedingApiIdsByTerm,
   upsertDipCandidate,
   upsertDocumentReference,
@@ -175,10 +176,9 @@ export async function collectSteps(
         for (const { doc, index } of kept)
           if (!missing.has(doc.vorgang_id))
             missing.set(doc.vorgang_id, -index - 1);
-        const existing = await prisma.proceeding.findMany({
-          where: { apiId: { in: [...missing.keys()] } },
-          select: { apiId: true },
-        });
+        const existing = await listExistingProceedingApiIds(prisma, [
+          ...missing.keys(),
+        ]);
         for (const { apiId } of existing) missing.delete(apiId);
         for (const [apiId, index] of missing) {
           // Parent context is optional: one missing, rate-limited or

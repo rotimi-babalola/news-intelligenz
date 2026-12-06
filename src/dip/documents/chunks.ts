@@ -5,6 +5,7 @@ import {
   DOCUMENT_CHUNK_OVERLAP,
   DOCUMENT_CHUNK_SIZE,
 } from "../constants";
+import { createDocumentChunks, listDocumentChunks } from "../db/index";
 
 // shortcut: character bounds are not token bounds; use the model tokenizer if a provider rejects these passages.
 const splitter = new RecursiveCharacterTextSplitter({
@@ -20,19 +21,13 @@ export async function ensureDocumentChunks(
   contentId: string,
   pages: { pageNo: number; text: string }[],
 ) {
-  const existing = await prisma.documentChunk.findMany({
-    where: { contentId },
-    orderBy: [{ pageNo: "asc" }, { chunkNo: "asc" }],
-  });
+  const existing = await listDocumentChunks(prisma, contentId);
   const storedPages = new Set(existing.map((chunk) => chunk.pageNo));
   let added = false;
   let pending: Prisma.DocumentChunkCreateManyInput[] = [];
   const flush = async () => {
     if (!pending.length) return;
-    await prisma.documentChunk.createMany({
-      data: pending,
-      skipDuplicates: true,
-    });
+    await createDocumentChunks(prisma, pending);
     pending = [];
     added = true;
   };
@@ -54,8 +49,5 @@ export async function ensureDocumentChunks(
   }
   await flush();
   if (!added) return existing;
-  return prisma.documentChunk.findMany({
-    where: { contentId },
-    orderBy: [{ pageNo: "asc" }, { chunkNo: "asc" }],
-  });
+  return listDocumentChunks(prisma, contentId);
 }

@@ -9,6 +9,8 @@ import {
 } from "../constants";
 import {
   countProceedingsByTerm,
+  countProceedingVersionsForRun,
+  countStepVersionsForRun,
   findDipCheckpoint,
   upsertDipCheckpoint,
 } from "../db/index";
@@ -168,14 +170,13 @@ export async function collectDipPages(
   });
   const totals = zeroTotals();
   if (previousRun) {
-    const proceedingVersions = await prisma.proceedingVersion.count({
-      where: { runId },
-    });
+    const proceedingVersions = await countProceedingVersionsForRun(
+      prisma,
+      runId,
+    );
     totals.versionsAdded = proceedingVersions;
     if (endpoint === "/vorgangsposition") {
-      totals.versionsAdded += await prisma.proceedingStepVersion.count({
-        where: { runId },
-      });
+      totals.versionsAdded += await countStepVersionsForRun(prisma, runId);
       totals.backfilled = proceedingVersions;
     }
   }
