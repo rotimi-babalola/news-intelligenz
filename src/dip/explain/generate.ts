@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client";
-import { singleFlight } from "../../in-flight";
+import { createSingleFlight } from "../../in-flight";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../constants";
 import { findProceedingBrief, saveProceedingBrief } from "../db/index";
 import { orphanBrief } from "./brief";
@@ -13,6 +13,8 @@ type BriefRequest = {
   language: BriefLanguage;
   dossier: Dossier;
 };
+
+const coalesceBrief = createSingleFlight();
 
 const ZERO_USAGE = {
   calls: 0,
@@ -42,7 +44,7 @@ export async function generateProceedingBrief(
 
   // Identical questions arriving together share one generation. Process-local:
   // a multi-instance deployment needs a shared lock (see #134).
-  return singleFlight(key, async () => {
+  return coalesceBrief(key, async () => {
     const cached = await findProceedingBrief(prisma, key);
     if (cached)
       return {

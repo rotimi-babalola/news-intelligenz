@@ -3,8 +3,9 @@ import {
   embeddingConfig,
   embeddingInput,
   embedText,
+  type EmbeddingConfig,
 } from "./embedding";
-import { QUERY_INSTRUCTION } from "../constants";
+import { DIP_API_BASE_URL, QUERY_INSTRUCTION } from "../constants";
 import { searchDipEmbeddings } from "../db/index";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
@@ -16,29 +17,43 @@ import { toSection } from "../documents/sections";
 
 export { QUERY_INSTRUCTION };
 
-import { DIP_API_BASE_URL } from "../constants";
+export type EmbedQuery = (text: string) => Promise<number[]>;
 
-export async function searchDip(
-  prisma: PrismaClient,
+// Resolves config, embeds the query, and validates vector shape once so
+// multi-pass retrieval never re-hashes config or re-validates the same vector.
+export async function resolveQueryEmbedding(
   query: string,
-  limit: number,
-  options: {
-    embed?: (text: string) => Promise<number[]>;
-    documentProceedingIds?: string[];
-  } = {},
-) {
+  embed?: EmbedQuery,
+): Promise<{ config: EmbeddingConfig; embedding: number[] }> {
   const config = embeddingConfig();
-  const embedding = options.embed
-    ? await options.embed(embeddingInput(query, "query", config))
+  const embedding = embed
+    ? await embed(embeddingInput(query, "query", config))
     : await embedText(query, "query");
   assertEmbedding(embedding);
+  return { config, embedding };
+}
+
+export async function searchDipByEmbedding(
+  prisma: PrismaClient,
+  {
+    config,
+    embedding,
+    limit,
+    documentProceedingIds,
+  }: {
+    config: EmbeddingConfig;
+    embedding: number[];
+    limit: number;
+    documentProceedingIds?: string[];
+  },
+) {
   const rows = await searchDipEmbeddings(prisma, {
     embedding,
     model: config.indexId,
     documentInstruction: config.documentInstruction,
     queryInstruction: config.queryInstruction,
     limit,
-    documentProceedingIds: options.documentProceedingIds,
+    documentProceedingIds,
   });
   return rows.map((row) => {
     const endpoint =
@@ -113,6 +128,27 @@ export async function searchDip(
     return row.entity === "vorgang"
       ? { entity: "vorgang" as const, ...record }
       : { entity: "vorgangsposition" as const, ...record };
+  });
+}
+
+export async function searchDip(
+  prisma: PrismaClient,
+  query: string,
+  limit: number,
+  options: {
+    embed?: EmbedQuery;
+    documentProceedingIds?: string[];
+  } = {},
+) {
+  const { config, embedding } = await resolveQueryEmbedding(
+    query,
+    options.embed,
+  );
+  return searchDipByEmbedding(prisma, {
+    config,
+    embedding,
+    limit,
+    documentProceedingIds: options.documentProceedingIds,
   });
 }
 

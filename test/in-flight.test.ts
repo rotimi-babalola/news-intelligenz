@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { singleFlight } from "../src/in-flight.js";
+import { createSingleFlight } from "../src/in-flight.js";
 
 const deferred = () => {
   let resolve!: (value: string) => void;
@@ -11,6 +11,7 @@ const deferred = () => {
 };
 
 test("identical concurrent work runs once and shares the result", async () => {
+  const singleFlight = createSingleFlight();
   let runs = 0;
   const gate = deferred();
   const run = async () => {
@@ -26,6 +27,7 @@ test("identical concurrent work runs once and shares the result", async () => {
 });
 
 test("different keys run separately and a settled key runs again", async () => {
+  const singleFlight = createSingleFlight();
   let runs = 0;
   const run = async (value: string) => {
     runs++;
@@ -38,6 +40,7 @@ test("different keys run separately and a settled key runs again", async () => {
 });
 
 test("a rejection reaches every caller and clears the key", async () => {
+  const singleFlight = createSingleFlight();
   let runs = 0;
   const run = async () => {
     runs++;
@@ -49,4 +52,17 @@ test("a rejection reaches every caller and clears the key", async () => {
   await assert.rejects(second, /provider down/);
   await assert.rejects(singleFlight("fail", run), /provider down/);
   assert.equal(runs, 2);
+});
+
+test("separate single-flight instances do not collide on identical keys", async () => {
+  const firstFlight = createSingleFlight();
+  const secondFlight = createSingleFlight();
+  const gateA = deferred();
+  const gateB = deferred();
+  const a = firstFlight("shared-key", () => gateA.promise);
+  const b = secondFlight("shared-key", () => gateB.promise);
+  gateA.resolve("from-a");
+  gateB.resolve("from-b");
+  assert.equal(await a, "from-a");
+  assert.equal(await b, "from-b");
 });

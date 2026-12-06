@@ -5,19 +5,28 @@ import {
   buildDossiers,
   hasCitablePageEvidence,
 } from "./dossier-builders";
-import { embedText } from "./embedding";
-import { searchDip } from "./search";
+import {
+  resolveQueryEmbedding,
+  searchDipByEmbedding,
+  type EmbedQuery,
+} from "./search";
 
 export async function searchProceedingDossiers(
   prisma: PrismaClient,
   query: string,
   limit: number,
+  options: { embed?: EmbedQuery } = {},
 ) {
-  const embedding = await embedText(query, "query");
+  const { config, embedding } = await resolveQueryEmbedding(
+    query,
+    options.embed,
+  );
   // The search transaction holds the HNSW candidate-list setting and a timeout
   // wide enough for a no-index scan. `isCurrent` drops hits that changed meanwhile.
-  const hits = await searchDip(prisma, query, Math.max(100, limit * 5), {
-    embed: async () => embedding,
+  const hits = await searchDipByEmbedding(prisma, {
+    config,
+    embedding,
+    limit: Math.max(100, limit * 5),
   });
   const ids = [
     ...new Set(
@@ -40,8 +49,10 @@ export async function searchProceedingDossiers(
   // Step hits can fill the global window before a relevant PDF page appears.
   // The query allocates candidates per requested proceeding, so a
   // document-heavy proceeding cannot exhaust another's share.
-  const documents = await searchDip(prisma, query, missing.length * 5, {
-    embed: async () => embedding,
+  const documents = await searchDipByEmbedding(prisma, {
+    config,
+    embedding,
+    limit: missing.length * 5,
     documentProceedingIds: missing,
   });
   return addDocumentEvidence(dossiers, documents);
