@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 import { database } from "../../../src/db";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import type { Dossier } from "../../../src/dip/explain/types";
-import { generateSections, toSectionInputs } from "../../../src/reader/ask";
-import { groupedAnswer } from "../../../src/reader/grouped";
+import { answerProceedings } from "../../../src/reader/ask";
 import { sectionDocumentUrl } from "./dossier-item";
 import { AnswerFailed } from "./answer-failed";
 import { AnswerView } from "./answer-view";
@@ -30,10 +29,11 @@ export async function AnswerSection({
 }: AnswerSectionProps): Promise<ReactNode> {
   const prisma = database();
   try {
-    const sections = await generateSections(prisma, {
+    const answer = await answerProceedings(prisma, {
       question,
       language,
       dossiers,
+      matched,
     });
     // The document view carries the processing status and the PDF link, so the
     // reader checks the same record the section reason describes.
@@ -42,11 +42,7 @@ export async function AnswerSection({
     );
     return (
       <AnswerView
-        answer={groupedAnswer(
-          language,
-          toSectionInputs(sections, language),
-          matched,
-        )}
+        answer={answer}
         messages={messages}
         documentUrls={documentUrls}
         retryHref={retryHref}

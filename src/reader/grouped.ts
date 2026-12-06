@@ -8,11 +8,38 @@ import { readerAnswer, type ReaderAnswer } from "./answer";
 import {
   deliberationStateLabel,
   isProceedingTypeTranslated,
+  isStepLabelTranslated,
   proceedingTypeLabel,
+  stepLabelText,
 } from "./dip-labels";
-import type { DerivedSectionReason, SectionReason } from "./reason";
 
 type Brief = ReturnType<typeof buildBrief>;
+
+// The reader-facing outcome of one section. Order in the union is reading
+// order, not precedence; sectionReason holds the precedence. `generation_failed`
+// and `provider_busy` are produced when brief generation fails.
+export type SectionReason =
+  | "answered"
+  | "partial"
+  | "missing_fact"
+  | "unprocessed_document"
+  | "unknown_stage"
+  | "generation_failed"
+  | "provider_busy"
+  | "abstain";
+
+type DerivedSectionReason = Exclude<
+  SectionReason,
+  "generation_failed" | "provider_busy"
+>;
+
+export type GeneratedSection =
+  | { dossier: Dossier; brief: Brief }
+  | {
+      dossier: Dossier;
+      brief: null;
+      failure: "generation_failed" | "provider_busy";
+    };
 
 export type ReaderProceeding = {
   apiId: string;
@@ -61,6 +88,27 @@ export type ReaderSectionInput =
       stepLabels?: Record<string, { text: string; translated: boolean }>;
     };
 
+// The first gap a reader can act on wins: document text missing from the
+// evidence outranks a prose limitation, and a named missing fact outranks a
+// bare "partial". A stage the record does not document is its own outcome,
+// because "the stage is not recorded" is different from "the answer is
+// incomplete".
+function sectionReason(dossier: Dossier, brief: Brief): DerivedSectionReason {
+  const claimCount = Object.values(brief.claims).reduce(
+    (sum, claims) => sum + claims.length,
+    0,
+  );
+  if (brief.answerConfidence === "abstain" || claimCount === 0)
+    return "abstain";
+  if (dossier.hasDocumentReference && !dossier.hasPageEvidence)
+    return "unprocessed_document";
+  if (!dossier.deliberationState && brief.claims.stage.length === 0)
+    return "unknown_stage";
+  if (brief.missing.length > 0) return "missing_fact";
+  if (brief.answerConfidence === "partial") return "partial";
+  return "answered";
+}
+
 export function toReaderProceeding(
   dossier: Dossier,
   language: BriefLanguage,
@@ -77,6 +125,32 @@ export function toReaderProceeding(
       language,
     ),
     lastActivity: dossier.lastActivity,
+  };
+}
+
+export function toSectionInput(
+  section: GeneratedSection,
+  language: BriefLanguage,
+): ReaderSectionInput {
+  const proceeding = toReaderProceeding(section.dossier, language);
+  if (!section.brief) return { proceeding, reason: section.failure };
+  const { dossier, brief } = section;
+  return {
+    proceeding,
+    brief,
+    stepLabels: Object.fromEntries(
+      dossier.steps.map((step) => {
+        const label = step.label || step.title;
+        return [
+          step.apiId,
+          {
+            text: stepLabelText(label, language) ?? "",
+            translated: isStepLabelTranslated(label, language),
+          },
+        ];
+      }),
+    ),
+    reason: sectionReason(dossier, brief),
   };
 }
 
@@ -103,7 +177,11 @@ export function groupedAnswer(
   }));
   const status: AnswerConfidence = !sections.length
     ? "abstain"
-    : sections.every((section) => section.answer.status === "supported")
+    : sections.every(
+          (section) =>
+            section.answer.status === "supported" &&
+            section.reason === "answered",
+        )
       ? "supported"
       : "partial";
   return {

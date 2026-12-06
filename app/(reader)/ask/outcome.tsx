@@ -1,35 +1,79 @@
 import Link from "next/link";
 import type { AskMessages } from "../../../src/i18n";
-import type { SectionReason } from "../../../src/reader/reason";
+import type { SectionReason } from "../../../src/reader/grouped";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
 import { ArrowUpRight } from "../../_components/icons";
 
 // The reasons that render a card instead of claims. `partial` and
 // `missing_fact` are conveyed by the badge and the unknown block, not a card.
-export type OutcomeReason =
+type OutcomeReason =
   | "abstain"
   | "unprocessed_document"
   | "unknown_stage"
   | "generation_failed"
   | "provider_busy";
 
-// The card a section reason renders, if any. Keeping the mapping here means the
-// answer body does not grow a branch per reason.
-export function outcomeFor(
+type BadgeKey = keyof AskMessages["answer"]["badges"];
+
+type SectionPresentation = {
+  outcome: { reason: OutcomeReason; actionHref?: string } | null;
+  sectionBadge: BadgeKey | null;
+  showsPagePartialBadge: boolean;
+  hidesClaims: boolean;
+};
+
+// Every view decision derived from a section reason lives here so AnswerBody
+// and AnswerView stay free of per-reason switches.
+export function presentationFor(
   reason: SectionReason,
-  { documentUrl, retryHref }: { documentUrl?: string; retryHref?: string },
-): { reason: OutcomeReason; actionHref?: string } | null {
+  { documentUrl, retryHref }: { documentUrl?: string; retryHref?: string } = {},
+): SectionPresentation {
   switch (reason) {
+    case "answered":
+      return {
+        outcome: null,
+        sectionBadge: null,
+        showsPagePartialBadge: true,
+        hidesClaims: false,
+      };
+    case "partial":
+    case "missing_fact":
+      return {
+        outcome: null,
+        sectionBadge: reason,
+        showsPagePartialBadge: true,
+        hidesClaims: false,
+      };
+    case "abstain":
+      return {
+        outcome: { reason, actionHref: "#follow-up" },
+        sectionBadge: null,
+        showsPagePartialBadge: true,
+        hidesClaims: true,
+      };
     case "unprocessed_document":
-      return { reason, actionHref: documentUrl };
+      return {
+        outcome: { reason, actionHref: documentUrl },
+        sectionBadge: reason,
+        showsPagePartialBadge: true,
+        hidesClaims: false,
+      };
     case "unknown_stage":
-      return { reason };
+      return {
+        outcome: { reason },
+        sectionBadge: reason,
+        showsPagePartialBadge: true,
+        hidesClaims: false,
+      };
     case "generation_failed":
     case "provider_busy":
-      return { reason, actionHref: retryHref };
-    default:
-      return null;
+      return {
+        outcome: { reason, actionHref: retryHref },
+        sectionBadge: reason,
+        showsPagePartialBadge: false,
+        hidesClaims: false,
+      };
   }
 }
 

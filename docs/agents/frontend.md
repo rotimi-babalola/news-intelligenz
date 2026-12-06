@@ -27,7 +27,7 @@ answer are the page state. `app/(reader)/ask/page.tsx` resolves the record on
 the server and renders the cited answer inside a Suspense boundary. It has no
 controller, reducer or client page state. Selection and generation are shared
 with `/api/ask` through `src/reader/ask.ts` (`selectForAnswer`,
-`generateSections`); selection itself lives in the pure
+`answerProceedings`); selection itself lives in the pure
 `src/reader/selection.ts` so it is testable without a database.
 
 The page is a set of server components plus small client islands for UI that

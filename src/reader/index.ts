@@ -6,4 +6,5 @@ export type {
   ReaderGroupedAnswer,
   ReaderProceeding,
   ReaderSection,
+  SectionReason,
 } from "./grouped";

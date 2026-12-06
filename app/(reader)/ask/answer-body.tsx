@@ -1,9 +1,9 @@
 import type { AskMessages } from "../../../src/i18n";
 import type { ReaderAnswer } from "../../../src/reader/answer";
-import type { SectionReason } from "../../../src/reader/reason";
+import type { SectionReason } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { ClaimCard } from "./claim-card";
-import { Outcome, outcomeFor } from "./outcome";
+import { Outcome, presentationFor } from "./outcome";
 
 type AnswerBodyProps = {
   answer: ReaderAnswer;
@@ -25,32 +25,17 @@ export function AnswerBody({
   grouped,
 }: AnswerBodyProps) {
   const headingLevel = grouped ? 4 : 3;
-
-  if (reason === "abstain")
-    return (
-      <>
-        <Outcome
-          reason="abstain"
-          messages={messages}
-          actionHref="#follow-up"
-          headingLevel={headingLevel}
-        />
-        <Unknown
-          answer={answer}
-          reason={reason}
-          messages={messages}
-          startIndex={1}
-          grouped={grouped}
-        />
-      </>
-    );
-
-  const claims = [
-    ...(answer.shortAnswer ?? []),
-    ...(answer.context ?? []),
-    ...(answer.timeline ?? []),
-  ];
-  const outcome = outcomeFor(reason, { documentUrl, retryHref });
+  const { outcome, hidesClaims } = presentationFor(reason, {
+    documentUrl,
+    retryHref,
+  });
+  const claims = hidesClaims
+    ? []
+    : [
+        ...(answer.shortAnswer ?? []),
+        ...(answer.context ?? []),
+        ...(answer.timeline ?? []),
+      ];
 
   return (
     <>
@@ -78,7 +63,7 @@ export function AnswerBody({
 
       <Unknown
         answer={answer}
-        reason={reason}
+        allowLimitation={!outcome}
         messages={messages}
         startIndex={claims.length + 1}
         grouped={grouped}
@@ -89,13 +74,13 @@ export function AnswerBody({
 
 function Unknown({
   answer,
-  reason,
+  allowLimitation,
   messages,
   startIndex,
   grouped,
 }: {
   answer: ReaderAnswer;
-  reason: SectionReason;
+  allowLimitation: boolean;
   messages: AskMessages;
   startIndex: number;
   grouped: boolean;
@@ -104,16 +89,10 @@ function Unknown({
   const Subheading = grouped ? "h5" : "h4";
   const unresolved = answer.unresolved ?? [];
   const missing = answer.missing ?? [];
-  // The record-level outcomes already state their own gap in the card above;
+  // Record-level outcomes already state their own gap in the card above;
   // do not repeat the generic qualification underneath it.
   const showLimitation =
-    answer.status !== "supported" &&
-    reason !== "abstain" &&
-    reason !== "unprocessed_document" &&
-    reason !== "unknown_stage" &&
-    reason !== "generation_failed" &&
-    reason !== "provider_busy" &&
-    missing.length === 0;
+    allowLimitation && answer.status !== "supported" && missing.length === 0;
 
   if (
     !missing.length &&
