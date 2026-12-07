@@ -141,12 +141,48 @@
     "retry": "Erneut versuchen",
     "followUp": {
       "heading": "Andere Frage stellen",
+      "pinnedHeading": "Nachfrage stellen",
+      "pinnedEyebrow": "03 / NACHFRAGEN",
+      "pinnedScope": {
+        "one": "Auf diesen Vorgang festgelegt. Nachfragen bleiben nur in diesem Tab und werden beim Neuladen nicht gespeichert.",
+        "other": "Auf diese {count} Vorgänge festgelegt. Nachfragen bleiben nur in diesem Tab und werden beim Neuladen nicht gespeichert."
+      },
       "label": "Ihre Frage",
+      "pinnedLabel": "Ihre Nachfrage",
       "placeholder": "Frage eingeben",
+      "pinnedPlaceholder": "Nachfrage zu diesem Vorgang stellen",
       "submit": "Fragen",
       "help": "Fragen Sie auf Deutsch oder Englisch. Jede belegte Aussage nennt ihre Quelle.",
       "asking": "Suche läuft…",
-      "askingStatus": "Die gespeicherten Vorgänge werden durchsucht…"
+      "askingStatus": "Die gespeicherten Vorgänge werden durchsucht…",
+      "checkingStatus": "Der ausgewählte Vorgang wird geprüft und mit anderen Vorgängen abgeglichen…",
+      "turnLabel": "Nachfrage {number}",
+      "reloadCleared": "Vorherige Nachfragen wurden beim Neuladen entfernt, weil dieser Verlauf nicht gespeichert wird. Ihre erste Frage und Antwort stehen weiterhin oben.",
+      "dismiss": "Schließen",
+      "switchPrompt": {
+        "heading": "Das scheint ein anderer Vorgang zu sein — wechseln?",
+        "body": "Ihre Nachfrage passt deutlich besser zu einem anderen parlamentarischen Vorgang als zu dem hier festgelegten. Es wurde noch nicht gewechselt.",
+        "typeFallback": "Parlamentarischer Vorgang",
+        "accept": "Zu diesem Vorgang wechseln",
+        "decline": {
+          "one": "Beim aktuellen Vorgang bleiben",
+          "other": "Bei den aktuellen Vorgängen bleiben"
+        }
+      },
+      "declinedReason": {
+        "one": "Im festgelegten Vorgang geprüft, weil Sie nicht zu „{title}“ gewechselt sind.",
+        "other": "In den festgelegten Vorgängen geprüft, weil Sie nicht zu „{title}“ gewechselt sind."
+      },
+      "errors": {
+        "empty": "Geben Sie zuerst eine Nachfrage ein.",
+        "network": "Die Nachfrage konnte gerade nicht gesendet werden. Versuchen Sie es erneut.",
+        "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
+        "forbidden": "Nachfragen sind nur auf dieser lokalen Seite verfügbar.",
+        "proceeding_missing": "Der festgelegte Vorgang fehlt; es kann keine Antwort angeboten werden.",
+        "proceeding_not_found": "Der festgelegte Vorgang wurde nicht gefunden. Stellen Sie eine neue Frage.",
+        "search_failed": "Die Suche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
+        "generation_failed": "Die Antwort auf die Nachfrage konnte nicht erzeugt werden. Versuchen Sie es erneut."
+      }
     },
     "footer": "Verständliche Antworten aus amtlichen Parlamentsdaten. Kein vollständiges Abbild der parlamentarischen Arbeit.",
     "noMatch": "Kein Vorgang passt zu dieser Frage.",

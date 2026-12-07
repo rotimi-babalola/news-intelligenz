@@ -71,6 +71,16 @@ export const PROCEEDING_EVIDENCE_FLOOR = { en: 0.44, de: 0.58 } as const;
 export const MULTI_PROCEEDING_LIMIT = 3;
 // Reader selection searches this many dossiers before deciding.
 export const PROCEEDING_SELECTION_LIMIT = 20;
+// Follow-up switch thresholds calibrated on 7 December 2026
+// (docs/evaluation/dip-follow-up-calibration-2026-12-07.md). A candidate must
+// clear both its language floor (above omnibus-bill false positives) and the
+// margin over the pinned proceeding before prompting a switch.
+export const FOLLOW_UP_SWITCH_CANDIDATE_FLOOR = { en: 0.54, de: 0.68 } as const;
+export const FOLLOW_UP_SWITCH_MARGIN = { en: 0.12, de: 0.14 } as const;
+// Minimum evidence score required inside a pinned proceeding for a follow-up to
+// generate claims rather than abstaining (prevents recycling generic matter/stage
+// summaries on off-corpus follow-ups).
+export const FOLLOW_UP_PINNED_EVIDENCE_FLOOR = { en: 0.28, de: 0.36 } as const;
 
 // Jobs
 export const EMBED_PROCEEDING = "embed_proceeding";

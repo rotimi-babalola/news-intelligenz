@@ -39,7 +39,7 @@ export function parseProceedingApiIds(
 }
 
 // Strongest evidence first, then the api id so the order is stable.
-const strongestFirst = (a: Dossier, b: Dossier) =>
+export const strongestFirst = (a: Dossier, b: Dossier) =>
   b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
   a.apiId.localeCompare(b.apiId, "en", { numeric: true });
 

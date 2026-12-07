@@ -91,18 +91,34 @@ export function searchDipEmbeddings(
     queryInstruction: string;
     limit: number;
     documentProceedingIds?: string[];
+    proceedingIds?: string[];
   },
 ) {
   // An empty array means "scope to no proceeding", not "unscoped"; keep the
   // scoped query so callers can deliberately return no hits.
-  const proceedingIds = input.documentProceedingIds ?? null;
-  const scoped = proceedingIds !== null;
+  const scopeKind =
+    input.proceedingIds !== undefined
+      ? ("proceedings" as const)
+      : input.documentProceedingIds !== undefined
+        ? ("documents" as const)
+        : null;
+  const proceedingIds =
+    scopeKind === "proceedings"
+      ? (input.proceedingIds ?? null)
+      : scopeKind === "documents"
+        ? (input.documentProceedingIds ?? null)
+        : null;
+  const scoped = scopeKind !== null;
+  const perProceedingQuota =
+    scopeKind === "proceedings"
+      ? DIP_SEARCH_DOCUMENTS_PER_PROCEEDING * 2
+      : DIP_SEARCH_DOCUMENTS_PER_PROCEEDING;
   // Scoped searches allocate a quota per proceeding, so the global cap must be
   // large enough to keep every requested proceeding's share.
   const candidateLimit = proceedingIds
     ? Math.max(
         DIP_SEARCH_CANDIDATE_LIMIT,
-        proceedingIds.length * DIP_SEARCH_DOCUMENTS_PER_PROCEEDING,
+        proceedingIds.length * perProceedingQuota,
       )
     : DIP_SEARCH_CANDIDATE_LIMIT;
   const params: (string | number | string[] | null)[] = [
@@ -114,13 +130,13 @@ export function searchDipEmbeddings(
     proceedingIds,
     candidateLimit,
   ];
-  if (scoped) params.push(DIP_SEARCH_DOCUMENTS_PER_PROCEEDING);
+  if (scoped) params.push(perProceedingQuota);
   return client.$transaction(
     async (tx) => {
       await configureHnsw(tx);
       const run = (exact: boolean) =>
         tx.$queryRawUnsafe<DipSearchRow[]>(
-          outerSearch(candidateWindow(scoped, exact)),
+          outerSearch(candidateWindow(scopeKind, exact)),
           ...params,
         );
       const rows = await run(false);
@@ -188,13 +204,8 @@ function unscopedEligibility() {
   )`;
 }
 
-// Every requested proceeding gets its own exact, eligible candidate list, so a
-// document-heavy proceeding cannot exhaust another's window. The MATERIALIZED
-// CTE keeps the ordering out of the HNSW index: this path must rank every
-// eligible row, not a bounded ANN sample.
-function scopedCandidateWindow() {
-  return `(WITH eligible AS MATERIALIZED (
-    SELECT DISTINCT ON (e.source_entity, e.source_api_id, e.source_version_no,
+function scopedDocumentEligible() {
+  return `SELECT DISTINCT ON (e.source_entity, e.source_api_id, e.source_version_no,
       e.source_page, e.source_chunk, r.proceeding_id)
       e.source_entity, e.source_api_id, e.source_version_no,
       e.source_page, e.source_chunk, e.embedding, r.proceeding_id
@@ -214,11 +225,61 @@ function scopedCandidateWindow() {
       AND e.query_instruction = $4 AND e.source_entity = 'dokument'
       AND r.proceeding_id = ANY($6::text[])
     ORDER BY e.source_entity, e.source_api_id, e.source_version_no,
-      e.source_page, e.source_chunk, r.proceeding_id
+      e.source_page, e.source_chunk, r.proceeding_id`;
+}
+
+// Every requested proceeding gets its own exact, eligible candidate list, so a
+// document-heavy proceeding cannot exhaust another's window. The MATERIALIZED
+// CTE keeps the ordering out of the HNSW index: this path must rank every
+// eligible row, not a bounded ANN sample.
+function scopedCandidateWindow() {
+  return `(WITH eligible AS MATERIALIZED (
+    ${scopedDocumentEligible()}
   ), allocated AS (
     SELECT eligible.*, ROW_NUMBER() OVER (
       PARTITION BY proceeding_id
       ORDER BY embedding <=> $1::public.vector, source_page, source_chunk
+    ) AS proceeding_rank
+    FROM eligible
+  )
+  SELECT source_entity, source_api_id, source_version_no, source_page,
+    source_chunk, embedding
+  FROM allocated
+  WHERE proceeding_rank <= $8
+  ORDER BY embedding <=> $1::public.vector
+  LIMIT $7)`;
+}
+
+// Exact all-entity search within specific pinned proceedings so follow-ups
+// phrased far from a proceeding's title still search its own stored record,
+// steps and documents instead of failing when the pin drops out of global top-N.
+function scopedProceedingCandidateWindow() {
+  return `(WITH eligible AS MATERIALIZED (
+    (SELECT e.source_entity, e.source_api_id, e.source_version_no,
+      e.source_page, e.source_chunk, e.embedding, p.api_id AS proceeding_id
+    FROM ${qualifiedTable("dip_embeddings")} e
+    JOIN ${qualifiedTable("proceedings")} p
+      ON p.api_id = e.source_api_id
+     AND p.latest_version_no = e.source_version_no
+    WHERE e.model = $2 AND e.document_instruction = $3
+      AND e.query_instruction = $4 AND e.source_entity = 'vorgang'
+      AND p.api_id = ANY($6::text[]))
+    UNION ALL
+    (SELECT e.source_entity, e.source_api_id, e.source_version_no,
+      e.source_page, e.source_chunk, e.embedding, s.proceeding_id
+    FROM ${qualifiedTable("dip_embeddings")} e
+    JOIN ${qualifiedTable("proceeding_steps")} s
+      ON s.api_id = e.source_api_id
+     AND s.latest_version_no = e.source_version_no
+    WHERE e.model = $2 AND e.document_instruction = $3
+      AND e.query_instruction = $4 AND e.source_entity = 'vorgangsposition'
+      AND s.proceeding_id = ANY($6::text[]))
+    UNION ALL
+    (${scopedDocumentEligible()})
+  ), allocated AS (
+    SELECT eligible.*, ROW_NUMBER() OVER (
+      PARTITION BY proceeding_id
+      ORDER BY embedding <=> $1::public.vector, source_entity, source_api_id, source_page, source_chunk
     ) AS proceeding_rank
     FROM eligible
   )
@@ -253,8 +314,12 @@ function annCandidateWindow() {
     LIMIT $7)`;
 }
 
-function candidateWindow(scoped: boolean, exact: boolean) {
-  if (scoped) return scopedCandidateWindow();
+function candidateWindow(
+  scopeKind: "documents" | "proceedings" | null,
+  exact: boolean,
+) {
+  if (scopeKind === "documents") return scopedCandidateWindow();
+  if (scopeKind === "proceedings") return scopedProceedingCandidateWindow();
   return exact ? exactCandidateWindow() : annCandidateWindow();
 }
 

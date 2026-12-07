@@ -3,24 +3,47 @@ import { getProceedings } from "../proceedings/timeline";
 import {
   addDocumentEvidence,
   buildDossiers,
+  buildPinnedDossiers,
   hasCitablePageEvidence,
 } from "./dossier-builders";
+import type { EmbeddingConfig } from "./embedding";
 import {
   resolveQueryEmbedding,
   searchDipByEmbedding,
   type EmbedQuery,
 } from "./search";
 
-export async function searchProceedingDossiers(
+async function enrichMissingPages(
   prisma: PrismaClient,
-  query: string,
-  limit: number,
-  options: { embed?: EmbedQuery } = {},
+  config: EmbeddingConfig,
+  embedding: number[],
+  dossiers: ReturnType<typeof buildDossiers>,
 ) {
-  const { config, embedding } = await resolveQueryEmbedding(
-    query,
-    options.embed,
-  );
+  const missing = dossiers
+    .filter(
+      (dossier) =>
+        !dossier.parentMissing && !hasCitablePageEvidence(dossier.evidence),
+    )
+    .map((dossier) => dossier.apiId);
+  if (!missing.length) return dossiers;
+  // Step hits can fill the candidate window before a relevant PDF page appears.
+  // The query allocates candidates per requested proceeding, so a
+  // document-heavy proceeding cannot exhaust another's share.
+  const documents = await searchDipByEmbedding(prisma, {
+    config,
+    embedding,
+    limit: missing.length * 5,
+    documentProceedingIds: missing,
+  });
+  return addDocumentEvidence(dossiers, documents);
+}
+
+async function searchDossiersByEmbedding(
+  prisma: PrismaClient,
+  config: EmbeddingConfig,
+  embedding: number[],
+  limit: number,
+) {
   // The search transaction holds the HNSW candidate-list setting and a timeout
   // wide enough for a no-index scan. `isCurrent` drops hits that changed meanwhile.
   const hits = await searchDipByEmbedding(prisma, {
@@ -42,18 +65,64 @@ export async function searchProceedingDossiers(
     await getProceedings(prisma, ids),
     limit,
   );
-  const missing = dossiers
-    .filter((dossier) => !hasCitablePageEvidence(dossier.evidence))
-    .map((dossier) => dossier.apiId);
-  if (!missing.length) return dossiers;
-  // Step hits can fill the global window before a relevant PDF page appears.
-  // The query allocates candidates per requested proceeding, so a
-  // document-heavy proceeding cannot exhaust another's share.
-  const documents = await searchDipByEmbedding(prisma, {
-    config,
-    embedding,
-    limit: missing.length * 5,
-    documentProceedingIds: missing,
-  });
-  return addDocumentEvidence(dossiers, documents);
+  return enrichMissingPages(prisma, config, embedding, dossiers);
+}
+
+async function searchPinnedDossiersByEmbedding(
+  prisma: PrismaClient,
+  config: EmbeddingConfig,
+  embedding: number[],
+  pinnedApiIds: string[],
+) {
+  const uniqueIds = [...new Set(pinnedApiIds)];
+  if (!uniqueIds.length) return [];
+  const [timelines, hits] = await Promise.all([
+    getProceedings(prisma, uniqueIds),
+    searchDipByEmbedding(prisma, {
+      config,
+      embedding,
+      limit: Math.max(25, uniqueIds.length * 5),
+      proceedingIds: uniqueIds,
+    }),
+  ]);
+  const dossiers = buildPinnedDossiers(uniqueIds, hits, timelines);
+  return enrichMissingPages(prisma, config, embedding, dossiers);
+}
+
+export async function searchProceedingDossiers(
+  prisma: PrismaClient,
+  query: string,
+  limit: number,
+  options: { embed?: EmbedQuery } = {},
+) {
+  const { config, embedding } = await resolveQueryEmbedding(
+    query,
+    options.embed,
+  );
+  return searchDossiersByEmbedding(prisma, config, embedding, limit);
+}
+
+// Embeds a follow-up question once, then searches both inside the pinned
+// proceeding(s) and across the global corpus so switch detection and pinned
+// evidence retrieval share one vector.
+export async function searchFollowUpDossiers(
+  prisma: PrismaClient,
+  query: string,
+  {
+    pinnedApiIds,
+    globalLimit,
+  }: { pinnedApiIds: string[]; globalLimit: number },
+  options: { embed?: EmbedQuery } = {},
+) {
+  const { config, embedding } = await resolveQueryEmbedding(
+    query,
+    options.embed,
+  );
+  const [pinned, global] = await Promise.all([
+    searchPinnedDossiersByEmbedding(prisma, config, embedding, pinnedApiIds),
+    globalLimit > 0
+      ? searchDossiersByEmbedding(prisma, config, embedding, globalLimit)
+      : Promise.resolve([]),
+  ]);
+  return { pinned, global };
 }

@@ -1,0 +1,547 @@
+{
+  "index": "openai:text-embedding-3-small:9e33b9fd2b34",
+  "corpus": "public",
+  "globalLimit": 20,
+  "cases": [
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "When is this reorganisation supposed to take effect?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.3218,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "338348",
+        "title": "Gesetz für mehr Gerechtigkeit durch die Stärkung der Zollverwaltung und die Bekämpfung der Finanzkriminalität",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.515
+      },
+      "margin": 0.1932
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Ab wann soll diese Neuordnung gelten?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.447,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340166",
+        "title": "Gesetz zur Fortentwicklung von Kassenaufzeichnungen und zur Bekämpfung von Steuerhinterziehung sowie zur weiteren Digitalisierung handels- und steuerrechtlicher Aufzeichnungen",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.6296
+      },
+      "margin": 0.1826
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "What are the three pillars of the financing model?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.373,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "339004",
+        "title": "Kosten und Vertragsgrundlagen der deutschen Mitgliedschaft in multilateralen Entwicklungsbanken",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.4706
+      },
+      "margin": 0.0976
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Aus welchen drei Säulen soll das Modell bestehen?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.3957,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340342",
+        "title": "zur Regierungserklärung zum Europäischen Rat am 15. und 16. Oktober 2026 in Brüssel",
+        "type": "Entschließungsantrag BT",
+        "strongestEvidence": 0.4292
+      },
+      "margin": 0.0334
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "How much annual funding did the federal government provide?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.4208,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340650",
+        "title": "Finanzielle Leistungen der Bundesregierung an amerikanische Universitäten",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.4424
+      },
+      "margin": 0.0215
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Wie hoch war das jährliche Fördervolumen des Bundes?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.5502,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "338317",
+        "title": "Gesetz über die Feststellung des Bundeshaushaltsplans für das Haushaltsjahr 2027 (Haushaltsgesetz 2027 - HG 2027)",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.6579
+      },
+      "margin": 0.1077
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["341626"],
+      "question": "Is submitting bank details mandatory or voluntary?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.3735,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "340166",
+        "title": "Gesetz zur Fortentwicklung von Kassenaufzeichnungen und zur Bekämpfung von Steuerhinterziehung sowie zur weiteren Digitalisierung handels- und steuerrechtlicher Aufzeichnungen",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.3621
+      },
+      "margin": -0.0114
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["341626"],
+      "question": "Ist die Übermittlung der Bankverbindung verpflichtend oder freiwillig?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.5392,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "340166",
+        "title": "Gesetz zur Fortentwicklung von Kassenaufzeichnungen und zur Bekämpfung von Steuerhinterziehung sowie zur weiteren Digitalisierung handels- und steuerrechtlicher Aufzeichnungen",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.5663
+      },
+      "margin": 0.0271
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["338509"],
+      "question": "Which implementing decision sets those allocations?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.3427,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340324",
+        "title": "Vorschlag für eine Verordnung des Europäischen Parlaments und des Rates über öffentliche Aufträge und Konzessionen, zur Aufhebung der Richtlinien 2014/23/EU, 2014/24/EU und 2014/25/EU und zur Änderung der Verordnungen (EG) Nr. 1370/2007, (EU) 2023/1542, (EU) 2024/1157, (EU) 2024/1252, (EU) 2024/1735, (EU) 2024/1781, (EU) 2024/2847, (EU) 2024/3110 und (EU) 2025/40 sowie der Richtlinien 2008/98/EG, (EU) 2019/882, (EU) 2022/2381, (EU) 2023/1791 und (EU) 2024/1760 (Rechtsakt über die Vergabe öffentlicher Aufträge)\r\nKOM(2026) 590 endg.; Ratsdok. 12969/26",
+        "type": "EU-Vorlage",
+        "strongestEvidence": 0.4122
+      },
+      "margin": 0.0695
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["338509"],
+      "question": "Welcher Durchführungsbeschluss legt diese Mengen fest?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.5036,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340098",
+        "title": "Allgemeine Verwaltungsvorschrift zur Umsetzung des Durchführungsbeschlusses (EU) 2022/2110 über Schlussfolgerungen zu den besten verfügbaren Techniken in Bezug auf die Eisenmetallverarbeitungsindustrie",
+        "type": "Allgemeine Verwaltungsvorschrift",
+        "strongestEvidence": 0.5764
+      },
+      "margin": 0.0728
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "What equity return did the largest distribution network operators achieve in 2024?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.4698,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "339948",
+        "title": "Regulatorische Eigenkapitalverzinsung von Netzbetreibern",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.4804
+      },
+      "margin": 0.0106
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Welche Eigenkapitalrendite erzielten die größten Verteilnetzbetreiber 2024?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.7212,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "339948",
+        "title": "Regulatorische Eigenkapitalverzinsung von Netzbetreibern",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.7063
+      },
+      "margin": -0.0149
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["341626"],
+      "question": "How does the government inform citizens about submitting their IBAN via Mein ELSTER?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.4884,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "338349",
+        "title": "Jahressteuergesetz 2026",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.5273
+      },
+      "margin": 0.0389
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["341626"],
+      "question": "Wie informiert die Bundesregierung über die IBAN-Übermittlung in Mein ELSTER?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.5118,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "337692",
+        "title": "Entlastung der Bundesregierung für das Haushaltsjahr 2025 - Haushalts- und Vermögensrechnung des Bundes für das Haushaltsjahr 2025 -",
+        "type": "Entlastung der Bundesregierung",
+        "strongestEvidence": 0.5739
+      },
+      "margin": 0.0621
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["339930"],
+      "question": "Was the oral question about housing construction costs answered in writing?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.5848,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "340995",
+        "title": "Umsetzung der Maßnahmen des Aktionsplans zur Senkung der Baukosten",
+        "type": "Mündliche Frage",
+        "strongestEvidence": 0.5617
+      },
+      "margin": -0.0231
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["339930"],
+      "question": "Folgte auf die mündliche Frage zu den Baukosten eine schriftliche Antwort?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.7405,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "340995",
+        "title": "Umsetzung der Maßnahmen des Aktionsplans zur Senkung der Baukosten",
+        "type": "Mündliche Frage",
+        "strongestEvidence": 0.7114
+      },
+      "margin": -0.029
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "How much did the Autobahn GmbH receive from the truck toll in 2025?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.6882,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340912",
+        "title": "Einnahmen aus der Lkw-Maut seit 2024 ",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.679
+      },
+      "margin": -0.0092
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Wie hoch waren die Einnahmen der Autobahn GmbH aus der Lkw-Maut im Jahr 2025?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.7308,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340912",
+        "title": "Einnahmen aus der Lkw-Maut seit 2024 ",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.7704
+      },
+      "margin": 0.0396
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340178"],
+      "question": "What exact kilowatt-hour price does the government forecast for 2045?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.5611,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340277",
+        "title": "Aufwendung öffentlicher Mittel im Zusammenhang mit dem Bau des US-Militärkrankenhauses Weilerbach",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.55
+      },
+      "margin": -0.0111
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340178"],
+      "question": "Welchen genauen Kilowattstundenpreis prognostiziert die Bundesregierung für 2045?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": true,
+      "pinnedScore": 0.7537,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340277",
+        "title": "Aufwendung öffentlicher Mittel im Zusammenhang mit dem Bau des US-Militärkrankenhauses Weilerbach",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.7537
+      },
+      "margin": 0
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "What rules does the law on taxing lunar minerals set for space mining?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.1993,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "341789",
+        "title": "Ausländische Beteiligungen, staatliche Teilhabe und Transparenz bei der heimischen Rohstoffgewinnung",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.3809
+      },
+      "margin": 0.1816
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Welche Vorgaben macht das Gesetz zur Besteuerung von Mondmineralien für den Abbau im Weltraum?",
+      "expectSwitch": false,
+      "expectedCandidate": null,
+      "inGlobalTop": false,
+      "pinnedScore": 0.3072,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "342437",
+        "title": "Haushaltsrechtliche Grundlage der zusätzlichen Winterhilfe für die Ukraine",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.5
+      },
+      "margin": 0.1928
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "What federal funding do universities of applied sciences receive?",
+      "expectSwitch": true,
+      "expectedCandidate": "340641",
+      "inGlobalTop": false,
+      "pinnedScore": 0.4273,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340641",
+        "title": "Finanzierung der Hochschulen für angewandte Wissenschaften (HAW) aus Bundesmitteln sowie Transfer-, Patent- und Ausgründungsleistungen der HAW im Zeitraum 2021 bis 2026",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.5726
+      },
+      "margin": 0.1453
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Welche Bundesmittel erhalten Hochschulen für angewandte Wissenschaften?",
+      "expectSwitch": true,
+      "expectedCandidate": "340641",
+      "inGlobalTop": false,
+      "pinnedScore": 0.5112,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340641",
+        "title": "Finanzierung der Hochschulen für angewandte Wissenschaften (HAW) aus Bundesmitteln sowie Transfer-, Patent- und Ausgründungsleistungen der HAW im Zeitraum 2021 bis 2026",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.6942
+      },
+      "margin": 0.183
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "How should electricity grid charges be reorganised from 2029?",
+      "expectSwitch": true,
+      "expectedCandidate": "339848",
+      "inGlobalTop": false,
+      "pinnedScore": 0.2873,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340178",
+        "title": "Entwicklung der Netzentgelte für Strom bis zum Jahr 2045",
+        "type": "Schriftliche Frage",
+        "strongestEvidence": 0.5647
+      },
+      "margin": 0.2774
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Wie sollen die Stromnetzentgelte ab 2029 neu geordnet werden?",
+      "expectSwitch": true,
+      "expectedCandidate": "339848",
+      "inGlobalTop": false,
+      "pinnedScore": 0.4176,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "339848",
+        "title": "Kosten, Renditen und Lastenverteilung bei der Reform der Stromnetzentgelte",
+        "type": "Kleine Anfrage",
+        "strongestEvidence": 0.7126
+      },
+      "margin": 0.295
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "How should the financing of the Autobahn GmbH be changed?",
+      "expectSwitch": true,
+      "expectedCandidate": "340174",
+      "inGlobalTop": false,
+      "pinnedScore": 0.4665,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340174",
+        "title": "Gesetz zur Änderung der Finanzierung der Infrastrukturgesellschaft für Autobahnen und andere Bundesfernstraßen",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.7429
+      },
+      "margin": 0.2763
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Wie soll die Finanzierung der Autobahn GmbH geändert werden?",
+      "expectSwitch": true,
+      "expectedCandidate": "340174",
+      "inGlobalTop": false,
+      "pinnedScore": 0.516,
+      "pinnedPageEvidence": true,
+      "topOther": {
+        "apiId": "340174",
+        "title": "Gesetz zur Änderung der Finanzierung der Infrastrukturgesellschaft für Autobahnen und andere Bundesfernstraßen",
+        "type": "Gesetzgebung",
+        "strongestEvidence": 0.7903
+      },
+      "margin": 0.2743
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["339930"],
+      "question": "How are Germany's emissions allocations for 2021 to 2030 accounted for?",
+      "expectSwitch": true,
+      "expectedCandidate": "338509",
+      "inGlobalTop": false,
+      "pinnedScore": 0.5142,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "338509",
+        "title": "Übersicht nach § 7 Absatz 2 des Bundes-Klimaschutzgesetzes zu Durchführungsvorschriften zur Europäischen Klimaschutzverordnung",
+        "type": "Bericht, Gutachten, Programm",
+        "strongestEvidence": 0.6459
+      },
+      "margin": 0.1317
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["339930"],
+      "question": "Wie werden Deutschlands Emissionszuweisungen für die Jahre 2021 bis 2030 bilanziert?",
+      "expectSwitch": true,
+      "expectedCandidate": "338509",
+      "inGlobalTop": false,
+      "pinnedScore": 0.537,
+      "pinnedPageEvidence": false,
+      "topOther": {
+        "apiId": "338509",
+        "title": "Übersicht nach § 7 Absatz 2 des Bundes-Klimaschutzgesetzes zu Durchführungsvorschriften zur Europäischen Klimaschutzverordnung",
+        "type": "Bericht, Gutachten, Programm",
+        "strongestEvidence": 0.7258
+      },
+      "margin": 0.1888
+    }
+  ]
+}

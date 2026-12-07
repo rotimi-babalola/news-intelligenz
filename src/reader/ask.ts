@@ -6,8 +6,12 @@ import {
   type Dossier,
   type ProceedingBrief,
 } from "../dip/explain/index";
-import { searchProceedingDossiers } from "../dip/search/dossiers";
+import {
+  searchFollowUpDossiers,
+  searchProceedingDossiers,
+} from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
+import { decideFollowUp, type FollowUpDecision } from "./follow-up";
 import {
   groupedAnswer,
   toSectionInput,
@@ -47,6 +51,53 @@ export async function selectForAnswer(
     };
   }
   return selectAnswer(dossiers, { language, proceedingApiIds, all });
+}
+
+type SearchFollowUp = (
+  query: string,
+  options: { pinnedApiIds: string[]; globalLimit: number },
+) => Promise<{ pinned: Dossier[]; global: Dossier[] }>;
+
+type FollowUpRequest = {
+  question: string;
+  language: BriefLanguage;
+  proceedingApiIds: string[];
+  forcePinned?: boolean;
+};
+
+// Follow-up resolution over scoped pinned retrieval + global switch check.
+export async function selectForFollowUp(
+  client: PrismaClient,
+  {
+    question,
+    language,
+    proceedingApiIds,
+    forcePinned = false,
+  }: FollowUpRequest,
+  searchFollowUp: SearchFollowUp = (query, options) =>
+    searchFollowUpDossiers(client, query, options),
+): Promise<FollowUpDecision> {
+  let result: { pinned: Dossier[]; global: Dossier[] };
+  try {
+    result = await searchFollowUp(question, {
+      pinnedApiIds: proceedingApiIds,
+      globalLimit: forcePinned ? 0 : PROCEEDING_SELECTION_LIMIT,
+    });
+  } catch (cause) {
+    console.error("Follow-up search failed", cause);
+    return {
+      kind: "error",
+      code: "search_failed",
+      message: "The question search is unavailable right now. Try again.",
+    };
+  }
+  return decideFollowUp({
+    pinnedApiIds: proceedingApiIds,
+    pinnedDossiers: result.pinned,
+    globalDossiers: result.global,
+    language,
+    forcePinned,
+  });
 }
 
 type BriefRequest = {

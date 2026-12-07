@@ -40,11 +40,13 @@ export async function searchDipByEmbedding(
     embedding,
     limit,
     documentProceedingIds,
+    proceedingIds,
   }: {
     config: EmbeddingConfig;
     embedding: number[];
     limit: number;
     documentProceedingIds?: string[];
+    proceedingIds?: string[];
   },
 ) {
   const rows = await searchDipEmbeddings(prisma, {
@@ -54,6 +56,7 @@ export async function searchDipByEmbedding(
     queryInstruction: config.queryInstruction,
     limit,
     documentProceedingIds,
+    proceedingIds,
   });
   return rows.map((row) => {
     const endpoint =
