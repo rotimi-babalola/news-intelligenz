@@ -29,31 +29,31 @@ export type ClaimFilter = {
 
 // A claim whose lease expired with the budget spent is exhausted here, so a
 // crashed final attempt never exceeds max_attempts.
-export async function exhaustExpiredClaims(tx: Prisma.TransactionClient) {
+export function exhaustExpiredClaimsCte() {
   const jobs = qualifiedTable("processing_jobs");
   const attempts = qualifiedTable("job_attempts");
-  await tx.$executeRawUnsafe(`WITH expired AS (
+  return `expired AS (
     UPDATE ${jobs} SET status = 'exhausted',
       last_error = 'Lease expired after maximum attempts', updated_at = now()
     WHERE status = 'claimed' AND lease_expires_at <= now()
       AND attempts >= max_attempts
     RETURNING id, attempts
-  ) UPDATE ${attempts} AS log SET finished_at = now(),
-    outcome = 'exhausted', error = 'Lease expired after maximum attempts'
+  ),
+  exhausted_log AS (
+    UPDATE ${attempts} AS log SET finished_at = now(),
+      outcome = 'exhausted', error = 'Lease expired after maximum attempts'
     FROM expired WHERE log.job_id = expired.id
-      AND log.attempt_no = expired.attempts AND log.finished_at IS NULL`);
+      AND log.attempt_no = expired.attempts AND log.finished_at IS NULL
+  )`;
 }
 
-// One atomic claim: exactly one worker wins each ready job. Stale leases
-// (worker died mid-processing) are reclaimable by any worker, which is how
-// restarts recover without a separate recovery pass.
-export async function claimNextJob(
-  prisma: PrismaClient,
-  workerId: string,
-  leaseMs: number = LEASE_MS_DEFAULT,
-  filter: ClaimFilter = {},
-): Promise<ClaimedJob | null> {
-  const params: unknown[] = [workerId, leaseMs / 1000];
+async function exhaustExpiredClaims(
+  tx: PrismaClient | Prisma.TransactionClient,
+) {
+  await tx.$executeRawUnsafe(`WITH ${exhaustExpiredClaimsCte()} SELECT 1`);
+}
+
+function buildFilterClause(filter: ClaimFilter, params: unknown[]) {
   let filterClause = "";
   if (filter.runId) {
     params.push(filter.runId);
@@ -61,7 +61,7 @@ export async function claimNextJob(
   }
   if (filter.jobId) {
     params.push(filter.jobId);
-    filterClause += ` AND id = $${params.length}`;
+    filterClause += ` AND id = $${params.length}::uuid`;
   }
   if (filter.excludeSourceKind) {
     params.push(filter.excludeSourceKind);
@@ -80,56 +80,122 @@ export async function claimNextJob(
         ? ` AND payload->>'model' = $${params.length}`
         : ` AND (payload->>'model' IS NULL OR payload->>'model' = $${params.length})`;
   }
+  return filterClause;
+}
+
+// Single-statement atomic batch claim: locks up to `count` ready (or expired)
+// rows, updates them to claimed, closes any prior unfinished attempt log as
+// abandoned, and inserts the new job_attempts rows in one database round trip.
+// Ready and reclaimable work stay in separate ordered tries so the partial
+// claim index serves the hot path without bitmap-sorting the whole ready set.
+function claimBatchSql(available: string, filterClause: string) {
   const jobsTable = qualifiedTable("processing_jobs");
-  // Ready and reclaimable work are claimed in two ordered tries instead of one
-  // OR: an OR makes the planner bitmap both availability states, losing the
-  // index order, so every claim sorts the whole ready set. Each state alone
-  // stops at its first row. A ready job therefore wins over a reclaimable one,
-  // whose dead worker's priority no longer outranks live work. The ready try is
-  // why the partial index in 20261117093000_processing_job_claim_index exists.
-  // On-demand document requests set a higher priority; ties keep the earliest
-  // ready job first.
-  const claimSql = (available: string) => `UPDATE ${jobsTable} SET
+  const attemptsTable = qualifiedTable("job_attempts");
+  return `WITH picked AS (
+    SELECT id FROM ${jobsTable}
+    WHERE next_attempt_at <= now() AND attempts < max_attempts ${filterClause} AND ${available}
+    ORDER BY priority DESC, next_attempt_at ASC, created_at ASC
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+  ),
+  claimed AS (
+    UPDATE ${jobsTable} AS j SET
       status = 'claimed',
       claimed_at = now(),
       claimed_by = $1,
       lease_expires_at = now() + make_interval(secs => $2),
-      attempts = attempts + 1,
+      attempts = j.attempts + 1,
       updated_at = now()
-    WHERE id = (
-      SELECT id FROM ${jobsTable}
-      WHERE next_attempt_at <= now() AND attempts < max_attempts ${filterClause} AND ${available}
-      ORDER BY priority DESC, next_attempt_at ASC, created_at ASC
-      LIMIT 1
-      FOR UPDATE SKIP LOCKED
-    )
-    RETURNING id, dedupe_key AS "dedupeKey", source_kind AS "sourceKind", source_key AS "sourceKey",
-      source_scope AS "sourceScope", run_id AS "runId",
-      item_index AS "itemIndex", operation, payload, attempts, max_attempts AS "maxAttempts",
-      priority`;
+    FROM picked
+    WHERE j.id = picked.id
+    RETURNING j.id, j.dedupe_key AS "dedupeKey", j.source_kind AS "sourceKind",
+      j.source_key AS "sourceKey", j.source_scope AS "sourceScope",
+      j.run_id AS "runId", j.item_index AS "itemIndex", j.operation,
+      j.payload, j.attempts, j.max_attempts AS "maxAttempts", j.priority
+  ),
+  abandoned AS (
+    UPDATE ${attemptsTable} AS a
+    SET finished_at = now(), outcome = 'abandoned'
+    FROM claimed
+    WHERE claimed.attempts > 1
+      AND a.job_id = claimed.id
+      AND a.attempt_no = claimed.attempts - 1
+      AND a.finished_at IS NULL
+  ),
+  logged AS (
+    INSERT INTO ${attemptsTable} (job_id, attempt_no, worker_id)
+    SELECT id, attempts, $1 FROM claimed
+  )
+  SELECT * FROM claimed`;
+}
+
+export async function claimJobs(
+  prisma: PrismaClient,
+  workerId: string,
+  count: number,
+  leaseMs: number = LEASE_MS_DEFAULT,
+  filter: ClaimFilter = {},
+  options: { skipExhaustCheck?: boolean } = {},
+): Promise<ClaimedJob[]> {
+  if (count <= 0) return [];
+  const params: unknown[] = [workerId, leaseMs / 1000, count];
+  const filterClause = buildFilterClause(filter, params);
+  const readySql = claimBatchSql(
+    "status IN ('pending', 'retrying')",
+    filterClause,
+  );
+  const expiredSql = claimBatchSql(
+    "status = 'claimed' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now()",
+    filterClause,
+  );
+
+  // Hot path for runner passes that already reclaimed stale leases: one SQL
+  // round trip when ready work fills the batch. Only fall back to exhausting
+  // and reclaiming expired leases if ready work came up short.
+  if (options.skipExhaustCheck) {
+    const ready = (await prisma.$queryRawUnsafe(
+      readySql,
+      ...params,
+    )) as ClaimedJob[];
+    if (ready.length >= count) return ready;
+    await exhaustExpiredClaims(prisma);
+    const remaining = count - ready.length;
+    const expiredParams = [...params];
+    expiredParams[2] = remaining;
+    const reclaimed = (await prisma.$queryRawUnsafe(
+      expiredSql,
+      ...expiredParams,
+    )) as ClaimedJob[];
+    return reclaimed.length ? [...ready, ...reclaimed] : ready;
+  }
+
   return prisma.$transaction(async (tx) => {
     await exhaustExpiredClaims(tx);
-    const claim = async (available: string) =>
-      (
-        (await tx.$queryRawUnsafe(
-          claimSql(available),
-          ...params,
-        )) as ClaimedJob[]
-      )[0] ?? null;
-    const job =
-      (await claim("status IN ('pending', 'retrying')")) ??
-      (await claim(
-        "status = 'claimed' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now()",
-      ));
-    if (!job) return null;
-    if (job.attempts > 1)
-      await tx.jobAttempt.updateMany({
-        where: { jobId: job.id, attemptNo: job.attempts - 1, finishedAt: null },
-        data: { finishedAt: new Date(), outcome: "abandoned" },
-      });
-    await tx.jobAttempt.create({
-      data: { jobId: job.id, attemptNo: job.attempts, workerId },
-    });
-    return job;
+    const ready = (await tx.$queryRawUnsafe(
+      readySql,
+      ...params,
+    )) as ClaimedJob[];
+    if (ready.length >= count) return ready;
+    const remaining = count - ready.length;
+    const expiredParams = [...params];
+    expiredParams[2] = remaining;
+    const reclaimed = (await tx.$queryRawUnsafe(
+      expiredSql,
+      ...expiredParams,
+    )) as ClaimedJob[];
+    return reclaimed.length ? [...ready, ...reclaimed] : ready;
   });
+}
+
+// One atomic claim: exactly one worker wins each ready job. Stale leases
+// (worker died mid-processing) are reclaimable by any worker, which is how
+// restarts recover without a separate recovery pass.
+export async function claimNextJob(
+  prisma: PrismaClient,
+  workerId: string,
+  leaseMs: number = LEASE_MS_DEFAULT,
+  filter: ClaimFilter = {},
+): Promise<ClaimedJob | null> {
+  const [job] = await claimJobs(prisma, workerId, 1, leaseMs, filter);
+  return job ?? null;
 }
