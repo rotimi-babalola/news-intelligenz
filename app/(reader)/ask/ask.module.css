@@ -30,7 +30,7 @@
   list-style: none;
 }
 
-.page a {
+:where(.page) :where(a) {
   color: inherit;
 }
 
