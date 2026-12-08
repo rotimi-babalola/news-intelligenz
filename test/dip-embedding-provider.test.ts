@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  EmbeddingRequestError,
   createEmbeddingProvider,
   embedText,
   embeddingConfig,
@@ -210,6 +211,59 @@ test("embedTexts batches OpenAI, Voyage and Ollama inputs and reorders by index"
     await assert.rejects(
       shortResponse.embedTexts(["A", "B"]),
       /returned 1 embeddings for 2 inputs/,
+    );
+
+    process.env.EMBEDDING_API_FORMAT = "openai";
+    process.env.EMBEDDING_MODEL = "text-embedding-3-small";
+    const shortOpenai = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({
+          model: "text-embedding-3-small",
+          data: [{ index: 0, embedding: v0 }],
+        }),
+    });
+    await assert.rejects(
+      shortOpenai.embedTexts(["A", "B"]),
+      /returned 1 embeddings for 2 inputs/,
+    );
+
+    const dupIndexOpenai = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({
+          model: "text-embedding-3-small",
+          data: [
+            { index: 0, embedding: v0 },
+            { index: 0, embedding: v1 },
+          ],
+        }),
+    });
+    await assert.rejects(
+      dupIndexOpenai.embedTexts(["A", "B"]),
+      /invalid embedding indices/,
+    );
+
+    const outOfRangeOpenai = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({
+          model: "text-embedding-3-small",
+          data: [
+            { index: 0, embedding: v0 },
+            { index: 5, embedding: v1 },
+          ],
+        }),
+    });
+    await assert.rejects(
+      outOfRangeOpenai.embedTexts(["A", "B"]),
+      /invalid embedding indices/,
+    );
+
+    const badRequest = createEmbeddingProvider({
+      fetch: async () => new Response("bad input", { status: 400 }),
+    });
+    await assert.rejects(
+      badRequest.embedTexts(["A"]),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError && error.status === 400,
     );
   } finally {
     process.env = previous;

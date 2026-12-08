@@ -82,6 +82,15 @@ function queryKey(text: string, indexId: string) {
   return `${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
 }
 
+export class EmbeddingRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export function assertEmbedding(embedding: number[]) {
   if (
     !Array.isArray(embedding) ||
@@ -166,7 +175,7 @@ export function createEmbeddingProvider({
           message,
           parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
         );
-      throw new Error(message);
+      throw new EmbeddingRequestError(message, response.status);
     }
     const body = (await response.json()) as {
       model?: string;
@@ -179,24 +188,34 @@ export function createEmbeddingProvider({
     let embeddings: (number[] | undefined)[];
     if (config.format === "ollama") {
       embeddings = Array.isArray(body.embeddings) ? body.embeddings : [];
+      if (embeddings.length !== texts.length)
+        throw new Error(
+          `Embedding provider returned ${embeddings.length} embeddings for ${texts.length} inputs`,
+        );
     } else {
       const items = Array.isArray(body.data) ? body.data : [];
+      if (items.length !== texts.length)
+        throw new Error(
+          `Embedding provider returned ${items.length} embeddings for ${texts.length} inputs`,
+        );
       embeddings = new Array<number[] | undefined>(texts.length);
+      const seen = new Set<number>();
       for (const [position, item] of items.entries()) {
-        const target =
-          typeof item?.index === "number" &&
-          Number.isInteger(item.index) &&
-          item.index >= 0 &&
-          item.index < texts.length
-            ? item.index
-            : position;
+        const target = item?.index === undefined ? position : item.index;
+        if (
+          typeof target !== "number" ||
+          !Number.isInteger(target) ||
+          target < 0 ||
+          target >= texts.length ||
+          seen.has(target)
+        )
+          throw new Error(
+            "Embedding provider returned invalid embedding indices",
+          );
+        seen.add(target);
         embeddings[target] = item?.embedding;
       }
     }
-    if (embeddings.length !== texts.length)
-      throw new Error(
-        `Embedding provider returned ${embeddings.length} embeddings for ${texts.length} inputs`,
-      );
     const validated: number[][] = [];
     for (const embedding of embeddings) {
       assertEmbedding(embedding ?? []);

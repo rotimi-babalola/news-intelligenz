@@ -4,28 +4,22 @@ import type {
 } from "../../generated/prisma/client";
 import {
   runJobBatches,
-  runJobs,
-  runNextJob,
   type BatchJobSettlement,
   type ClaimedJob,
 } from "../../jobs/index";
 import { ensureDocumentChunks } from "../documents/chunks";
 import {
-  findDocumentChunk,
   findDocumentChunksByRef,
   findDocumentContent,
   findDocumentPage,
-  findProceedingVersion,
   findProceedingVersions,
-  findStepVersion,
   findStepVersions,
-  saveDipEmbedding,
   saveDipEmbeddings,
   type DipEmbeddingInput,
 } from "../db/index";
 import {
+  EmbeddingRequestError,
   assertEmbedding,
-  embedText,
   embedTexts,
   embeddingConfig,
 } from "../search/embedding";
@@ -62,45 +56,40 @@ export async function processNextDipEmbedding(
   options: EmbeddingWorkerOptions = {},
 ) {
   const config = embeddingConfig();
-  return runNextJob(
+  const [outcome] = await runJobBatches(
     prisma,
     workerId,
     embeddingFilter(options, config),
-    (job) => embedJob(prisma, job, options, config),
-    { failureMessage: "DIP embedding failed" },
+    (jobs) => embedJobBatch(prisma, jobs, options, config),
+    {
+      limit: 1,
+      batchSize: 1,
+      concurrency: 1,
+      failureMessage: "DIP embedding failed",
+    },
   );
+  return outcome ?? { status: "empty" as const };
 }
 
 // The drain's pass: one recovery, batch claiming, bulk DB reads/writes, and
-// batched provider calls across concurrent worker slots. When a caller injects
-// a single-text `embed` hook, fall back to sequential execution so per-call
-// test hooks observe exact ordering. A retry still ends the pass without
-// consuming retry budgets on unattempted siblings in the batch.
+// batched provider calls across concurrent worker slots. Single-text `embed`
+// hooks adapt onto the same batch engine at batchSize=1, concurrency=1 so
+// tests exercise the production path while preserving per-call ordering.
 export async function drainDipEmbeddings(
   prisma: PrismaClient,
   workerId: string,
   options: EmbeddingWorkerOptions & { limit: number },
 ) {
+  if (options.limit <= 0) return [];
   const config = embeddingConfig();
-  if (options.embed && !options.embedBatch) {
-    return runJobs(
-      prisma,
-      workerId,
-      embeddingFilter(options, config),
-      (job) => embedJob(prisma, job, options, config),
-      {
-        limit: options.limit,
-        stopWhen: (outcome) => outcome.status === "retrying",
-        failureMessage: "DIP embedding failed",
-      },
-    );
-  }
-  const defaultBatchSize =
-    config.format === "ollama"
+  const singleHook = Boolean(options.embed && !options.embedBatch);
+  const defaultBatchSize = singleHook
+    ? 1
+    : config.format === "ollama"
       ? EMBEDDING_OLLAMA_BATCH_SIZE
       : EMBEDDING_BATCH_SIZE;
   const defaultConcurrency =
-    config.format === "ollama" ? 1 : EMBEDDING_DRAIN_CONCURRENCY;
+    singleHook || config.format === "ollama" ? 1 : EMBEDDING_DRAIN_CONCURRENCY;
   return runJobBatches(
     prisma,
     workerId,
@@ -108,8 +97,8 @@ export async function drainDipEmbeddings(
     (jobs) => embedJobBatch(prisma, jobs, options, config),
     {
       limit: options.limit,
-      batchSize: options.batchSize ?? defaultBatchSize,
-      concurrency: options.concurrency ?? defaultConcurrency,
+      batchSize: singleHook ? 1 : (options.batchSize ?? defaultBatchSize),
+      concurrency: singleHook ? 1 : (options.concurrency ?? defaultConcurrency),
       stopWhen: (outcome) => outcome.status === "retrying",
       failureMessage: "DIP embedding failed",
     },
@@ -130,6 +119,19 @@ function embeddingFilter(
     payloadModel: config.indexId,
     includeModelLess: !options.reindexOnly,
   };
+}
+
+function resolveEmbedBatch(options: EmbeddingWorkerOptions): EmbedBatch {
+  if (options.embedBatch) return options.embedBatch;
+  const single = options.embed;
+  if (single) {
+    return async (texts) => {
+      const vectors: number[][] = [];
+      for (const text of texts) vectors.push(await single(text));
+      return vectors;
+    };
+  }
+  return (texts) => embedTexts(texts, "document");
 }
 
 function recordEmbeddingText(
@@ -167,6 +169,51 @@ type PreparedEmbeddingJob = {
   >;
 };
 
+type RecordJobSpec = {
+  job: ClaimedJob;
+  apiId: string;
+  versionNo: number;
+};
+
+function prepareRecordJobs(
+  jobs: RecordJobSpec[],
+  versions: Map<string, { snapshot: unknown }>,
+  operation: typeof EMBED_PROCEEDING | typeof EMBED_STEP,
+  sourceEntity: Extract<ParliamentaryEntity, "vorgang" | "vorgangsposition">,
+  prepared: PreparedEmbeddingJob[],
+  settlements: BatchJobSettlement[],
+) {
+  for (const item of jobs) {
+    const found = versions.get(`${item.apiId}\0${item.versionNo}`);
+    if (!found) {
+      settlements.push({
+        status: "failed",
+        job: item.job,
+        error: new Error("DIP version for embedding no longer exists"),
+      });
+      continue;
+    }
+    try {
+      prepared.push({
+        job: item.job,
+        text: recordEmbeddingText(operation, found.snapshot),
+        target: {
+          sourceEntity,
+          apiId: item.apiId,
+          versionNo: item.versionNo,
+        },
+      });
+    } catch (error) {
+      settlements.push({
+        status: "failed",
+        job: item.job,
+        error:
+          error instanceof Error ? error : new Error("DIP embedding failed"),
+      });
+    }
+  }
+}
+
 function splitByCharBudget<T extends { text: string }>(
   items: T[],
   maxChars: number,
@@ -185,6 +232,80 @@ function splitByCharBudget<T extends { text: string }>(
   }
   if (current.length) groups.push(current);
   return groups;
+}
+
+function isClientInputError(error: unknown): boolean {
+  return (
+    error instanceof EmbeddingRequestError &&
+    error.status >= 400 &&
+    error.status < 500
+  );
+}
+
+// Executes one provider sub-batch. A 4xx input rejection on a multi-item batch
+// is bisected so a single bad input fails alone instead of blaming an innocent
+// sibling at index 0. Transient/outage errors abort the remaining queue and
+// release unattempted siblings without spending their retry budgets.
+async function embedSubBatch(
+  slice: PreparedEmbeddingJob[],
+  embedMany: EmbedBatch,
+  config: ReturnType<typeof embeddingConfig>,
+  toSave: DipEmbeddingInput[],
+  succeededJobs: ClaimedJob[],
+  settlements: BatchJobSettlement[],
+): Promise<{ aborted: boolean }> {
+  let vectors: number[][];
+  try {
+    vectors = await embedMany(slice.map((item) => item.text));
+    if (vectors.length !== slice.length)
+      throw new Error(
+        `Provider returned ${vectors.length} embeddings for ${slice.length} inputs`,
+      );
+    for (const vector of vectors) assertEmbedding(vector);
+  } catch (error) {
+    if (isClientInputError(error) && slice.length > 1) {
+      const mid = Math.ceil(slice.length / 2);
+      const left = await embedSubBatch(
+        slice.slice(0, mid),
+        embedMany,
+        config,
+        toSave,
+        succeededJobs,
+        settlements,
+      );
+      if (left.aborted) {
+        for (const unattempted of slice.slice(mid))
+          settlements.push({ status: "release", job: unattempted.job });
+        return { aborted: true };
+      }
+      return embedSubBatch(
+        slice.slice(mid),
+        embedMany,
+        config,
+        toSave,
+        succeededJobs,
+        settlements,
+      );
+    }
+    const failure =
+      error instanceof Error ? error : new Error("DIP embedding failed");
+    const [first, ...rest] = slice;
+    settlements.push({ status: "failed", job: first!.job, error: failure });
+    for (const sibling of rest)
+      settlements.push({ status: "release", job: sibling.job });
+    return { aborted: !isClientInputError(error) };
+  }
+  for (const [index, item] of slice.entries()) {
+    toSave.push({
+      ...item.target,
+      model: config.indexId,
+      documentInstruction: config.documentInstruction,
+      queryInstruction: config.queryInstruction,
+      embedding: vectors[index]!,
+    });
+    succeededJobs.push(item.job);
+  }
+  return { aborted: false };
 }
 
 async function embedJobBatch(
@@ -208,16 +329,8 @@ async function embedJobBatch(
     pageNo: number;
     model?: string;
   }[] = [];
-  const proceedingJobs: {
-    job: ClaimedJob;
-    apiId: string;
-    versionNo: number;
-  }[] = [];
-  const stepJobs: {
-    job: ClaimedJob;
-    apiId: string;
-    versionNo: number;
-  }[] = [];
+  const proceedingJobs: RecordJobSpec[] = [];
+  const stepJobs: RecordJobSpec[] = [];
 
   for (const job of jobs) {
     try {
@@ -362,7 +475,7 @@ async function embedJobBatch(
       job: item.job,
       text: found.text,
       target: {
-        sourceEntity: "dokument" as ParliamentaryEntity,
+        sourceEntity: "dokument",
         apiId: item.referenceId,
         versionNo: item.variantNo,
         sourcePage: item.pageNo,
@@ -371,65 +484,22 @@ async function embedJobBatch(
     });
   }
 
-  for (const item of proceedingJobs) {
-    const found = procVersions.get(`${item.apiId}\0${item.versionNo}`);
-    if (!found) {
-      settlements.push({
-        status: "failed",
-        job: item.job,
-        error: new Error("DIP version for embedding no longer exists"),
-      });
-      continue;
-    }
-    try {
-      prepared.push({
-        job: item.job,
-        text: recordEmbeddingText(EMBED_PROCEEDING, found.snapshot),
-        target: {
-          sourceEntity: "vorgang",
-          apiId: item.apiId,
-          versionNo: item.versionNo,
-        },
-      });
-    } catch (error) {
-      settlements.push({
-        status: "failed",
-        job: item.job,
-        error:
-          error instanceof Error ? error : new Error("DIP embedding failed"),
-      });
-    }
-  }
-
-  for (const item of stepJobs) {
-    const found = stepVersions.get(`${item.apiId}\0${item.versionNo}`);
-    if (!found) {
-      settlements.push({
-        status: "failed",
-        job: item.job,
-        error: new Error("DIP version for embedding no longer exists"),
-      });
-      continue;
-    }
-    try {
-      prepared.push({
-        job: item.job,
-        text: recordEmbeddingText(EMBED_STEP, found.snapshot),
-        target: {
-          sourceEntity: "vorgangsposition",
-          apiId: item.apiId,
-          versionNo: item.versionNo,
-        },
-      });
-    } catch (error) {
-      settlements.push({
-        status: "failed",
-        job: item.job,
-        error:
-          error instanceof Error ? error : new Error("DIP embedding failed"),
-      });
-    }
-  }
+  prepareRecordJobs(
+    proceedingJobs,
+    procVersions,
+    EMBED_PROCEEDING,
+    "vorgang",
+    prepared,
+    settlements,
+  );
+  prepareRecordJobs(
+    stepJobs,
+    stepVersions,
+    EMBED_STEP,
+    "vorgangsposition",
+    prepared,
+    settlements,
+  );
 
   if (!prepared.length) return settlements;
 
@@ -438,43 +508,25 @@ async function embedJobBatch(
       ? EMBEDDING_VOYAGE_BATCH_MAX_CHARS
       : EMBEDDING_BATCH_MAX_CHARS;
   const subBatches = splitByCharBudget(prepared, maxChars);
-  const embedMany: EmbedBatch =
-    options.embedBatch ?? ((texts) => embedTexts(texts, "document"));
+  const embedMany = resolveEmbedBatch(options);
   const toSave: DipEmbeddingInput[] = [];
   const succeededJobs: ClaimedJob[] = [];
 
   for (let i = 0; i < subBatches.length; i++) {
-    const subBatch = subBatches[i]!;
-    let vectors: number[][];
-    try {
-      vectors = await embedMany(subBatch.map((item) => item.text));
-      if (vectors.length !== subBatch.length)
-        throw new Error(
-          `Provider returned ${vectors.length} embeddings for ${subBatch.length} inputs`,
-        );
-      for (const vector of vectors) assertEmbedding(vector);
-    } catch (error) {
-      const failure =
-        error instanceof Error ? error : new Error("DIP embedding failed");
-      const [first, ...rest] = subBatch;
-      settlements.push({ status: "failed", job: first!.job, error: failure });
-      for (const sibling of rest)
-        settlements.push({ status: "release", job: sibling.job });
+    const { aborted } = await embedSubBatch(
+      subBatches[i]!,
+      embedMany,
+      config,
+      toSave,
+      succeededJobs,
+      settlements,
+    );
+    if (aborted) {
       for (let j = i + 1; j < subBatches.length; j++) {
         for (const unattempted of subBatches[j]!)
           settlements.push({ status: "release", job: unattempted.job });
       }
       break;
-    }
-    for (const [index, item] of subBatch.entries()) {
-      toSave.push({
-        ...item.target,
-        model: config.indexId,
-        documentInstruction: config.documentInstruction,
-        queryInstruction: config.queryInstruction,
-        embedding: vectors[index]!,
-      });
-      succeededJobs.push(item.job);
     }
   }
 
@@ -485,85 +537,4 @@ async function embedJobBatch(
   }
 
   return settlements;
-}
-
-async function embedJob(
-  prisma: PrismaClient,
-  job: ClaimedJob,
-  options: EmbeddingWorkerOptions,
-  config: ReturnType<typeof embeddingConfig>,
-) {
-  const sourceOperation = job.operation;
-  if (sourceOperation === EMBED_DOCUMENT) {
-    const payload = documentEmbeddingPayload.parse(job.payload);
-    const content = await findDocumentContent(
-      prisma,
-      payload.referenceId,
-      payload.variantNo,
-    );
-    if (!content)
-      throw new Error("Document variant for embedding no longer exists");
-    if (payload.chunkNo === undefined) {
-      // Page jobs queued before chunking hand off to passage jobs.
-      const page = await findDocumentPage(prisma, content.id, payload.pageNo);
-      if (!page)
-        throw new Error("Document page for embedding no longer exists");
-      const chunks = await ensureDocumentChunks(prisma, content.id, [page]);
-      await enqueueDocumentEmbeddings(prisma, {
-        runId: job.runId,
-        itemIndex: job.itemIndex,
-        electoralTerm: null,
-        referenceId: payload.referenceId,
-        variantNo: payload.variantNo,
-        chunks: chunks.filter((item) => item.pageNo === page.pageNo),
-        model: payload.model,
-        priority: job.priority,
-      });
-    } else {
-      const chunk = await findDocumentChunk(
-        prisma,
-        content.id,
-        payload.pageNo,
-        payload.chunkNo,
-      );
-      if (!chunk)
-        throw new Error("Document chunk for embedding no longer exists");
-      const embedding = await (options.embed ?? embedText)(chunk.text);
-      assertEmbedding(embedding);
-      await saveDipEmbedding(prisma, {
-        sourceEntity: "dokument",
-        apiId: payload.referenceId,
-        versionNo: payload.variantNo,
-        sourcePage: chunk.pageNo,
-        sourceChunk: chunk.chunkNo,
-        model: config.indexId,
-        documentInstruction: config.documentInstruction,
-        queryInstruction: config.queryInstruction,
-        embedding,
-      });
-    }
-    return;
-  }
-  if (sourceOperation !== EMBED_PROCEEDING && sourceOperation !== EMBED_STEP)
-    throw new Error("Unexpected DIP embedding operation");
-  const payload = recordEmbeddingPayload.parse(job.payload);
-  const versionNo = payload.versionNo;
-  const version =
-    sourceOperation === EMBED_PROCEEDING
-      ? await findProceedingVersion(prisma, payload.apiId, versionNo)
-      : await findStepVersion(prisma, payload.apiId, versionNo);
-  if (!version) throw new Error("DIP version for embedding no longer exists");
-  const text = recordEmbeddingText(sourceOperation, version.snapshot);
-  const embedding = await (options.embed ?? embedText)(text);
-  assertEmbedding(embedding);
-  await saveDipEmbedding(prisma, {
-    sourceEntity:
-      sourceOperation === EMBED_PROCEEDING ? "vorgang" : "vorgangsposition",
-    apiId: payload.apiId,
-    versionNo,
-    model: config.indexId,
-    documentInstruction: config.documentInstruction,
-    queryInstruction: config.queryInstruction,
-    embedding,
-  });
 }

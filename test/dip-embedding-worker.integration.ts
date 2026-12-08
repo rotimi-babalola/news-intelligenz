@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { retryJob } from "../src/operations/retry.js";
-import { embeddingConfig } from "../src/dip/search/embedding.js";
+import {
+  EmbeddingRequestError,
+  embeddingConfig,
+} from "../src/dip/search/embedding.js";
 import {
   drainDipEmbeddings,
   processNextDipEmbedding,
@@ -265,6 +268,40 @@ test("batch drain embeds multiple jobs in one provider call and releases sibling
     assert.equal(okOutcomes.length, 3);
     assert.ok(okOutcomes.every((o) => o.status === "succeeded"));
     assert.equal(await prisma.dipEmbedding.count(), 3);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("batch drain bisects 4xx input errors so only the bad job fails", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    await collect(prisma, "bisect-v1", "Gültiger Entwurf Eins");
+    await collect(prisma, "bisect-v2", "POISON_INPUT");
+    await collect(prisma, "bisect-v3", "Gültiger Entwurf Drei");
+
+    const outcomes = await drainDipEmbeddings(prisma, "bisect-worker", {
+      limit: 10,
+      batchSize: 10,
+      concurrency: 1,
+      embedBatch: async (texts) => {
+        if (texts.some((text) => text.includes("POISON_INPUT"))) {
+          throw new EmbeddingRequestError(
+            "Embedding provider failed: HTTP 400",
+            400,
+          );
+        }
+        return texts.map(() => Array.from({ length: 1024 }, () => 0.1));
+      },
+    });
+    assert.equal(outcomes.filter((o) => o.status === "succeeded").length, 2);
+    assert.equal(outcomes.filter((o) => o.status === "retrying").length, 1);
+    assert.equal(await prisma.dipEmbedding.count(), 2);
+    const retrying = await prisma.processingJob.findMany({
+      where: { status: "retrying" },
+    });
+    assert.equal(retrying.length, 1);
+    assert.equal((retrying[0]!.payload as { versionNo: number }).versionNo, 2);
   } finally {
     await prisma.$disconnect();
   }
