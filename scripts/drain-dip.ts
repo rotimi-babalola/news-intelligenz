@@ -1,4 +1,5 @@
 import { database } from "../src/db.js";
+import { parseOptionalPositiveInt } from "../src/dip/collection/schedule.js";
 import { drainDocuments } from "../src/dip/documents/process.js";
 import { embeddingCost } from "../src/dip/search/embedding.js";
 import { drainDipEmbeddings } from "../src/dip/jobs/embedding.js";
@@ -11,24 +12,20 @@ function cap(name: string, fallback: number) {
   return value;
 }
 
-function optionalPositiveInt(name: string) {
-  const raw = process.env[name]?.trim();
-  if (!raw) return undefined;
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 1)
-    throw new Error(`${name} must be a positive integer`);
-  return value;
-}
-
 const documentCap = cap("DIP_DOCUMENT_DRAIN_CAP", 100);
 const embeddingCap = cap("DIP_EMBEDDING_DRAIN_CAP", 500);
-const documentConcurrency = optionalPositiveInt(
+const documentConcurrency = parseOptionalPositiveInt(
   "DIP_DOCUMENT_DRAIN_CONCURRENCY",
+  process.env.DIP_DOCUMENT_DRAIN_CONCURRENCY,
 );
-const embeddingConcurrency = optionalPositiveInt(
+const embeddingConcurrency = parseOptionalPositiveInt(
   "DIP_EMBEDDING_DRAIN_CONCURRENCY",
+  process.env.DIP_EMBEDDING_DRAIN_CONCURRENCY,
 );
-const embeddingBatchSize = optionalPositiveInt("DIP_EMBEDDING_BATCH_SIZE");
+const embeddingBatchSize = parseOptionalPositiveInt(
+  "DIP_EMBEDDING_BATCH_SIZE",
+  process.env.DIP_EMBEDDING_BATCH_SIZE,
+);
 const prisma = database();
 try {
   const counts = {

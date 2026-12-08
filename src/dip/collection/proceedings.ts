@@ -2,9 +2,11 @@ import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   countProceedingsByTerm,
+  findProceedingsWithLatestVersion,
   insertParliamentaryDiscoveries,
   upsertDipCandidates,
 } from "../db/index";
+import { enqueueJobsBatch } from "../jobs/queue";
 import {
   DIP_API_BASE_URL,
   PAGE_WRITE_BATCH_SIZE,
@@ -18,10 +20,7 @@ import type {
   StoredDoc,
 } from "./types";
 import { toStored } from "./normalize";
-import {
-  captureProceedingVersions,
-  findProceedingsWithLatestVersion,
-} from "./versions";
+import { captureProceedingVersions } from "./versions";
 
 export type {
   CollectVorgangOptions,
@@ -88,7 +87,12 @@ export async function storeProceedingPage(
     kept.push(item);
   }
 
-  const outcomes = await captureProceedingVersions(tx, runId, kept, existing);
+  const { outcomes, embeddingSpecs } = await captureProceedingVersions(
+    tx,
+    runId,
+    kept,
+    existing,
+  );
   let versionsAdded = 0;
   const discoveryRows: Parameters<typeof insertParliamentaryDiscoveries>[1] =
     [];
@@ -110,6 +114,7 @@ export async function storeProceedingPage(
     });
   }
 
+  if (embeddingSpecs.length) await enqueueJobsBatch(tx, embeddingSpecs);
   if (candidateRows.length) await upsertDipCandidates(tx, candidateRows);
   if (discoveryRows.length)
     await insertParliamentaryDiscoveries(tx, discoveryRows);

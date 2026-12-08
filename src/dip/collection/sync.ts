@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client";
+import { mapConcurrent } from "../../concurrency";
 import { DIP_SYNC_CONCURRENCY, SYNC_OVERLAP_MS } from "../constants";
 import { findDipCheckpoint } from "../db/index";
 import { collectSteps } from "./steps";
@@ -180,46 +181,25 @@ export async function syncDipTerms(
     }
   };
 
-  let results: ScopeResult[];
-  if (coupleEndpoints) {
-    // When steps depend on stored parents for their term, run endpoints in
-    // order per term while still running distinct terms concurrently.
-    const perTerm = new Array<ScopeResult[]>(uniqueTerms.length);
-    let nextTerm = 0;
-    const workers = Math.min(concurrency, uniqueTerms.length);
-    await Promise.all(
-      Array.from({ length: workers }, async () => {
-        for (;;) {
-          const index = nextTerm++;
-          if (index >= uniqueTerms.length) return;
-          const electoralTerm = uniqueTerms[index]!;
+  const results = coupleEndpoints
+    ? // When steps depend on stored parents for their term, run endpoints in
+      // order per term while still running distinct terms concurrently.
+      (
+        await mapConcurrent(uniqueTerms, concurrency, async (electoralTerm) => {
           const termResults: ScopeResult[] = [];
           for (const endpoint of endpoints) {
             termResults.push(await runScope(electoralTerm, endpoint));
           }
-          perTerm[index] = termResults;
-        }
-      }),
-    );
-    results = perTerm.flat();
-  } else {
-    const scopes = uniqueTerms.flatMap((electoralTerm) =>
-      endpoints.map((endpoint) => ({ electoralTerm, endpoint })),
-    );
-    results = new Array<ScopeResult>(scopes.length);
-    let nextScope = 0;
-    const workers = Math.min(concurrency, scopes.length);
-    await Promise.all(
-      Array.from({ length: workers }, async () => {
-        for (;;) {
-          const index = nextScope++;
-          if (index >= scopes.length) return;
-          const { electoralTerm, endpoint } = scopes[index]!;
-          results[index] = await runScope(electoralTerm, endpoint);
-        }
-      }),
-    );
-  }
+          return termResults;
+        })
+      ).flat()
+    : await mapConcurrent(
+        uniqueTerms.flatMap((electoralTerm) =>
+          endpoints.map((endpoint) => ({ electoralTerm, endpoint })),
+        ),
+        concurrency,
+        ({ electoralTerm, endpoint }) => runScope(electoralTerm, endpoint),
+      );
 
   const outcome: TermsSyncOutcome = { completed: [], failed: [] };
   for (const item of results) {

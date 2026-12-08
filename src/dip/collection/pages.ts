@@ -56,22 +56,37 @@ function defaultRetryDelayMs(attempt: number, error: unknown) {
   return backoffMs(attempt);
 }
 
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new Error("Page fetch aborted"));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error("Page fetch aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function fetchPageWithRetry(
   fetchPage: Options["fetchPage"],
   params: PageParams,
   retryDelayMs: (attempt: number, error: unknown) => number,
+  signal: AbortSignal,
 ) {
   let attempt = 0;
   for (;;) {
+    if (signal.aborted) throw new Error("Page fetch aborted");
     try {
       return await fetchPage(params);
     } catch (error) {
       attempt += 1;
-      if (error instanceof TerminalPageError) throw error;
+      if (signal.aborted || error instanceof TerminalPageError) throw error;
       if (attempt >= PAGE_FETCH_ATTEMPTS) throw error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, retryDelayMs(attempt, error)),
-      );
+      await sleepWithSignal(retryDelayMs(attempt, error), signal);
     }
   }
 }
@@ -201,6 +216,7 @@ export async function collectDipPages(
     options.vorgangIds === undefined
       ? [undefined]
       : batch(options.vorgangIds, STEP_FILTER_BATCH);
+  const abortPrefetch = new AbortController();
   try {
     // The early-stop shortcut is only safe when the cap was empty at the
     // start: a later page can then only add capped records. When proceedings
@@ -233,6 +249,7 @@ export async function collectDipPages(
             ...(vorgangIds === undefined ? {} : { vorgangIds }),
           },
           retryDelayMs,
+          abortPrefetch.signal,
         );
       let pendingPage: Promise<VorgangPage> | null = fetchWithCursor(undefined);
       pendingPage.catch(() => {});
@@ -289,6 +306,7 @@ export async function collectDipPages(
       }
     }
   } catch (error) {
+    abortPrefetch.abort();
     // Earlier page batches may have committed before a later batch failed.
     const candidates = { runId, itemIndex: { gte: 0 } };
     const [count, valid] = await Promise.all([
@@ -308,6 +326,8 @@ export async function collectDipPages(
       });
     });
     throw error;
+  } finally {
+    abortPrefetch.abort();
   }
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${checkpointLockKey}, 0))`;

@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
+import { mapConcurrent } from "../../concurrency";
 import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   findDocumentReferencesBySteps,
@@ -222,7 +223,6 @@ export async function collectSteps(
 ): Promise<CollectStepsResult> {
   const now = options.now ?? new Date();
   const stepLockKey = `dip:${STEPS_ENDPOINT}:${options.electoralTerm}`;
-  const parentLockKey = `dip:${VORGANG_ENDPOINT}:${options.electoralTerm}`;
   // A stored-proceeding run only needs steps for the stored parent set;
   // querying by parent avoids paginating every step in the term.
   const vorgangIds = options.scopeToStoredProceedings
@@ -268,32 +268,24 @@ export async function collectSteps(
         for (const { apiId } of existing) missing.delete(apiId);
         const entries = [...missing.entries()];
         const fetchVorgang = options.fetchVorgang;
-        let cursor = 0;
-        const workerCount = Math.min(
+        await mapConcurrent(
+          entries,
           DIP_PARENT_FETCH_CONCURRENCY,
-          entries.length,
-        );
-        await Promise.all(
-          Array.from({ length: workerCount }, async () => {
-            for (;;) {
-              const slot = cursor++;
-              if (slot >= entries.length) return;
-              const [apiId, index] = entries[slot]!;
-              // Parent context is optional: one missing, rate-limited or
-              // bot-challenged parent must not fail the whole step run. The
-              // step is still stored with its unresolved parent id.
-              let fetched: unknown;
-              try {
-                fetched = await fetchVorgang(apiId);
-              } catch {
-                continue;
-              }
-              if (fetched === null) continue;
-              const converted = toStored(fetched, index);
-              if (!("error" in converted) && converted.doc.id === apiId)
-                fetchedParents.set(apiId, converted);
+          async ([apiId, index]) => {
+            // Parent context is optional: one missing, rate-limited or
+            // bot-challenged parent must not fail the whole step run. The
+            // step is still stored with its unresolved parent id.
+            let fetched: unknown;
+            try {
+              fetched = await fetchVorgang(apiId);
+            } catch {
+              return;
             }
-          }),
+            if (fetched === null) return;
+            const converted = toStored(fetched, index);
+            if (!("error" in converted) && converted.doc.id === apiId)
+              fetchedParents.set(apiId, converted);
+          },
         );
       }
       if (invalidDocs.length) {
@@ -310,13 +302,23 @@ export async function collectSteps(
           );
         });
       }
+      const parentLockKeys = [
+        ...new Set(
+          [...fetchedParents.values()].map(
+            ({ doc }) => `dip:${VORGANG_ENDPOINT}:${doc.wahlperiode}`,
+          ),
+        ),
+      ].sort();
       const counts = { versionsAdded: 0, capped: 0, backfilled: 0 };
       for (let i = 0; i < kept.length; i += PAGE_WRITE_BATCH_SIZE) {
         const batch = await prisma.$transaction(
           async (tx) => {
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${stepLockKey}, 0))`;
-            if (fetchedParents.size > 0) {
-              await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${parentLockKey}, 0))`;
+            // Lock every backfilled parent's actual electoral term in sorted
+            // order so cross-term backfills serialize cleanly with `/vorgang`
+            // writers without deadlocking.
+            for (const lockKey of parentLockKeys) {
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
             }
             return storeStepsPage(
               tx,

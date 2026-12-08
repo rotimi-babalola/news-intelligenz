@@ -1,5 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client";
-import { enqueueJobsBatch } from "../jobs/queue";
+import type { EnqueueSpec } from "../../jobs/index";
 import {
   proceedingEmbeddingIdentity,
   stepEmbeddingIdentity,
@@ -11,7 +11,6 @@ import {
   createStepVersion,
   createStepVersions,
   createSteps,
-  findProceedingsWithLatestVersion,
   findStepsWithLatestVersion,
   latestProceedingVersion,
   latestStepVersion,
@@ -22,28 +21,134 @@ import type { StoredDoc, StoredStep } from "./types";
 import { contentHash, stepContentHash } from "./normalize";
 import { captureVersions } from "../../versioning";
 
+type LatestVersionRow = {
+  latestVersionNo: number;
+  version: { versionNo: number; contentHash: string | null } | null;
+};
+
+type CapturedOutcome = {
+  status: "added" | "unchanged" | "duplicate";
+  versionNo: number;
+};
+
+// PostgreSQL aborts an active transaction on any constraint error (23505 /
+// P2002). Running version inserts inside a savepoint lets `captureVersions`'s
+// unique-violation fallback execute on a healthy transaction.
+async function withSavepoint<T>(
+  tx: Prisma.TransactionClient,
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  await tx.$executeRawUnsafe(`SAVEPOINT ${name}`);
+  try {
+    const result = await run();
+    await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
+    return result;
+  } catch (error) {
+    try {
+      await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
+    } catch {
+      // Preserve the original failure if the transaction itself dropped.
+    }
+    throw error;
+  }
+}
+
+async function captureRecordVersions<
+  Entry,
+  Prepared extends { key: string; hash: string; entry: Entry },
+  CreateRow,
+  UpdateRow,
+>(
+  tx: Prisma.TransactionClient,
+  prepared: Prepared[],
+  existing: Map<string, LatestVersionRow>,
+  adapter: {
+    toCreateRow: (item: Prepared) => CreateRow;
+    toUpdateRow: (item: Prepared, latestVersionNo?: number) => UpdateRow;
+    createRecords: (rows: CreateRow[]) => Promise<unknown>;
+    createVersions: (
+      entries: { item: Prepared; versionNo: number }[],
+    ) => Promise<unknown>;
+    latestVersion: (
+      key: string,
+    ) => Promise<{ versionNo: number; contentHash: string | null } | null>;
+    createVersion: (item: Prepared, versionNo: number) => Promise<unknown>;
+    updateRecords: (rows: UpdateRow[]) => Promise<unknown>;
+    toEmbeddingSpec: (item: Prepared, versionNo: number) => EnqueueSpec;
+  },
+) {
+  const outcomes = new Map<Entry, CapturedOutcome>();
+  const embeddingSpecs: EnqueueSpec[] = [];
+  if (!prepared.length) return { outcomes, embeddingSpecs };
+
+  // Create missing parent records first so version foreign keys resolve.
+  const createdIds = new Set<string>();
+  const toCreateRows: CreateRow[] = [];
+  for (const item of prepared) {
+    if (!existing.has(item.key) && !createdIds.has(item.key)) {
+      createdIds.add(item.key);
+      toCreateRows.push(adapter.toCreateRow(item));
+    }
+  }
+  if (toCreateRows.length) await adapter.createRecords(toCreateRows);
+
+  const versionOutcomes = await captureVersions(prepared, {
+    latestVersions: async () => {
+      const map = new Map<
+        string,
+        { versionNo: number; contentHash: string | null }
+      >();
+      for (const [apiId, row] of existing) {
+        if (row.version) map.set(apiId, row.version);
+      }
+      return map;
+    },
+    createVersions: async (entries) => {
+      await withSavepoint(tx, "capture_versions", () =>
+        adapter.createVersions(entries),
+      );
+    },
+    latestVersion: (apiId) => adapter.latestVersion(apiId),
+    createVersion: (item, versionNo) =>
+      withSavepoint(tx, "capture_version", () =>
+        adapter.createVersion(item, versionNo),
+      ),
+  });
+
+  const toUpdate: UpdateRow[] = [];
+  const seenCreated = new Set<string>();
+
+  for (const item of prepared) {
+    const outcome = versionOutcomes.get(item)!;
+    const isFirstForNew =
+      createdIds.has(item.key) && !seenCreated.has(item.key);
+    if (isFirstForNew) {
+      seenCreated.add(item.key);
+    } else {
+      toUpdate.push(
+        adapter.toUpdateRow(
+          item,
+          outcome.status === "added" ? outcome.versionNo : undefined,
+        ),
+      );
+    }
+    if (outcome.status === "added") {
+      embeddingSpecs.push(adapter.toEmbeddingSpec(item, outcome.versionNo));
+    }
+    outcomes.set(item.entry, outcome);
+  }
+
+  if (toUpdate.length) await adapter.updateRecords(toUpdate);
+  return { outcomes, embeddingSpecs };
+}
+
 export async function captureProceedingVersions(
   tx: Prisma.TransactionClient,
   runId: string,
   items: StoredDoc[],
-  existing: Map<
-    string,
-    {
-      latestVersionNo: number;
-      version: { versionNo: number; contentHash: string | null } | null;
-    }
-  >,
+  existing: Map<string, LatestVersionRow>,
 ) {
-  if (!items.length)
-    return new Map<
-      StoredDoc,
-      {
-        status: "added" | "unchanged" | "duplicate";
-        versionNo: number;
-        created: boolean;
-      }
-    >();
-
   const observedAt = new Date();
   const prepared = items.map((entry) => {
     const hash = contentHash(entry.doc, entry.raw);
@@ -61,107 +166,51 @@ export async function captureProceedingVersions(
     return { key: entry.doc.id, hash, entry, data, sourceUpdatedAt };
   });
 
-  // Create missing proceedings first so version foreign keys resolve.
-  const createdIds = new Set<string>();
-  const toCreateRows: Prisma.ProceedingUncheckedCreateInput[] = [];
-  for (const item of prepared) {
-    if (!existing.has(item.key) && !createdIds.has(item.key)) {
-      createdIds.add(item.key);
-      toCreateRows.push({
-        apiId: item.key,
-        ...item.data,
-        latestVersionNo: 1,
-      });
-    }
-  }
-  if (toCreateRows.length) await createProceedings(tx, toCreateRows);
-
-  const versionOutcomes = await captureVersions(prepared, {
-    latestVersions: async () => {
-      const map = new Map<
-        string,
-        { versionNo: number; contentHash: string | null }
-      >();
-      for (const [apiId, row] of existing) {
-        if (row.version) map.set(apiId, row.version);
-      }
-      return map;
-    },
-    createVersions: async (entries) => {
-      await createProceedingVersions(
-        tx,
-        entries.map(({ item, versionNo }) => ({
-          proceedingApiId: item.key,
-          versionNo,
-          contentHash: item.hash,
-          snapshot: {
-            ...item.data,
-            metadata: item.entry.raw,
-          } as Prisma.InputJsonValue,
-          sourceUpdatedAt: item.sourceUpdatedAt,
-          runId,
-        })),
-      );
-    },
-    latestVersion: (apiId) => latestProceedingVersion(tx, apiId),
-    createVersion: (item, versionNo) =>
-      createProceedingVersion(tx, {
-        proceedingApiId: item.key,
-        versionNo,
-        contentHash: item.hash,
-        snapshot: {
-          ...item.data,
-          metadata: item.entry.raw,
-        } as Prisma.InputJsonValue,
-        sourceUpdatedAt: item.sourceUpdatedAt,
-        runId,
-      }),
+  const toVersionRow = (
+    item: (typeof prepared)[number],
+    versionNo: number,
+  ): Prisma.ProceedingVersionUncheckedCreateInput => ({
+    proceedingApiId: item.key,
+    versionNo,
+    contentHash: item.hash,
+    snapshot: {
+      ...item.data,
+      metadata: item.entry.raw,
+    } as Prisma.InputJsonValue,
+    sourceUpdatedAt: item.sourceUpdatedAt,
+    runId,
   });
 
-  const toUpdate: Parameters<typeof updateProceedings>[1] = [];
-  const embeddingSpecs: Parameters<typeof enqueueJobsBatch>[1] = [];
-  const result = new Map<
-    StoredDoc,
-    {
-      status: "added" | "unchanged" | "duplicate";
-      versionNo: number;
-      created: boolean;
-    }
-  >();
-  const seenCreated = new Set<string>();
-
-  for (const item of prepared) {
-    const outcome = versionOutcomes.get(item)!;
-    const isFirstForNew =
-      createdIds.has(item.key) && !seenCreated.has(item.key);
-    if (isFirstForNew) {
-      seenCreated.add(item.key);
-    } else {
-      toUpdate.push({
+  return captureRecordVersions(tx, prepared, existing, {
+    toCreateRow: (item) => ({
+      apiId: item.key,
+      ...item.data,
+      latestVersionNo: 1,
+    }),
+    toUpdateRow: (item, latestVersionNo) => ({
+      apiId: item.key,
+      ...item.data,
+      ...(latestVersionNo !== undefined ? { latestVersionNo } : {}),
+    }),
+    createRecords: (rows) => createProceedings(tx, rows),
+    createVersions: (entries) =>
+      createProceedingVersions(
+        tx,
+        entries.map(({ item, versionNo }) => toVersionRow(item, versionNo)),
+      ),
+    latestVersion: (apiId) => latestProceedingVersion(tx, apiId),
+    createVersion: (item, versionNo) =>
+      createProceedingVersion(tx, toVersionRow(item, versionNo)),
+    updateRecords: (rows) => updateProceedings(tx, rows),
+    toEmbeddingSpec: (item, versionNo) =>
+      proceedingEmbeddingIdentity({
+        runId,
+        itemIndex: item.entry.index,
+        electoralTerm: item.entry.doc.wahlperiode,
         apiId: item.key,
-        ...item.data,
-        ...(outcome.status === "added"
-          ? { latestVersionNo: outcome.versionNo }
-          : {}),
-      });
-    }
-    if (outcome.status === "added") {
-      embeddingSpecs.push(
-        proceedingEmbeddingIdentity({
-          runId,
-          itemIndex: item.entry.index,
-          electoralTerm: item.entry.doc.wahlperiode,
-          apiId: item.key,
-          versionNo: outcome.versionNo,
-        }),
-      );
-    }
-    result.set(item.entry, { ...outcome, created: isFirstForNew });
-  }
-
-  if (toUpdate.length) await updateProceedings(tx, toUpdate);
-  if (embeddingSpecs.length) await enqueueJobsBatch(tx, embeddingSpecs);
-  return result;
+        versionNo,
+      }),
+  });
 }
 
 export async function captureStepVersions(
@@ -170,15 +219,12 @@ export async function captureStepVersions(
   items: StoredStep[],
   electoralTerm: number,
 ) {
-  if (!items.length)
+  if (!items.length) {
     return {
-      outcomes: new Map<
-        StoredStep,
-        { status: "added" | "unchanged" | "duplicate"; versionNo: number }
-      >(),
-      embeddingSpecs: [] as Parameters<typeof enqueueJobsBatch>[1],
+      outcomes: new Map<StoredStep, CapturedOutcome>(),
+      embeddingSpecs: [] as EnqueueSpec[],
     };
-
+  }
   const existing = await findStepsWithLatestVersion(
     tx,
     items.map((item) => item.doc.id),
@@ -209,103 +255,50 @@ export async function captureStepVersions(
     };
   });
 
-  const createdIds = new Set<string>();
-  const toCreateRows: Prisma.ProceedingStepUncheckedCreateInput[] = [];
-  for (const item of prepared) {
-    if (!existing.has(item.key) && !createdIds.has(item.key)) {
-      createdIds.add(item.key);
-      toCreateRows.push({
-        apiId: item.key,
-        ...item.data,
-        latestVersionNo: 1,
-      });
-    }
-  }
-  if (toCreateRows.length) await createSteps(tx, toCreateRows);
-
-  const versionOutcomes = await captureVersions(prepared, {
-    latestVersions: async () => {
-      const map = new Map<
-        string,
-        { versionNo: number; contentHash: string | null }
-      >();
-      for (const [apiId, row] of existing) {
-        if (row.version) map.set(apiId, row.version);
-      }
-      return map;
-    },
-    createVersions: async (entries) => {
-      await createStepVersions(
-        tx,
-        entries.map(({ item, versionNo }) => ({
-          stepApiId: item.key,
-          versionNo,
-          contentHash: item.hash,
-          snapshot: {
-            ...item.data,
-            metadata: item.entry.raw,
-            fundstelle: item.fundstelle,
-          } as Prisma.InputJsonValue,
-          sourceUpdatedAt: item.sourceUpdatedAt,
-          runId,
-        })),
-      );
-    },
-    latestVersion: (apiId) => latestStepVersion(tx, apiId),
-    createVersion: (item, versionNo) =>
-      createStepVersion(tx, {
-        stepApiId: item.key,
-        versionNo,
-        contentHash: item.hash,
-        snapshot: {
-          ...item.data,
-          metadata: item.entry.raw,
-          fundstelle: item.fundstelle,
-        } as Prisma.InputJsonValue,
-        sourceUpdatedAt: item.sourceUpdatedAt,
-        runId,
-      }),
+  const toVersionRow = (
+    item: (typeof prepared)[number],
+    versionNo: number,
+  ): Prisma.ProceedingStepVersionUncheckedCreateInput => ({
+    stepApiId: item.key,
+    versionNo,
+    contentHash: item.hash,
+    snapshot: {
+      ...item.data,
+      metadata: item.entry.raw,
+      fundstelle: item.fundstelle,
+    } as Prisma.InputJsonValue,
+    sourceUpdatedAt: item.sourceUpdatedAt,
+    runId,
   });
 
-  const toUpdate: Parameters<typeof updateSteps>[1] = [];
-  const embeddingSpecs: Parameters<typeof enqueueJobsBatch>[1] = [];
-  const outcomes = new Map<
-    StoredStep,
-    { status: "added" | "unchanged" | "duplicate"; versionNo: number }
-  >();
-  const seenCreated = new Set<string>();
-
-  for (const item of prepared) {
-    const outcome = versionOutcomes.get(item)!;
-    const isFirstForNew =
-      createdIds.has(item.key) && !seenCreated.has(item.key);
-    if (isFirstForNew) {
-      seenCreated.add(item.key);
-    } else {
-      toUpdate.push({
+  return captureRecordVersions(tx, prepared, existing, {
+    toCreateRow: (item) => ({
+      apiId: item.key,
+      ...item.data,
+      latestVersionNo: 1,
+    }),
+    toUpdateRow: (item, latestVersionNo) => ({
+      apiId: item.key,
+      ...item.data,
+      ...(latestVersionNo !== undefined ? { latestVersionNo } : {}),
+    }),
+    createRecords: (rows) => createSteps(tx, rows),
+    createVersions: (entries) =>
+      createStepVersions(
+        tx,
+        entries.map(({ item, versionNo }) => toVersionRow(item, versionNo)),
+      ),
+    latestVersion: (apiId) => latestStepVersion(tx, apiId),
+    createVersion: (item, versionNo) =>
+      createStepVersion(tx, toVersionRow(item, versionNo)),
+    updateRecords: (rows) => updateSteps(tx, rows),
+    toEmbeddingSpec: (item, versionNo) =>
+      stepEmbeddingIdentity({
+        runId,
+        itemIndex: item.entry.index,
+        electoralTerm,
         apiId: item.key,
-        ...item.data,
-        ...(outcome.status === "added"
-          ? { latestVersionNo: outcome.versionNo }
-          : {}),
-      });
-    }
-    if (outcome.status === "added") {
-      embeddingSpecs.push(
-        stepEmbeddingIdentity({
-          runId,
-          itemIndex: item.entry.index,
-          electoralTerm,
-          apiId: item.key,
-          versionNo: outcome.versionNo,
-        }),
-      );
-    }
-    outcomes.set(item.entry, outcome);
-  }
-
-  if (toUpdate.length) await updateSteps(tx, toUpdate);
-  return { outcomes, embeddingSpecs };
+        versionNo,
+      }),
+  });
 }
-
-export { findProceedingsWithLatestVersion };

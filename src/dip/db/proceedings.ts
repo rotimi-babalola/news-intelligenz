@@ -74,16 +74,6 @@ export function latestProceedingVersion(
   });
 }
 
-export function findProceedingVersion(
-  client: Client,
-  proceedingApiId: string,
-  versionNo: number,
-) {
-  return client.proceedingVersion.findUnique({
-    where: { proceedingApiId_versionNo: { proceedingApiId, versionNo } },
-  });
-}
-
 export async function findProceedingVersions(
   client: Client,
   keys: { proceedingApiId: string; versionNo: number }[],
@@ -198,7 +188,22 @@ export function updateProceedings(
   }[],
 ) {
   if (!rows.length) return Promise.resolve(0);
-  const deduped = new Map(rows.map((row) => [row.apiId, row]));
+  // Keep the latest fields per apiId while preserving the highest
+  // latestVersionNo so a trailing "unchanged" duplicate never erases an
+  // earlier version bump in the same batch.
+  const deduped = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const previous = deduped.get(row.apiId);
+    const latestVersionNo =
+      previous?.latestVersionNo !== undefined &&
+      row.latestVersionNo !== undefined
+        ? Math.max(previous.latestVersionNo, row.latestVersionNo)
+        : (row.latestVersionNo ?? previous?.latestVersionNo);
+    deduped.set(row.apiId, {
+      ...row,
+      ...(latestVersionNo !== undefined ? { latestVersionNo } : {}),
+    });
+  }
   const items = [...deduped.values()];
   return client.$executeRawUnsafe(
     `UPDATE ${qualifiedTable("proceedings")} AS p
