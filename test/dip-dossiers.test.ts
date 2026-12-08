@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   addDocumentEvidence,
   buildDossiers,
+  buildPinnedDossiers,
   hasCitablePageEvidence,
 } from "../src/dip/search/dossier-builders.js";
 import type { ProceedingTimeline } from "../src/dip/proceedings/timeline.js";
@@ -263,4 +264,40 @@ test("future dated steps are not counted as current activity", () => {
   );
   assert.equal(dossier?.ranking.recency, 0);
   assert.equal(dossier?.ranking.currentActivity, 0);
+});
+
+test("buildPinnedDossiers retains zero-hit pins, deduplicates ids, omits missing records, and sorts by strongest evidence", () => {
+  const dossiers = buildPinnedDossiers(
+    ["2", "1", "2", "999"],
+    [
+      hit("vorgangsposition", "10", "1", 0.8),
+      hit("vorgang", "2", "2", 0.45),
+      hit("vorgang", "3", "3", 0.99),
+    ],
+    new Map([
+      ["1", timeline("1", [step("10", 10)])],
+      ["2", timeline("2", [])],
+      ["4", timeline("4", [])],
+    ]),
+    new Date("2026-10-20T00:00:00.000Z"),
+  );
+  assert.deepEqual(
+    dossiers.map((d) => d.apiId),
+    ["1", "2"],
+  );
+  assert.equal(dossiers[0]?.ranking.strongestEvidence, 0.8);
+  assert.equal(dossiers[1]?.ranking.strongestEvidence, 0.45);
+
+  const unembedded = buildPinnedDossiers(
+    ["4"],
+    [],
+    new Map([["4", timeline("4", [])]]),
+    new Date("2026-10-20T00:00:00.000Z"),
+  );
+  assert.deepEqual(
+    unembedded.map((d) => d.apiId),
+    ["4"],
+  );
+  assert.deepEqual(unembedded[0]?.evidence, []);
+  assert.equal(unembedded[0]?.ranking.strongestEvidence, 0);
 });

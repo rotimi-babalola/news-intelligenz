@@ -6,6 +6,7 @@ import type {
 import { qualifiedTable } from "../../db";
 import {
   DIP_SEARCH_CANDIDATE_LIMIT,
+  DIP_SEARCH_CANDIDATES_PER_PROCEEDING,
   DIP_SEARCH_DOCUMENTS_PER_PROCEEDING,
   DIP_SEARCH_HNSW_EF_SEARCH,
   DIP_SEARCH_HNSW_MAX_SCAN_TUPLES,
@@ -94,6 +95,11 @@ type DipSearchRow = {
 // The result window is diversified before LIMIT so one omnibus document or one
 // busy proceeding cannot fill a caller's page: at most two pages per document
 // and five hits per proceeding survive regardless of the requested limit.
+export type DipSearchScope = {
+  kind: "documents" | "proceedings";
+  proceedingIds: string[];
+};
+
 export function searchDipEmbeddings(
   client: PrismaClient,
   input: {
@@ -102,19 +108,25 @@ export function searchDipEmbeddings(
     documentInstruction: string;
     queryInstruction: string;
     limit: number;
-    documentProceedingIds?: string[];
+    scope?: DipSearchScope;
   },
 ) {
-  // An empty array means "scope to no proceeding", not "unscoped"; keep the
-  // scoped query so callers can deliberately return no hits.
-  const proceedingIds = input.documentProceedingIds ?? null;
-  const scoped = proceedingIds !== null;
+  const { scope } = input;
+  // An empty array means "scope to no proceeding", not "unscoped"; short-circuit
+  // before opening a transaction so callers deliberately get zero hits.
+  if (scope && scope.proceedingIds.length === 0) return Promise.resolve([]);
+  const scoped = scope !== undefined;
+  const proceedingIds = scope?.proceedingIds ?? null;
+  const perProceedingQuota =
+    scope?.kind === "proceedings"
+      ? DIP_SEARCH_CANDIDATES_PER_PROCEEDING
+      : DIP_SEARCH_DOCUMENTS_PER_PROCEEDING;
   // Scoped searches allocate a quota per proceeding, so the global cap must be
   // large enough to keep every requested proceeding's share.
   const candidateLimit = proceedingIds
     ? Math.max(
         DIP_SEARCH_CANDIDATE_LIMIT,
-        proceedingIds.length * DIP_SEARCH_DOCUMENTS_PER_PROCEEDING,
+        proceedingIds.length * perProceedingQuota,
       )
     : DIP_SEARCH_CANDIDATE_LIMIT;
   const params: (string | number | string[] | null)[] = [
@@ -126,13 +138,13 @@ export function searchDipEmbeddings(
     proceedingIds,
     candidateLimit,
   ];
-  if (scoped) params.push(DIP_SEARCH_DOCUMENTS_PER_PROCEEDING);
+  if (scoped) params.push(perProceedingQuota);
   return client.$transaction(
     async (tx) => {
-      await configureHnsw(tx);
+      if (!scoped) await configureHnsw(tx);
       const run = (exact: boolean) =>
         tx.$queryRawUnsafe<DipSearchRow[]>(
-          outerSearch(candidateWindow(scoped, exact)),
+          outerSearch(candidateWindow(scope?.kind ?? null, exact)),
           ...params,
         );
       const rows = await run(false);
@@ -200,13 +212,8 @@ function unscopedEligibility() {
   )`;
 }
 
-// Every requested proceeding gets its own exact, eligible candidate list, so a
-// document-heavy proceeding cannot exhaust another's window. The MATERIALIZED
-// CTE keeps the ordering out of the HNSW index: this path must rank every
-// eligible row, not a bounded ANN sample.
-function scopedCandidateWindow() {
-  return `(WITH eligible AS MATERIALIZED (
-    SELECT DISTINCT ON (e.source_entity, e.source_api_id, e.source_version_no,
+function scopedDocumentEligible() {
+  return `SELECT DISTINCT ON (e.source_entity, e.source_api_id, e.source_version_no,
       e.source_page, e.source_chunk, r.proceeding_id)
       e.source_entity, e.source_api_id, e.source_version_no,
       e.source_page, e.source_chunk, e.embedding, r.proceeding_id
@@ -226,11 +233,47 @@ function scopedCandidateWindow() {
       AND e.query_instruction = $4 AND e.source_entity = 'dokument'
       AND r.proceeding_id = ANY($6::text[])
     ORDER BY e.source_entity, e.source_api_id, e.source_version_no,
-      e.source_page, e.source_chunk, r.proceeding_id
+      e.source_page, e.source_chunk, r.proceeding_id`;
+}
+
+// Exact all-entity rows within specific pinned proceedings so follow-ups
+// phrased far from a proceeding's title still search its own stored record,
+// steps and documents instead of failing when the pin drops out of global top-N.
+function scopedProceedingEligible() {
+  return `(SELECT e.source_entity, e.source_api_id, e.source_version_no,
+      e.source_page, e.source_chunk, e.embedding, p.api_id AS proceeding_id
+    FROM ${qualifiedTable("dip_embeddings")} e
+    JOIN ${qualifiedTable("proceedings")} p
+      ON p.api_id = e.source_api_id
+     AND p.latest_version_no = e.source_version_no
+    WHERE e.model = $2 AND e.document_instruction = $3
+      AND e.query_instruction = $4 AND e.source_entity = 'vorgang'
+      AND p.api_id = ANY($6::text[]))
+    UNION ALL
+    (SELECT e.source_entity, e.source_api_id, e.source_version_no,
+      e.source_page, e.source_chunk, e.embedding, s.proceeding_id
+    FROM ${qualifiedTable("dip_embeddings")} e
+    JOIN ${qualifiedTable("proceeding_steps")} s
+      ON s.api_id = e.source_api_id
+     AND s.latest_version_no = e.source_version_no
+    WHERE e.model = $2 AND e.document_instruction = $3
+      AND e.query_instruction = $4 AND e.source_entity = 'vorgangsposition'
+      AND s.proceeding_id = ANY($6::text[]))
+    UNION ALL
+    (${scopedDocumentEligible()})`;
+}
+
+// Every requested proceeding gets its own exact, eligible candidate list, so a
+// document-heavy proceeding cannot exhaust another's window. The MATERIALIZED
+// CTE keeps the ordering out of the HNSW index: this path must rank every
+// eligible row, not a bounded ANN sample.
+function scopedCandidateWindow(eligibleSql: string, tieBreaker: string) {
+  return `(WITH eligible AS MATERIALIZED (
+    ${eligibleSql}
   ), allocated AS (
     SELECT eligible.*, ROW_NUMBER() OVER (
       PARTITION BY proceeding_id
-      ORDER BY embedding <=> $1::public.vector, source_page, source_chunk
+      ORDER BY embedding <=> $1::public.vector, ${tieBreaker}
     ) AS proceeding_rank
     FROM eligible
   )
@@ -265,8 +308,20 @@ function annCandidateWindow() {
     LIMIT $7)`;
 }
 
-function candidateWindow(scoped: boolean, exact: boolean) {
-  if (scoped) return scopedCandidateWindow();
+function candidateWindow(
+  scopeKind: DipSearchScope["kind"] | null,
+  exact: boolean,
+) {
+  if (scopeKind === "documents")
+    return scopedCandidateWindow(
+      scopedDocumentEligible(),
+      "source_page, source_chunk",
+    );
+  if (scopeKind === "proceedings")
+    return scopedCandidateWindow(
+      scopedProceedingEligible(),
+      "source_entity, source_api_id, source_page, source_chunk",
+    );
   return exact ? exactCandidateWindow() : annCandidateWindow();
 }
 
