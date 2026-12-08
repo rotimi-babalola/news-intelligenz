@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "../generated/prisma/client";
 import { qualifiedTable } from "../db";
-import { exhaustExpiredClaims } from "./claim";
+import { exhaustExpiredClaimsCte } from "./claim";
 
 // Restart recovery: stale claims become immediately reclaimable instead of
 // waiting for the next claim scan to pick up the expired lease. Epoch makes
@@ -8,15 +8,19 @@ import { exhaustExpiredClaims } from "./claim";
 // restart always reclaims its own work first. Every runner pass calls this,
 // so recovery does not depend on which entry point invoked the worker.
 export async function requeueStaleClaims(prisma: PrismaClient) {
-  return prisma.$transaction(async (tx) => {
-    await exhaustExpiredClaims(tx);
-    const count =
-      await tx.$executeRawUnsafe(`UPDATE ${qualifiedTable("processing_jobs")}
+  const jobs = qualifiedTable("processing_jobs");
+  const rows = (await prisma.$queryRawUnsafe(
+    `WITH ${exhaustExpiredClaimsCte()},
+    requeued AS (
+      UPDATE ${jobs}
       SET status = 'retrying', next_attempt_at = to_timestamp(0), updated_at = now()
       WHERE status = 'claimed' AND lease_expires_at <= now()
-        AND attempts < max_attempts`);
-    return { count };
-  });
+        AND attempts < max_attempts
+      RETURNING id
+    )
+    SELECT count(*)::int AS count FROM requeued`,
+  )) as { count: number }[];
+  return { count: rows[0]?.count ?? 0 };
 }
 
 // Deliberate operator retry of an exhausted job: resets the budget by the same

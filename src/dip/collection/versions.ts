@@ -1,128 +1,304 @@
 import type { Prisma } from "../../generated/prisma/client";
+import type { EnqueueSpec } from "../../jobs/index";
 import {
-  enqueueProceedingEmbedding,
-  enqueueStepEmbedding,
-} from "../jobs/queue";
+  proceedingEmbeddingIdentity,
+  stepEmbeddingIdentity,
+} from "../jobs/identity";
 import {
-  createProceeding,
   createProceedingVersion,
-  createStep,
+  createProceedingVersions,
+  createProceedings,
   createStepVersion,
-  findStep,
+  createStepVersions,
+  createSteps,
+  findStepsWithLatestVersion,
   latestProceedingVersion,
   latestStepVersion,
-  updateProceeding,
-  updateStep,
+  updateProceedings,
+  updateSteps,
 } from "../db/index";
 import type { StoredDoc, StoredStep } from "./types";
 import { contentHash, stepContentHash } from "./normalize";
-import { captureVersion } from "../../versioning";
+import { captureVersions } from "../../versioning";
 
-export async function captureProceedingVersion(
+type LatestVersionRow = {
+  latestVersionNo: number;
+  version: { versionNo: number; contentHash: string | null } | null;
+};
+
+type CapturedOutcome = {
+  status: "added" | "unchanged" | "duplicate";
+  versionNo: number;
+};
+
+// PostgreSQL aborts an active transaction on any constraint error (23505 /
+// P2002). Running version inserts inside a savepoint lets `captureVersions`'s
+// unique-violation fallback execute on a healthy transaction.
+async function withSavepoint<T>(
   tx: Prisma.TransactionClient,
-  runId: string,
-  { doc, raw, index }: StoredDoc,
-  known: boolean,
-) {
-  const hash = contentHash(doc, raw);
-  const sourceUpdatedAt = new Date(doc.aktualisiert);
-  const data = {
-    title: doc.titel,
-    proceedingType: doc.vorgangstyp,
-    electoralTerm: doc.wahlperiode,
-    deliberationState: doc.beratungsstand ?? null,
-    documentDate: doc.datum ? new Date(doc.datum) : null,
-    sourceUpdatedAt,
-    metadata: raw as Prisma.InputJsonValue,
-    lastObservedAt: new Date(),
-  };
-  if (!known)
-    await createProceeding(tx, { apiId: doc.id, ...data, latestVersionNo: 1 });
-  const outcome = await captureVersion(hash, {
-    createVersion: (versionNo) =>
-      createProceedingVersion(tx, {
-        proceedingApiId: doc.id,
-        versionNo,
-        contentHash: hash,
-        snapshot: { ...data, metadata: raw } as Prisma.InputJsonValue,
-        sourceUpdatedAt,
-        runId,
-      }),
-    latestVersion: () => latestProceedingVersion(tx, doc.id),
-  });
-  if (known)
-    await updateProceeding(
-      tx,
-      doc.id,
-      outcome.status === "added"
-        ? { ...data, latestVersionNo: outcome.versionNo }
-        : data,
-    );
-  if (outcome.status === "added")
-    await enqueueProceedingEmbedding(tx, {
-      runId,
-      itemIndex: index,
-      electoralTerm: doc.wahlperiode,
-      apiId: doc.id,
-      versionNo: outcome.versionNo,
-    });
-  return { ...outcome, created: !known };
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  await tx.$executeRawUnsafe(`SAVEPOINT ${name}`);
+  try {
+    const result = await run();
+    await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
+    return result;
+  } catch (error) {
+    try {
+      await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
+    } catch {
+      // Preserve the original failure if the transaction itself dropped.
+    }
+    throw error;
+  }
 }
 
-export async function captureStepVersion(
+async function captureRecordVersions<
+  Entry,
+  Prepared extends { key: string; hash: string; entry: Entry },
+  CreateRow,
+  UpdateRow,
+>(
+  tx: Prisma.TransactionClient,
+  prepared: Prepared[],
+  existing: Map<string, LatestVersionRow>,
+  adapter: {
+    toCreateRow: (item: Prepared) => CreateRow;
+    toUpdateRow: (item: Prepared, latestVersionNo?: number) => UpdateRow;
+    createRecords: (rows: CreateRow[]) => Promise<unknown>;
+    createVersions: (
+      entries: { item: Prepared; versionNo: number }[],
+    ) => Promise<unknown>;
+    latestVersion: (
+      key: string,
+    ) => Promise<{ versionNo: number; contentHash: string | null } | null>;
+    createVersion: (item: Prepared, versionNo: number) => Promise<unknown>;
+    updateRecords: (rows: UpdateRow[]) => Promise<unknown>;
+    toEmbeddingSpec: (item: Prepared, versionNo: number) => EnqueueSpec;
+  },
+) {
+  const outcomes = new Map<Entry, CapturedOutcome>();
+  const embeddingSpecs: EnqueueSpec[] = [];
+  if (!prepared.length) return { outcomes, embeddingSpecs };
+
+  // Create missing parent records first so version foreign keys resolve.
+  const createdIds = new Set<string>();
+  const toCreateRows: CreateRow[] = [];
+  for (const item of prepared) {
+    if (!existing.has(item.key) && !createdIds.has(item.key)) {
+      createdIds.add(item.key);
+      toCreateRows.push(adapter.toCreateRow(item));
+    }
+  }
+  if (toCreateRows.length) await adapter.createRecords(toCreateRows);
+
+  const versionOutcomes = await captureVersions(prepared, {
+    latestVersions: async () => {
+      const map = new Map<
+        string,
+        { versionNo: number; contentHash: string | null }
+      >();
+      for (const [apiId, row] of existing) {
+        if (row.version) map.set(apiId, row.version);
+      }
+      return map;
+    },
+    createVersions: async (entries) => {
+      await withSavepoint(tx, "capture_versions", () =>
+        adapter.createVersions(entries),
+      );
+    },
+    latestVersion: (apiId) => adapter.latestVersion(apiId),
+    createVersion: (item, versionNo) =>
+      withSavepoint(tx, "capture_version", () =>
+        adapter.createVersion(item, versionNo),
+      ),
+  });
+
+  const toUpdate: UpdateRow[] = [];
+  const seenCreated = new Set<string>();
+
+  for (const item of prepared) {
+    const outcome = versionOutcomes.get(item)!;
+    const isFirstForNew =
+      createdIds.has(item.key) && !seenCreated.has(item.key);
+    if (isFirstForNew) {
+      seenCreated.add(item.key);
+    } else {
+      toUpdate.push(
+        adapter.toUpdateRow(
+          item,
+          outcome.status === "added" ? outcome.versionNo : undefined,
+        ),
+      );
+    }
+    if (outcome.status === "added") {
+      embeddingSpecs.push(adapter.toEmbeddingSpec(item, outcome.versionNo));
+    }
+    outcomes.set(item.entry, outcome);
+  }
+
+  if (toUpdate.length) await adapter.updateRecords(toUpdate);
+  return { outcomes, embeddingSpecs };
+}
+
+export async function captureProceedingVersions(
   tx: Prisma.TransactionClient,
   runId: string,
-  { doc, raw, fundstelleRest, index }: StoredStep,
+  items: StoredDoc[],
+  existing: Map<string, LatestVersionRow>,
+) {
+  const observedAt = new Date();
+  const prepared = items.map((entry) => {
+    const hash = contentHash(entry.doc, entry.raw);
+    const sourceUpdatedAt = new Date(entry.doc.aktualisiert);
+    const data = {
+      title: entry.doc.titel,
+      proceedingType: entry.doc.vorgangstyp,
+      electoralTerm: entry.doc.wahlperiode,
+      deliberationState: entry.doc.beratungsstand ?? null,
+      documentDate: entry.doc.datum ? new Date(entry.doc.datum) : null,
+      sourceUpdatedAt,
+      metadata: entry.raw as Prisma.InputJsonValue,
+      lastObservedAt: observedAt,
+    };
+    return { key: entry.doc.id, hash, entry, data, sourceUpdatedAt };
+  });
+
+  const toVersionRow = (
+    item: (typeof prepared)[number],
+    versionNo: number,
+  ): Prisma.ProceedingVersionUncheckedCreateInput => ({
+    proceedingApiId: item.key,
+    versionNo,
+    contentHash: item.hash,
+    snapshot: {
+      ...item.data,
+      metadata: item.entry.raw,
+    } as Prisma.InputJsonValue,
+    sourceUpdatedAt: item.sourceUpdatedAt,
+    runId,
+  });
+
+  return captureRecordVersions(tx, prepared, existing, {
+    toCreateRow: (item) => ({
+      apiId: item.key,
+      ...item.data,
+      latestVersionNo: 1,
+    }),
+    toUpdateRow: (item, latestVersionNo) => ({
+      apiId: item.key,
+      ...item.data,
+      ...(latestVersionNo !== undefined ? { latestVersionNo } : {}),
+    }),
+    createRecords: (rows) => createProceedings(tx, rows),
+    createVersions: (entries) =>
+      createProceedingVersions(
+        tx,
+        entries.map(({ item, versionNo }) => toVersionRow(item, versionNo)),
+      ),
+    latestVersion: (apiId) => latestProceedingVersion(tx, apiId),
+    createVersion: (item, versionNo) =>
+      createProceedingVersion(tx, toVersionRow(item, versionNo)),
+    updateRecords: (rows) => updateProceedings(tx, rows),
+    toEmbeddingSpec: (item, versionNo) =>
+      proceedingEmbeddingIdentity({
+        runId,
+        itemIndex: item.entry.index,
+        electoralTerm: item.entry.doc.wahlperiode,
+        apiId: item.key,
+        versionNo,
+      }),
+  });
+}
+
+export async function captureStepVersions(
+  tx: Prisma.TransactionClient,
+  runId: string,
+  items: StoredStep[],
   electoralTerm: number,
 ) {
-  const fundstelle = { ...doc.fundstelle, ...fundstelleRest };
-  const hash = stepContentHash(doc, raw, fundstelleRest);
-  const sourceUpdatedAt = new Date(doc.aktualisiert);
-  const data = {
-    proceedingApiId: doc.vorgang_id,
-    institution: doc.zuordnung,
-    stepLabel: doc.vorgangsposition,
-    title: doc.titel,
-    documentType: doc.dokumentart,
-    documentDate: new Date(doc.datum),
-    sourceUpdatedAt,
-    metadata: raw as Prisma.InputJsonValue,
-    lastObservedAt: new Date(),
-  };
-  const known = await findStep(tx, doc.id);
-  if (!known)
-    await createStep(tx, { apiId: doc.id, ...data, latestVersionNo: 1 });
-  const outcome = await captureVersion(hash, {
-    createVersion: (versionNo) =>
-      createStepVersion(tx, {
-        stepApiId: doc.id,
-        versionNo,
-        contentHash: hash,
-        snapshot: {
-          ...data,
-          metadata: raw,
-          fundstelle,
-        } as Prisma.InputJsonValue,
-        sourceUpdatedAt,
-        runId,
-      }),
-    latestVersion: () => latestStepVersion(tx, doc.id),
+  if (!items.length) {
+    return {
+      outcomes: new Map<StoredStep, CapturedOutcome>(),
+      embeddingSpecs: [] as EnqueueSpec[],
+    };
+  }
+  const existing = await findStepsWithLatestVersion(
+    tx,
+    items.map((item) => item.doc.id),
+  );
+  const observedAt = new Date();
+  const prepared = items.map((entry) => {
+    const fundstelle = { ...entry.doc.fundstelle, ...entry.fundstelleRest };
+    const hash = stepContentHash(entry.doc, entry.raw, entry.fundstelleRest);
+    const sourceUpdatedAt = new Date(entry.doc.aktualisiert);
+    const data = {
+      proceedingApiId: entry.doc.vorgang_id,
+      institution: entry.doc.zuordnung,
+      stepLabel: entry.doc.vorgangsposition,
+      title: entry.doc.titel,
+      documentType: entry.doc.dokumentart,
+      documentDate: new Date(entry.doc.datum),
+      sourceUpdatedAt,
+      metadata: entry.raw as Prisma.InputJsonValue,
+      lastObservedAt: observedAt,
+    };
+    return {
+      key: entry.doc.id,
+      hash,
+      entry,
+      data,
+      fundstelle,
+      sourceUpdatedAt,
+    };
   });
-  if (known)
-    await updateStep(
-      tx,
-      doc.id,
-      outcome.status === "added"
-        ? { ...data, latestVersionNo: outcome.versionNo }
-        : data,
-    );
-  if (outcome.status === "added")
-    await enqueueStepEmbedding(tx, {
-      runId,
-      itemIndex: index,
-      electoralTerm,
-      apiId: doc.id,
-      versionNo: outcome.versionNo,
-    });
-  return outcome;
+
+  const toVersionRow = (
+    item: (typeof prepared)[number],
+    versionNo: number,
+  ): Prisma.ProceedingStepVersionUncheckedCreateInput => ({
+    stepApiId: item.key,
+    versionNo,
+    contentHash: item.hash,
+    snapshot: {
+      ...item.data,
+      metadata: item.entry.raw,
+      fundstelle: item.fundstelle,
+    } as Prisma.InputJsonValue,
+    sourceUpdatedAt: item.sourceUpdatedAt,
+    runId,
+  });
+
+  return captureRecordVersions(tx, prepared, existing, {
+    toCreateRow: (item) => ({
+      apiId: item.key,
+      ...item.data,
+      latestVersionNo: 1,
+    }),
+    toUpdateRow: (item, latestVersionNo) => ({
+      apiId: item.key,
+      ...item.data,
+      ...(latestVersionNo !== undefined ? { latestVersionNo } : {}),
+    }),
+    createRecords: (rows) => createSteps(tx, rows),
+    createVersions: (entries) =>
+      createStepVersions(
+        tx,
+        entries.map(({ item, versionNo }) => toVersionRow(item, versionNo)),
+      ),
+    latestVersion: (apiId) => latestStepVersion(tx, apiId),
+    createVersion: (item, versionNo) =>
+      createStepVersion(tx, toVersionRow(item, versionNo)),
+    updateRecords: (rows) => updateSteps(tx, rows),
+    toEmbeddingSpec: (item, versionNo) =>
+      stepEmbeddingIdentity({
+        runId,
+        itemIndex: item.entry.index,
+        electoralTerm,
+        apiId: item.key,
+        versionNo,
+      }),
+  });
 }

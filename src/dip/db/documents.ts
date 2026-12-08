@@ -2,10 +2,6 @@ import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { qualifiedTable } from "../../db";
 import type { Client } from "./client";
 
-export function findDocumentReference(client: Client, stepApiId: string) {
-  return client.documentReference.findUnique({ where: { stepApiId } });
-}
-
 // Steps are discovered by collection runs; the latest encounter supplies the
 // run a later on-demand document job belongs to.
 export function latestStepDiscovery(client: Client, apiId: string) {
@@ -138,6 +134,55 @@ export function findDocumentChunk(
   });
 }
 
+export async function findDocumentChunksByRef(
+  client: Client,
+  keys: {
+    referenceId: string;
+    variantNo: number;
+    pageNo: number;
+    chunkNo: number;
+  }[],
+) {
+  if (!keys.length)
+    return new Map<string, { contentExists: boolean; text: string | null }>();
+  const rows = (await client.$queryRawUnsafe(
+    `SELECT k.reference_id AS "referenceId",
+            k.variant_no AS "variantNo",
+            k.page_no AS "pageNo",
+            k.chunk_no AS "chunkNo",
+            (c.id IS NOT NULL) AS "contentExists",
+            dc.text AS "text"
+     FROM unnest($1::text[], $2::int[], $3::int[], $4::int[])
+       AS k(reference_id, variant_no, page_no, chunk_no)
+     LEFT JOIN ${qualifiedTable("document_contents")} c
+       ON c.reference_id = k.reference_id AND c.variant_no = k.variant_no
+     LEFT JOIN ${qualifiedTable("document_chunks")} dc
+       ON dc.content_id = c.id AND dc.page_no = k.page_no AND dc.chunk_no = k.chunk_no`,
+    keys.map((item) => item.referenceId),
+    keys.map((item) => item.variantNo),
+    keys.map((item) => item.pageNo),
+    keys.map((item) => item.chunkNo),
+  )) as {
+    referenceId: string;
+    variantNo: number;
+    pageNo: number;
+    chunkNo: number;
+    contentExists: boolean;
+    text: string | null;
+  }[];
+  const map = new Map<
+    string,
+    { contentExists: boolean; text: string | null }
+  >();
+  for (const row of rows) {
+    map.set(
+      `${row.referenceId}\0${row.variantNo}\0${row.pageNo}\0${row.chunkNo}`,
+      { contentExists: row.contentExists, text: row.text },
+    );
+  }
+  return map;
+}
+
 export function listDocumentChunks(client: Client, contentId: string) {
   return client.documentChunk.findMany({
     where: { contentId },
@@ -161,16 +206,6 @@ function lockDocumentReference(
   return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${referenceId}, 0))`;
 }
 
-// Variant numbers only grow, even when an older variant is promoted back to
-// latest: reused bytes must never reuse a number held by another variant.
-async function maxDocumentVariantNo(client: Client, referenceId: string) {
-  const result = await client.documentContent.aggregate({
-    where: { referenceId },
-    _max: { variantNo: true },
-  });
-  return result._max.variantNo ?? 0;
-}
-
 function supersedeDocumentContents(client: Client, referenceId: string) {
   return client.documentContent.updateMany({
     where: { referenceId, isLatest: true },
@@ -189,7 +224,9 @@ export function findDocumentContent(
 }
 
 // Advisory-locked variant persistence: reuses an identical hash stored by a
-// concurrent worker, or creates the next monotonic variant and its pages.
+// concurrent worker, or creates the next monotonic variant along with its
+// pages, optional precomputed chunks, and optional detected sections in one
+// transaction without reading written rows back from PostgreSQL.
 export function storeDocumentVariant(
   prisma: PrismaClient,
   input: {
@@ -198,50 +235,101 @@ export function storeDocumentVariant(
     objectKey: string;
     byteSize: number;
     finalUrl: string;
+    requestedUrl?: string;
     pages: { page: number; text: string }[];
+    chunks?: { pageNo: number; chunkNo: number; text: string }[];
+    sections?: {
+      sectionNo: number;
+      label: string;
+      title: string;
+      startPage: number;
+      endPage: number;
+    }[];
+    chunkBatchSize?: number;
   },
 ) {
-  return prisma.$transaction(async (tx) => {
-    await lockDocumentReference(tx, input.referenceId);
-    const existing = await findDocumentContentByHash(
-      tx,
-      input.referenceId,
-      input.byteHash,
-    );
-    if (existing) {
-      if (existing.isLatest) return { content: existing, reused: true };
-      await supersedeDocumentContents(tx, input.referenceId);
-      return {
-        content: await tx.documentContent.update({
-          where: { id: existing.id },
-          data: { isLatest: true },
-        }),
-        reused: true,
-      };
-    }
-    const variantNo = (await maxDocumentVariantNo(tx, input.referenceId)) + 1;
-    await supersedeDocumentContents(tx, input.referenceId);
-    const content = await tx.documentContent.create({
-      data: {
-        referenceId: input.referenceId,
-        variantNo,
-        byteHash: input.byteHash,
-        byteSize: input.byteSize,
-        pageCount: input.pages.length,
-        objectKey: input.objectKey,
-        sourceUrl: input.finalUrl,
-      },
-    });
-    if (input.pages.length)
-      await tx.documentPage.createMany({
-        data: input.pages.map((page) => ({
-          contentId: content.id,
-          pageNo: page.page,
-          text: page.text,
-        })),
+  return prisma.$transaction(
+    async (tx) => {
+      // Acquire the per-reference advisory lock in its own statement before
+      // reading document_contents so PostgreSQL READ COMMITTED takes a fresh
+      // snapshot that observes any variant committed by a previous lock holder.
+      await lockDocumentReference(tx, input.referenceId);
+      const contentsTable = qualifiedTable("document_contents");
+      const [meta] = (await tx.$queryRawUnsafe(
+        `SELECT (SELECT COALESCE(MAX(variant_no), 0)::int FROM ${contentsTable} WHERE reference_id = $1) AS "maxVariantNo",
+                (SELECT id FROM ${contentsTable} WHERE reference_id = $1 AND byte_hash = $2 LIMIT 1) AS "existingId"`,
+        input.referenceId,
+        input.byteHash,
+      )) as { maxVariantNo: number; existingId: string | null }[];
+
+      if (meta?.existingId) {
+        const existing = await tx.documentContent.findUniqueOrThrow({
+          where: { id: meta.existingId },
+        });
+        if (existing.isLatest) return { content: existing, reused: true };
+        await supersedeDocumentContents(tx, input.referenceId);
+        return {
+          content: await tx.documentContent.update({
+            where: { id: existing.id },
+            data: { isLatest: true },
+          }),
+          reused: true,
+        };
+      }
+
+      const maxVariantNo = meta?.maxVariantNo ?? 0;
+      const variantNo = maxVariantNo + 1;
+      if (maxVariantNo > 0)
+        await supersedeDocumentContents(tx, input.referenceId);
+      const content = await tx.documentContent.create({
+        data: {
+          referenceId: input.referenceId,
+          variantNo,
+          byteHash: input.byteHash,
+          byteSize: input.byteSize,
+          pageCount: input.pages.length,
+          objectKey: input.objectKey,
+          sourceUrl: input.finalUrl,
+          ...(input.requestedUrl !== undefined
+            ? { requestedUrl: input.requestedUrl }
+            : {}),
+        },
       });
-    return { content, reused: false };
-  });
+      if (input.pages.length)
+        await tx.documentPage.createMany({
+          data: input.pages.map((page) => ({
+            contentId: content.id,
+            pageNo: page.page,
+            text: page.text,
+          })),
+        });
+      if (input.chunks?.length) {
+        const batchSize = input.chunkBatchSize ?? 500;
+        for (let i = 0; i < input.chunks.length; i += batchSize) {
+          await tx.documentChunk.createMany({
+            data: input.chunks.slice(i, i + batchSize).map((chunk) => ({
+              contentId: content.id,
+              pageNo: chunk.pageNo,
+              chunkNo: chunk.chunkNo,
+              text: chunk.text,
+            })),
+            skipDuplicates: true,
+          });
+        }
+      }
+      if (input.sections?.length) {
+        await tx.documentSection.createMany({
+          data: input.sections.map((section) => ({
+            contentId: content.id,
+            ...section,
+          })),
+          skipDuplicates: true,
+        });
+      }
+      return { content, reused: false };
+    },
+    { timeout: 30_000 },
+  );
 }
 
 export function promoteDocumentVariant(
@@ -370,21 +458,73 @@ export function createDocumentSections(
   return client.documentSection.createMany({ data, skipDuplicates: true });
 }
 
-export function upsertDocumentReference(
+export async function findDocumentReferencesBySteps(
   client: Client,
-  data: Prisma.DocumentReferenceUncheckedCreateInput,
+  stepApiIds: string[],
 ) {
-  return client.documentReference.upsert({
-    where: { stepApiId: data.stepApiId },
-    create: data,
-    update: {
-      proceedingApiId: data.proceedingApiId,
-      referenceId: data.referenceId,
-      documentNumber: data.documentNumber,
-      pdfUrl: data.pdfUrl,
-      documentDate: data.documentDate,
-      metadata: data.metadata,
-      observedAt: new Date(),
+  if (!stepApiIds.length)
+    return new Map<
+      string,
+      {
+        stepApiId: string;
+        referenceId: string;
+        documentNumber: string;
+        pdfUrl: string | null;
+        documentDate: Date | null;
+      }
+    >();
+  const rows = await client.documentReference.findMany({
+    where: { stepApiId: { in: [...new Set(stepApiIds)] } },
+    select: {
+      stepApiId: true,
+      referenceId: true,
+      documentNumber: true,
+      pdfUrl: true,
+      documentDate: true,
     },
   });
+  return new Map(rows.map((row) => [row.stepApiId, row]));
+}
+
+export function upsertDocumentReferences(
+  client: Client,
+  rows: {
+    stepApiId: string;
+    proceedingApiId: string;
+    referenceId: string;
+    documentNumber: string;
+    pdfUrl: string | null;
+    documentDate: Date | null;
+    metadata: Prisma.InputJsonValue;
+  }[],
+) {
+  if (!rows.length) return Promise.resolve(0);
+  const deduped = new Map(rows.map((row) => [row.stepApiId, row]));
+  const items = [...deduped.values()];
+  const observedAt = new Date();
+  return client.$executeRawUnsafe(
+    `INSERT INTO ${qualifiedTable("document_references")}
+       (step_id, proceeding_id, reference_id, document_number, pdf_url, document_date, metadata, observed_at)
+     SELECT t.step_id, t.proceeding_id, t.reference_id, t.document_number,
+            t.pdf_url, t.document_date, t.metadata::jsonb, $8::timestamptz
+     FROM unnest(
+       $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::date[], $7::text[]
+     ) AS t(step_id, proceeding_id, reference_id, document_number, pdf_url, document_date, metadata)
+     ON CONFLICT (step_id) DO UPDATE SET
+       proceeding_id = EXCLUDED.proceeding_id,
+       reference_id = EXCLUDED.reference_id,
+       document_number = EXCLUDED.document_number,
+       pdf_url = EXCLUDED.pdf_url,
+       document_date = EXCLUDED.document_date,
+       metadata = EXCLUDED.metadata,
+       observed_at = EXCLUDED.observed_at`,
+    items.map((item) => item.stepApiId),
+    items.map((item) => item.proceedingApiId),
+    items.map((item) => item.referenceId),
+    items.map((item) => item.documentNumber),
+    items.map((item) => item.pdfUrl),
+    items.map((item) => item.documentDate),
+    items.map((item) => JSON.stringify(item.metadata)),
+    observedAt,
+  );
 }

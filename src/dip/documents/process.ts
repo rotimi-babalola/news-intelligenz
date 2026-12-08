@@ -1,12 +1,18 @@
-import { ensureDocumentChunks } from "./chunks";
+import { buildDocumentChunks, ensureDocumentChunks } from "./chunks";
 import { resolveDocumentCitation } from "./citation";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
+  runJobs,
   runNextJob,
   type ClaimedJob,
   PermanentJobError,
 } from "../../jobs/index";
-import { PROCESS_DOCUMENT } from "../constants";
+import {
+  DOCUMENT_CHUNK_BATCH_SIZE,
+  DOCUMENT_DRAIN_CONCURRENCY,
+  DOCUMENT_MEMORY_BUDGET_BYTES,
+  PROCESS_DOCUMENT,
+} from "../constants";
 import {
   enqueueDocumentEmbeddings,
   enqueueDocumentProcessing,
@@ -20,18 +26,21 @@ import {
   type PutDocumentPdf,
 } from "./object-store";
 import {
+  createPymupdfWorker,
   fetchDocumentPdf,
   isPermanentFetchFailure,
   pymupdfExtractor,
   type PageExtractor,
 } from "./pdf";
-import { ensureDocumentSections } from "./sections";
+import { detectDocumentSections, ensureDocumentSections } from "./sections";
 import {
   findDocumentContentByHash,
   findDocumentReferenceById,
   latestDocumentContent,
   latestStepDiscovery,
+  listDocumentChunks,
   listDocumentPages,
+  listDocumentSections,
   promoteDocumentVariant,
   setDocumentRequestedUrl,
   storeDocumentVariant,
@@ -45,6 +54,52 @@ import {
 //
 // shortcut: permanent-looking failures (missing url, unreadable PDF) use the
 // full bounded retry budget. A 404/410 or an oversized PDF exhausts at once.
+
+// Bounds concurrent in-flight PDF memory so high concurrency on normal small
+// Drucksachen cannot stack two large PDFs past the 2 GB cron plan ceiling.
+// A PDF larger than the budget waits until all active work drains and runs solo.
+export class ByteBudgetGate {
+  private used = 0;
+  private waiters: { need: number; resolve: () => void }[] = [];
+
+  constructor(private readonly budget: number) {}
+
+  async acquire(bytes: number): Promise<() => void> {
+    const cost = Math.max(1, bytes);
+    const canEnterNow =
+      this.waiters.length === 0 &&
+      (this.used === 0 || this.used + cost <= this.budget);
+    if (canEnterNow) {
+      this.used += cost;
+    } else {
+      await new Promise<void>((resolve) => {
+        this.waiters.push({ need: cost, resolve });
+      });
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.used = Math.max(0, this.used - cost);
+      this.wake();
+    };
+  }
+
+  private wake() {
+    while (this.waiters.length) {
+      const next = this.waiters[0]!;
+      if (this.used === 0 || this.used + next.need <= this.budget) {
+        this.waiters.shift();
+        // Debit synchronously before resolving so subsequent iterations and
+        // concurrent arrivals observe the reserved budget immediately.
+        this.used += next.need;
+        next.resolve();
+      } else {
+        break;
+      }
+    }
+  }
+}
 
 type ProcessDocumentOptions = {
   fetchPdf?: typeof fetchDocumentPdf;
@@ -71,10 +126,50 @@ export async function processNextDocument(
   );
 }
 
+// Concurrent document drain: one stale-lease recovery pass, batch claiming, a
+// persistent warm PyMuPDF worker (eliminating per-PDF Python startup), and a
+// memory budget gate so small PDFs run concurrently while giant PDFs run solo.
+export async function drainDocuments(
+  prisma: PrismaClient,
+  workerId: string,
+  options: ProcessDocumentOptions & {
+    limit: number;
+    concurrency?: number;
+    memoryBudgetBytes?: number;
+  },
+) {
+  if (options.limit <= 0) return [];
+  const worker = options.extract ? null : createPymupdfWorker();
+  const gate = new ByteBudgetGate(
+    options.memoryBudgetBytes ?? DOCUMENT_MEMORY_BUDGET_BYTES,
+  );
+  const runOptions: ProcessDocumentOptions = {
+    ...options,
+    extract: options.extract ?? worker!.extract,
+  };
+  try {
+    return await runJobs(
+      prisma,
+      workerId,
+      { operation: PROCESS_DOCUMENT, jobId: options.jobId },
+      (job) => processDocumentJob(prisma, job, runOptions, gate),
+      {
+        limit: options.limit,
+        concurrency: options.concurrency ?? DOCUMENT_DRAIN_CONCURRENCY,
+        failureMessage: "Document processing failed",
+        onExhausted: options.onExhausted,
+      },
+    );
+  } finally {
+    await worker?.close();
+  }
+}
+
 async function processDocumentJob(
   prisma: PrismaClient,
   job: ClaimedJob,
   options: ProcessDocumentOptions,
+  gate?: ByteBudgetGate,
 ) {
   const payload = documentProcessingPayload.parse(job.payload);
   const electoralTerm = payload.electoralTerm ?? null;
@@ -82,14 +177,20 @@ async function processDocumentJob(
   const pdfUrl = payload.pdfUrl;
   if (!pdfUrl) throw new Error("Document reference has no pdf_url");
 
-  const fetched = await (options.fetchPdf ?? fetchDocumentPdf)(pdfUrl);
+  let fetched: Awaited<ReturnType<typeof fetchDocumentPdf>> | null = await (
+    options.fetchPdf ?? fetchDocumentPdf
+  )(pdfUrl);
   if (!fetched.ok) {
     const reason = `Document fetch failed: ${fetched.reason}`;
     throw isPermanentFetchFailure(fetched.reason)
       ? new PermanentJobError(reason)
       : new Error(reason);
   }
-  const byteHash = hashPdfBytes(fetched.bytes);
+  const finalUrl = fetched.finalUrl;
+  let pdfBytes: Buffer | null = fetched.bytes;
+  fetched = null;
+  const byteSize = pdfBytes.byteLength;
+  const byteHash = hashPdfBytes(pdfBytes);
 
   // Identical bytes are the same content variant: reuse the cached row and
   // skip extraction entirely. Changed bytes become a new retained variant.
@@ -97,46 +198,91 @@ async function processDocumentJob(
   // latest; only the latest variant is searchable.
   let content = await findDocumentContentByHash(prisma, referenceId, byteHash);
   let reused = content !== null;
+  let chunksForEnqueue: { pageNo: number; chunkNo: number }[] | null = null;
+
   if (!content) {
-    const pages = await (options.extract ?? pymupdfExtractor)(fetched.bytes);
-    const { objectKey } = await uploadVariantPdf(referenceId, fetched.bytes, {
-      byteHash,
-      putPdf: options.putPdf,
-    });
-    const stored = await storeDocumentVariant(prisma, {
-      referenceId,
-      byteHash,
-      objectKey,
-      byteSize: fetched.bytes.byteLength,
-      finalUrl: fetched.finalUrl,
-      pages,
-    });
-    content = stored.content;
-    reused = stored.reused;
+    const release = gate ? await gate.acquire(byteSize) : undefined;
+    try {
+      const bytes = pdfBytes;
+      const [pages, uploaded] = await Promise.all([
+        (options.extract ?? pymupdfExtractor)(bytes),
+        uploadVariantPdf(referenceId, bytes, {
+          byteHash,
+          putPdf: options.putPdf,
+        }),
+      ]);
+      // Drop the raw PDF buffer before chunking and database persistence so
+      // peak heap is bounded across the extraction + transformation phase.
+      pdfBytes = null;
+
+      const pageInputs = pages.map((page) => ({
+        pageNo: page.page,
+        text: page.text,
+      }));
+      const builtChunks = await buildDocumentChunks(pageInputs);
+      const detectedSections = detectDocumentSections(pageInputs);
+
+      const stored = await storeDocumentVariant(prisma, {
+        referenceId,
+        byteHash,
+        objectKey: uploaded.objectKey,
+        byteSize,
+        finalUrl,
+        requestedUrl: pdfUrl,
+        pages,
+        chunks: builtChunks,
+        sections: detectedSections,
+        chunkBatchSize: DOCUMENT_CHUNK_BATCH_SIZE,
+      });
+      content = stored.content;
+      reused = stored.reused;
+      if (!reused) {
+        chunksForEnqueue = builtChunks;
+      }
+    } finally {
+      release?.();
+    }
   } else {
     const cached = content;
     // Rows written before the object-storage move, or left by an upload that
     // committed no key, still need their bytes archived.
     if (!cached.objectKey) {
       content =
-        (await archiveLegacyVariant(prisma, cached, fetched.bytes, {
+        (await archiveLegacyVariant(prisma, cached, pdfBytes, {
           putPdf: options.putPdf,
         })) ?? cached;
     }
+    pdfBytes = null;
     if (!cached.isLatest)
       content = await promoteDocumentVariant(prisma, referenceId, cached.id);
   }
-  const pageRows = await listDocumentPages(prisma, content.id);
-  const chunks = await ensureDocumentChunks(prisma, content.id, pageRows);
-  await ensureDocumentSections(prisma, content.id, pageRows);
-  await setDocumentRequestedUrl(prisma, content.id, pdfUrl);
+
+  if (chunksForEnqueue === null) {
+    const [existingChunks, existingSections] = await Promise.all([
+      listDocumentChunks(prisma, content.id),
+      listDocumentSections(prisma, content.id),
+    ]);
+    if (existingChunks.length && existingSections.length) {
+      chunksForEnqueue = existingChunks;
+    } else {
+      const pageRows = await listDocumentPages(prisma, content.id);
+      chunksForEnqueue = existingChunks.length
+        ? existingChunks
+        : await ensureDocumentChunks(prisma, content.id, pageRows);
+      if (!existingSections.length)
+        await ensureDocumentSections(prisma, content.id, pageRows);
+    }
+    if (content.requestedUrl !== pdfUrl)
+      await setDocumentRequestedUrl(prisma, content.id, pdfUrl);
+  }
+
   await enqueueDocumentEmbeddings(prisma, {
     runId: job.runId,
     itemIndex: job.itemIndex,
     electoralTerm,
     referenceId,
     variantNo: content.variantNo,
-    chunks,
+    chunks: chunksForEnqueue,
     priority: job.priority,
   });
   return { variantNo: content.variantNo, reused };

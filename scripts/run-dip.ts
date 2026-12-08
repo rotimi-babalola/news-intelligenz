@@ -4,6 +4,7 @@ import {
   isDue,
   parseBackfillWindow,
   parseElectoralTerms,
+  parseOptionalPositiveInt,
   parseProceedingCap,
   parseRunHour,
 } from "../src/dip/collection/schedule.js";
@@ -34,6 +35,10 @@ if (!window && !isDue(now, runHour)) {
 
 const terms = parseElectoralTerms(process.env.DIP_ELECTORAL_TERMS);
 const proceedingCap = parseProceedingCap(process.env.DIP_PROCEEDING_CAP);
+const concurrency = parseOptionalPositiveInt(
+  "DIP_SYNC_CONCURRENCY",
+  process.env.DIP_SYNC_CONCURRENCY,
+);
 const runId = process.env.DIP_RUN_ID?.trim() || defaultRunId(now);
 const apiKey = process.env.BUNDESTAG_API_KEY;
 if (!apiKey) throw new Error("BUNDESTAG_API_KEY is not configured");
@@ -49,6 +54,7 @@ try {
     runIdFor: (endpoint, term) => `${runId}:${endpoint}:${term}`,
     now,
     proceedingCap,
+    concurrency,
     window,
     fetchVorgangPage: liveVorgangFetcher(apiKey),
     fetchStepPage: steps.fetchPage,

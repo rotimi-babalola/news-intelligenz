@@ -1,5 +1,6 @@
 import type { PrismaClient } from "../../generated/prisma/client";
-import { SYNC_OVERLAP_MS } from "../constants";
+import { mapConcurrent } from "../../concurrency";
+import { DIP_SYNC_CONCURRENCY, SYNC_OVERLAP_MS } from "../constants";
 import { findDipCheckpoint } from "../db/index";
 import { collectSteps } from "./steps";
 import type { FetchStepPage, FetchVorgang } from "./types";
@@ -114,6 +115,7 @@ type SyncDipTermsOptions = {
   proceedingCap?: number;
   followStoredParents?: boolean;
   scopeToStoredProceedings?: boolean;
+  concurrency?: number;
   retryDelayMs?: (attempt: number, error: unknown) => number;
   // Operator-selected recovery/backfill window applied to every listed scope.
   window?: SyncWindow;
@@ -122,44 +124,87 @@ type SyncDipTermsOptions = {
   fetchVorgang?: FetchVorgang;
 };
 
-// Multi-term scan. Every listed scope is attempted even when a sibling fails;
-// failures are reported per scope so one broken term never blocks the rest.
+// Multi-term scan. Independent (term, endpoint) scopes run concurrently with
+// bounded concurrency; every listed scope is attempted even when a sibling
+// fails, and results preserve the caller's deterministic scope order.
 export async function syncDipTerms(
   prisma: PrismaClient,
   options: SyncDipTermsOptions,
 ): Promise<TermsSyncOutcome> {
   const endpoints =
     options.endpoints ?? (["/vorgang", "/vorgangsposition"] as SyncEndpoint[]);
+  const uniqueTerms = [...new Set(options.terms)];
   const now = options.now ?? new Date();
-  const outcome: TermsSyncOutcome = { completed: [], failed: [] };
-  for (const electoralTerm of [...new Set(options.terms)]) {
-    for (const endpoint of endpoints) {
-      try {
-        const { window, result } = await syncDipEndpoint(prisma, endpoint, {
-          runId: options.runIdFor(endpoint, electoralTerm),
-          electoralTerm,
-          now,
-          proceedingCap: options.proceedingCap,
-          followStoredParents: options.followStoredParents,
-          scopeToStoredProceedings: options.scopeToStoredProceedings,
-          retryDelayMs: options.retryDelayMs,
-          window: options.window,
-          fetchPage:
-            endpoint === "/vorgang"
-              ? options.fetchVorgangPage
-              : options.fetchStepPage,
-          fetchVorgang: options.fetchVorgang,
-        });
-        outcome.completed.push({ endpoint, electoralTerm, window, result });
-      } catch (error) {
-        outcome.failed.push({
+  const concurrency = Math.max(
+    1,
+    Math.floor(options.concurrency ?? DIP_SYNC_CONCURRENCY),
+  );
+  const coupleEndpoints = Boolean(
+    options.followStoredParents || options.scopeToStoredProceedings,
+  );
+
+  type ScopeResult =
+    | { ok: true; value: TermSyncCompleted }
+    | { ok: false; value: TermSyncFailure };
+
+  const runScope = async (
+    electoralTerm: number,
+    endpoint: SyncEndpoint,
+  ): Promise<ScopeResult> => {
+    try {
+      const { window, result } = await syncDipEndpoint(prisma, endpoint, {
+        runId: options.runIdFor(endpoint, electoralTerm),
+        electoralTerm,
+        now,
+        proceedingCap: options.proceedingCap,
+        followStoredParents: options.followStoredParents,
+        scopeToStoredProceedings: options.scopeToStoredProceedings,
+        retryDelayMs: options.retryDelayMs,
+        window: options.window,
+        fetchPage:
+          endpoint === "/vorgang"
+            ? options.fetchVorgangPage
+            : options.fetchStepPage,
+        fetchVorgang: options.fetchVorgang,
+      });
+      return { ok: true, value: { endpoint, electoralTerm, window, result } };
+    } catch (error) {
+      return {
+        ok: false,
+        value: {
           endpoint,
           electoralTerm,
           error:
             error instanceof Error ? error.message.slice(0, 2000) : "unknown",
-        });
-      }
+        },
+      };
     }
+  };
+
+  const results = coupleEndpoints
+    ? // When steps depend on stored parents for their term, run endpoints in
+      // order per term while still running distinct terms concurrently.
+      (
+        await mapConcurrent(uniqueTerms, concurrency, async (electoralTerm) => {
+          const termResults: ScopeResult[] = [];
+          for (const endpoint of endpoints) {
+            termResults.push(await runScope(electoralTerm, endpoint));
+          }
+          return termResults;
+        })
+      ).flat()
+    : await mapConcurrent(
+        uniqueTerms.flatMap((electoralTerm) =>
+          endpoints.map((endpoint) => ({ electoralTerm, endpoint })),
+        ),
+        concurrency,
+        ({ electoralTerm, endpoint }) => runScope(electoralTerm, endpoint),
+      );
+
+  const outcome: TermsSyncOutcome = { completed: [], failed: [] };
+  for (const item of results) {
+    if (item.ok) outcome.completed.push(item.value);
+    else outcome.failed.push(item.value);
   }
   return outcome;
 }

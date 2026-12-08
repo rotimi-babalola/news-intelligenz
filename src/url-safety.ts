@@ -1,4 +1,6 @@
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { createSingleFlight } from "./in-flight";
 
 // One operator-identifying user agent for every outbound source fetch.
 export const FETCH_USER_AGENT =
@@ -17,6 +19,42 @@ export type FetchFn<R extends FetchResponse> = (
 ) => Promise<R>;
 
 export type ResolveHost = (hostname: string) => Promise<string[]>;
+
+const DEFAULT_DNS_CACHE_TTL_MS = 60_000;
+const DEFAULT_DNS_CACHE_MAX_ENTRIES = 256;
+
+// Bounded short-TTL DNS cache for SSRF-guarded fetches. Coalesces concurrent
+// lookups and evicts the oldest entry when full so long-lived server processes
+// never accumulate unbounded host entries while keeping every private-IP check
+// intact.
+export function createCachedResolver({
+  ttlMs = DEFAULT_DNS_CACHE_TTL_MS,
+  maxEntries = DEFAULT_DNS_CACHE_MAX_ENTRIES,
+  resolve = async (hostname: string) =>
+    (await lookup(hostname, { all: true })).map(({ address }) => address),
+}: {
+  ttlMs?: number;
+  maxEntries?: number;
+  resolve?: ResolveHost;
+} = {}): ResolveHost {
+  const cache = new Map<string, { addresses: string[]; expiresAt: number }>();
+  const coalesce = createSingleFlight();
+  return async (hostname: string) => {
+    const now = Date.now();
+    const cached = cache.get(hostname);
+    if (cached && cached.expiresAt > now) return cached.addresses;
+    if (cached) cache.delete(hostname);
+    return coalesce(hostname, async () => {
+      const addresses = await resolve(hostname);
+      if (cache.size >= maxEntries) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.set(hostname, { addresses, expiresAt: Date.now() + ttlMs });
+      return addresses;
+    });
+  };
+}
 
 // Transport for fetchWithRedirects: manual redirects so the guard, not fetch,
 // follows and rechecks every hop.

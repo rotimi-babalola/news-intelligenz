@@ -1,22 +1,24 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
+import { mapConcurrent } from "../../concurrency";
 import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
-  findDocumentReference,
-  findProceeding,
+  findDocumentReferencesBySteps,
+  insertParliamentaryDiscoveries,
   listExistingProceedingApiIds,
   listProceedingApiIdsByTerm,
-  upsertDipCandidate,
-  upsertDocumentReference,
-  upsertParliamentaryDiscovery,
+  upsertDipCandidates,
+  upsertDocumentReferences,
 } from "../db/index";
 import {
   DIP_API_BASE_URL,
-  DIP_INTAKE_LOCK_ID,
+  DIP_PARENT_FETCH_CONCURRENCY,
   HOT_DOCUMENT_MS,
   PAGE_WRITE_BATCH_SIZE,
   STEPS_ENDPOINT,
+  VORGANG_ENDPOINT,
 } from "../constants";
-import { enqueueDocumentProcessing } from "../jobs/queue";
+import { documentProcessingIdentity } from "../jobs/identity";
+import { enqueueJobsBatch } from "../jobs/queue";
 import { TerminalPageError, collectDipPages } from "./pages";
 import type {
   CollectStepsOptions,
@@ -26,7 +28,7 @@ import type {
 } from "./types";
 import { toStored, toStoredStep } from "./normalize";
 import { storeProceedingPage } from "./proceedings";
-import { captureStepVersion } from "./versions";
+import { captureStepVersions } from "./versions";
 
 // Older references wait for an on-demand request; the document date is never a
 // sync filter, only this queue selection.
@@ -62,50 +64,108 @@ async function storeStepsPage(
     now: Date;
   },
 ) {
+  if (!steps.length) return { versionsAdded: 0, capped: 0, backfilled: 0 };
+
   let versionsAdded = 0;
   let capped = 0;
   let backfilled = 0;
-  for (const { doc, raw, fundstelleRest, index } of steps) {
-    const candidateMeta = { endpoint: STEPS_ENDPOINT, id: doc.id };
-    let skipForCap = false;
-    if (parent.followStored && !(await findProceeding(tx, doc.vorgang_id))) {
-      const converted = parent.fetched.get(doc.vorgang_id);
-      if (converted) {
+  const cappedParents = new Set<string>();
+
+  if (parent.followStored && parent.fetched.size > 0) {
+    const candidateParentIds = [
+      ...new Set(
+        steps
+          .map(({ doc }) => doc.vorgang_id)
+          .filter((id) => parent.fetched.has(id)),
+      ),
+    ];
+    if (candidateParentIds.length) {
+      const existingParents = new Set(
+        (await listExistingProceedingApiIds(tx, candidateParentIds)).map(
+          ({ apiId }) => apiId,
+        ),
+      );
+      const toBackfill: StoredDoc[] = [];
+      for (const apiId of candidateParentIds) {
+        if (!existingParents.has(apiId)) {
+          const converted = parent.fetched.get(apiId);
+          if (converted) toBackfill.push(converted);
+        }
+      }
+      if (toBackfill.length) {
         const outcome = await storeProceedingPage(
           tx,
           runId,
-          [converted],
+          toBackfill,
           parent.cap,
         );
         versionsAdded += outcome.versionsAdded;
-        if (outcome.capped === 0) backfilled += 1;
-        skipForCap = outcome.capped > 0;
+        backfilled += toBackfill.length - outcome.capped;
+        for (const id of outcome.cappedIds) cappedParents.add(id);
       }
     }
-    if (skipForCap) {
+  }
+
+  const keptSteps: StoredStep[] = [];
+  const candidateRows: Parameters<typeof upsertDipCandidates>[1] = [];
+  for (const item of steps) {
+    if (cappedParents.has(item.doc.vorgang_id)) {
       capped += 1;
-      await upsertDipCandidate(tx, runId, index, candidateMeta, []);
+      candidateRows.push({
+        runId,
+        itemIndex: item.index,
+        metadata: { endpoint: STEPS_ENDPOINT, id: item.doc.id },
+        errors: [],
+      });
       continue;
     }
-    const outcome = await captureStepVersion(
-      tx,
-      runId,
-      { doc, raw, fundstelleRest, index },
-      parent.electoralTerm,
-    );
-    if (outcome.status === "duplicate") continue;
+    keptSteps.push(item);
+  }
+
+  const { outcomes, embeddingSpecs } = await captureStepVersions(
+    tx,
+    runId,
+    keptSteps,
+    parent.electoralTerm,
+  );
+
+  const activeSteps = keptSteps.filter(
+    (item) => outcomes.get(item)!.status !== "duplicate",
+  );
+  const previousRefs = activeSteps.length
+    ? await findDocumentReferencesBySteps(
+        tx,
+        activeSteps.map(({ doc }) => doc.id),
+      )
+    : new Map<
+        string,
+        {
+          stepApiId: string;
+          referenceId: string;
+          documentNumber: string;
+          pdfUrl: string | null;
+          documentDate: Date | null;
+        }
+      >();
+
+  const refRows: Parameters<typeof upsertDocumentReferences>[1] = [];
+  const discoveryRows: Parameters<typeof insertParliamentaryDiscoveries>[1] =
+    [];
+  const jobSpecs: Parameters<typeof enqueueJobsBatch>[1] = [...embeddingSpecs];
+
+  for (const item of activeSteps) {
+    const outcome = outcomes.get(item)!;
     if (outcome.status === "added") versionsAdded += 1;
-    // Document references persist eagerly with the step; PDF bytes are never
-    // fetched here. Only new or changed hot-subset references queue document
-    // work; older references wait for an on-demand request (later slice).
-    const previousRef = await findDocumentReference(tx, doc.id);
+    const { doc, fundstelleRest, index } = item;
     const refDocumentDate = new Date(doc.fundstelle.datum);
-    await upsertDocumentReference(tx, {
+    const pdfUrl = doc.fundstelle.pdf_url ?? null;
+    const previousRef = previousRefs.get(doc.id);
+    refRows.push({
       stepApiId: doc.id,
       proceedingApiId: doc.vorgang_id,
       referenceId: doc.fundstelle.id,
       documentNumber: doc.fundstelle.dokumentnummer,
-      pdfUrl: doc.fundstelle.pdf_url ?? null,
+      pdfUrl,
       documentDate: refDocumentDate,
       metadata: fundstelleRest as Prisma.InputJsonValue,
     });
@@ -113,22 +173,47 @@ async function storeStepsPage(
       !previousRef ||
       previousRef.referenceId !== doc.fundstelle.id ||
       previousRef.documentNumber !== doc.fundstelle.dokumentnummer ||
-      previousRef.pdfUrl !== (doc.fundstelle.pdf_url ?? null) ||
+      previousRef.pdfUrl !== pdfUrl ||
       previousRef.documentDate?.getTime() !== refDocumentDate.getTime();
+    previousRefs.set(doc.id, {
+      stepApiId: doc.id,
+      referenceId: doc.fundstelle.id,
+      documentNumber: doc.fundstelle.dokumentnummer,
+      pdfUrl,
+      documentDate: refDocumentDate,
+    });
     if (refChanged && isHotDocument(refDocumentDate, parent.now)) {
-      await enqueueDocumentProcessing(tx, {
-        runId,
-        itemIndex: index,
-        electoralTerm: parent.electoralTerm,
-        stepApiId: doc.id,
-        referenceId: doc.fundstelle.id,
-        pdfUrl: doc.fundstelle.pdf_url ?? null,
-        documentDate: refDocumentDate,
-      });
+      jobSpecs.push(
+        documentProcessingIdentity({
+          runId,
+          itemIndex: index,
+          electoralTerm: parent.electoralTerm,
+          stepApiId: doc.id,
+          referenceId: doc.fundstelle.id,
+          pdfUrl,
+          documentDate: refDocumentDate,
+        }),
+      );
     }
-    await upsertDipCandidate(tx, runId, index, candidateMeta, []);
-    await upsertParliamentaryDiscovery(tx, runId, "vorgangsposition", doc.id);
+    candidateRows.push({
+      runId,
+      itemIndex: index,
+      metadata: { endpoint: STEPS_ENDPOINT, id: doc.id },
+      errors: [],
+    });
+    discoveryRows.push({
+      runId,
+      entity: "vorgangsposition",
+      apiId: doc.id,
+    });
   }
+
+  if (refRows.length) await upsertDocumentReferences(tx, refRows);
+  if (jobSpecs.length) await enqueueJobsBatch(tx, jobSpecs);
+  if (candidateRows.length) await upsertDipCandidates(tx, candidateRows);
+  if (discoveryRows.length)
+    await insertParliamentaryDiscoveries(tx, discoveryRows);
+
   return { versionsAdded, capped, backfilled };
 }
 
@@ -137,6 +222,7 @@ export async function collectSteps(
   options: CollectStepsOptions,
 ): Promise<CollectStepsResult> {
   const now = options.now ?? new Date();
+  const stepLockKey = `dip:${STEPS_ENDPOINT}:${options.electoralTerm}`;
   // A stored-proceeding run only needs steps for the stored parent set;
   // querying by parent avoids paginating every step in the term.
   const vorgangIds = options.scopeToStoredProceedings
@@ -180,44 +266,60 @@ export async function collectSteps(
           ...missing.keys(),
         ]);
         for (const { apiId } of existing) missing.delete(apiId);
-        for (const [apiId, index] of missing) {
-          // Parent context is optional: one missing, rate-limited or
-          // bot-challenged parent must not fail the whole step run. The step
-          // is still stored with its unresolved parent id.
-          let fetched: unknown;
-          try {
-            fetched = await options.fetchVorgang(apiId);
-          } catch {
-            continue;
-          }
-          if (fetched === null) continue;
-          const converted = toStored(fetched, index);
-          if (!("error" in converted) && converted.doc.id === apiId)
-            fetchedParents.set(apiId, converted);
-        }
+        const entries = [...missing.entries()];
+        const fetchVorgang = options.fetchVorgang;
+        await mapConcurrent(
+          entries,
+          DIP_PARENT_FETCH_CONCURRENCY,
+          async ([apiId, index]) => {
+            // Parent context is optional: one missing, rate-limited or
+            // bot-challenged parent must not fail the whole step run. The
+            // step is still stored with its unresolved parent id.
+            let fetched: unknown;
+            try {
+              fetched = await fetchVorgang(apiId);
+            } catch {
+              return;
+            }
+            if (fetched === null) return;
+            const converted = toStored(fetched, index);
+            if (!("error" in converted) && converted.doc.id === apiId)
+              fetchedParents.set(apiId, converted);
+          },
+        );
       }
-      for (let i = 0; i < invalidDocs.length; i += PAGE_WRITE_BATCH_SIZE) {
+      if (invalidDocs.length) {
         await prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
-          for (const { index, error, id } of invalidDocs.slice(
-            i,
-            i + PAGE_WRITE_BATCH_SIZE,
-          )) {
-            await upsertDipCandidate(
-              tx,
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${stepLockKey}, 0))`;
+          await upsertDipCandidates(
+            tx,
+            invalidDocs.map(({ index, error, id }) => ({
               runId,
-              index,
-              { endpoint: STEPS_ENDPOINT, id },
-              [error],
-            );
-          }
+              itemIndex: index,
+              metadata: { endpoint: STEPS_ENDPOINT, id },
+              errors: [error],
+            })),
+          );
         });
       }
+      const parentLockKeys = [
+        ...new Set(
+          [...fetchedParents.values()].map(
+            ({ doc }) => `dip:${VORGANG_ENDPOINT}:${doc.wahlperiode}`,
+          ),
+        ),
+      ].sort();
       const counts = { versionsAdded: 0, capped: 0, backfilled: 0 };
       for (let i = 0; i < kept.length; i += PAGE_WRITE_BATCH_SIZE) {
         const batch = await prisma.$transaction(
           async (tx) => {
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${stepLockKey}, 0))`;
+            // Lock every backfilled parent's actual electoral term in sorted
+            // order so cross-term backfills serialize cleanly with `/vorgang`
+            // writers without deadlocking.
+            for (const lockKey of parentLockKeys) {
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+            }
             return storeStepsPage(
               tx,
               runId,
@@ -231,7 +333,7 @@ export async function collectSteps(
               },
             );
           },
-          { timeout: 15_000 },
+          { timeout: 30_000 },
         );
         counts.versionsAdded += batch.versionsAdded;
         counts.capped += batch.capped;
