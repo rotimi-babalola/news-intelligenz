@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { lookup } from "node:dns/promises";
 import { join } from "node:path";
 import {
   FETCH_USER_AGENT,
+  createCachedResolver,
   defaultFetch,
   fetchWithRedirects,
   type ResolveHost,
@@ -38,22 +38,10 @@ type PdfFetchFn = (
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
 
-// Short-TTL DNS cache for PDF downloads: nearly every parliamentary PDF lives
-// on dserver.bundestag.de, so caching resolved addresses for 60s avoids
-// redundant resolver round trips while keeping every SSRF private-IP check intact.
-const DNS_CACHE_TTL_MS = 60_000;
-const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
-
-async function defaultResolveHost(hostname: string): Promise<string[]> {
-  const now = Date.now();
-  const cached = dnsCache.get(hostname);
-  if (cached && cached.expiresAt > now) return cached.addresses;
-  const addresses = (await lookup(hostname, { all: true })).map(
-    ({ address }) => address,
-  );
-  dnsCache.set(hostname, { addresses, expiresAt: now + DNS_CACHE_TTL_MS });
-  return addresses;
-}
+// Short-TTL bounded DNS cache for PDF downloads: nearly every parliamentary PDF
+// lives on dserver.bundestag.de, avoiding redundant resolver round trips while
+// keeping every SSRF private-IP check intact.
+const defaultResolveHost = createCachedResolver();
 
 // Metadata and the original link are retained before this runs, so a failed
 // fetch only fails the document job: the source reference stays intact.
@@ -190,7 +178,8 @@ export function createPymupdfWorker(options: PdfScriptOptions = {}): {
   const maxBufferBytes = options.maxBufferBytes ?? 64 * 1024 * 1024;
   let child: ChildProcess | null = null;
   let stderrChunks: Buffer[] = [];
-  let stdoutBuf: Buffer = Buffer.alloc(0);
+  let stdoutChunks: Buffer[] = [];
+  let stdoutBytes = 0;
   let pending: {
     resolve: (pages: ExtractedPage[]) => void;
     reject: (error: Error) => void;
@@ -200,7 +189,8 @@ export function createPymupdfWorker(options: PdfScriptOptions = {}): {
   const teardown = (reason?: Error) => {
     const proc = child;
     child = null;
-    stdoutBuf = Buffer.alloc(0);
+    stdoutChunks = [];
+    stdoutBytes = 0;
     const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
     stderrChunks = [];
     if (pending) {
@@ -218,7 +208,8 @@ export function createPymupdfWorker(options: PdfScriptOptions = {}): {
   const ensureChild = (): ChildProcess => {
     if (child && !child.killed && child.exitCode === null) return child;
     stderrChunks = [];
-    stdoutBuf = Buffer.alloc(0);
+    stdoutChunks = [];
+    stdoutBytes = 0;
     const proc = spawn(
       /* turbopackIgnore: true */
       command,
@@ -227,20 +218,40 @@ export function createPymupdfWorker(options: PdfScriptOptions = {}): {
     );
     child = proc;
     proc.stderr?.on("data", (chunk: Buffer) => {
-      if (stderrChunks.length < 16) stderrChunks.push(chunk);
+      if (child === proc && stderrChunks.length < 16) stderrChunks.push(chunk);
     });
     proc.stdout?.on("data", (chunk: Buffer) => {
-      stdoutBuf = stdoutBuf.length ? Buffer.concat([stdoutBuf, chunk]) : chunk;
-      if (!pending || stdoutBuf.length < 5) return;
-      const status = stdoutBuf.readUInt8(0);
-      const length = stdoutBuf.readUInt32BE(1);
+      if (child !== proc) return;
+      stdoutChunks.push(chunk);
+      stdoutBytes += chunk.length;
+      if (!pending || stdoutBytes < 5) return;
+      if (stdoutChunks[0]!.length < 5) {
+        stdoutChunks = [Buffer.concat(stdoutChunks, stdoutBytes)];
+      }
+      const head = stdoutChunks[0]!;
+      const status = head.readUInt8(0);
+      const length = head.readUInt32BE(1);
       if (length > maxBufferBytes) {
         teardown(new Error("PDF extraction exceeded maxBuffer"));
         return;
       }
-      if (stdoutBuf.length < 5 + length) return;
-      const payload = stdoutBuf.subarray(5, 5 + length).toString("utf8");
-      stdoutBuf = stdoutBuf.subarray(5 + length);
+      const frameBytes = 5 + length;
+      if (stdoutBytes < frameBytes) return;
+      const frame =
+        stdoutChunks.length === 1
+          ? stdoutChunks[0]!
+          : Buffer.concat(stdoutChunks, stdoutBytes);
+      const payload = frame.subarray(5, frameBytes).toString("utf8");
+      if (frame.length === frameBytes) {
+        stdoutChunks = [];
+        stdoutBytes = 0;
+      } else {
+        // Copy only the trailing bytes so the completed frame's backing
+        // ArrayBuffer is released immediately.
+        const remainder = Buffer.from(frame.subarray(frameBytes));
+        stdoutChunks = [remainder];
+        stdoutBytes = remainder.length;
+      }
       const current = pending;
       pending = null;
       if (status !== 0) {
@@ -260,7 +271,9 @@ export function createPymupdfWorker(options: PdfScriptOptions = {}): {
       }
     });
     proc.stdin?.on("error", () => {});
-    proc.on("error", (error) => teardown(error));
+    proc.on("error", (error) => {
+      if (child === proc) teardown(error);
+    });
     proc.on("close", (code) => {
       if (child === proc) {
         teardown(new Error(`worker exited with code ${code ?? "null"}`));

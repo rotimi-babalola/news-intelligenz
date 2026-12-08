@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,6 +11,8 @@ import {
   isPermanentFetchFailure,
   pymupdfExtractor,
 } from "../src/dip/documents/pdf.js";
+import { ByteBudgetGate } from "../src/dip/documents/process.js";
+import { createCachedResolver } from "../src/url-safety.js";
 
 const publicResolve = async () => ["203.0.113.10"];
 
@@ -312,5 +314,121 @@ process.stdin.on("data", (chunk) => {
     assert.equal(third[0]?.text, `${pidA}:doc-c`);
   } finally {
     await worker.close();
+    rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("persistent PyMuPDF worker reassembles frames split across tiny stdout chunks", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dip-pdf-chunked-"));
+  const script = join(dir, "chunked-worker.mjs");
+  writeFileSync(
+    script,
+    `let buf = Buffer.alloc(0);
+process.stdin.on("data", (chunk) => {
+  buf = Buffer.concat([buf, chunk]);
+  while (buf.length >= 4) {
+    const len = buf.readUInt32BE(0);
+    if (buf.length < 4 + len) return;
+    const body = buf.subarray(4, 4 + len).toString("utf8");
+    buf = buf.subarray(4 + len);
+    const payload = Buffer.from(JSON.stringify({
+      pageCount: 1,
+      pages: [{ page: 1, text: "chunked:" + body }],
+    }), "utf8");
+    const hdr = Buffer.alloc(5);
+    hdr.writeUInt8(0, 0);
+    hdr.writeUInt32BE(payload.length, 1);
+    const frame = Buffer.concat([hdr, payload]);
+    // Emit in 2-byte pieces so even the 5-byte header crosses chunk boundaries.
+    for (let i = 0; i < frame.length; i += 2) {
+      process.stdout.write(frame.subarray(i, i + 2));
+    }
+  }
+});
+`,
+  );
+  const worker = createPymupdfWorker({
+    command: process.execPath,
+    scriptPath: script,
+  });
+  try {
+    const first = await worker.extract(Buffer.from("alpha"));
+    const second = await worker.extract(Buffer.from("beta"));
+    assert.equal(first[0]?.text, "chunked:alpha");
+    assert.equal(second[0]?.text, "chunked:beta");
+  } finally {
+    await worker.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ByteBudgetGate debits synchronously on wake and runs oversized PDFs solo", async () => {
+  const gate = new ByteBudgetGate(200);
+  let activeBytes = 0;
+  let peakBytes = 0;
+  let activeCount = 0;
+  let peakOversizedConcurrent = 0;
+  const order: string[] = [];
+
+  const runTask = async (label: string, size: number) => {
+    const release = await gate.acquire(size);
+    try {
+      order.push(label);
+      activeBytes += size;
+      activeCount += 1;
+      peakBytes = Math.max(peakBytes, activeBytes);
+      if (size > 200)
+        peakOversizedConcurrent = Math.max(
+          peakOversizedConcurrent,
+          activeCount,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    } finally {
+      activeBytes -= size;
+      activeCount -= 1;
+      release();
+    }
+  };
+
+  // Three 180-byte tasks cannot overlap inside a 200-byte budget; a trailing
+  // small task must not barge ahead of queued waiters.
+  await Promise.all([
+    runTask("a", 180),
+    runTask("b", 180),
+    runTask("c", 180),
+    runTask("small", 10),
+  ]);
+  assert.equal(peakBytes, 190);
+  assert.deepEqual(order, ["a", "b", "c", "small"]);
+
+  // Oversized tasks (> budget) must each run strictly solo.
+  peakBytes = 0;
+  await Promise.all([runTask("mega1", 350), runTask("mega2", 350)]);
+  assert.equal(peakOversizedConcurrent, 1);
+  assert.equal(peakBytes, 350);
+});
+
+test("createCachedResolver coalesces concurrent lookups and bounds cache size", async () => {
+  let calls = 0;
+  const resolve = createCachedResolver({
+    ttlMs: 60_000,
+    maxEntries: 2,
+    resolve: async (host) => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return [`203.0.113.${calls}:${host}`];
+    },
+  });
+
+  const [a1, a2] = await Promise.all([
+    resolve("a.example"),
+    resolve("a.example"),
+  ]);
+  assert.deepEqual(a1, a2);
+  assert.equal(calls, 1);
+
+  await resolve("b.example");
+  await resolve("c.example"); // evicts oldest ("a.example")
+  await resolve("a.example");
+  assert.equal(calls, 4);
 });

@@ -250,14 +250,14 @@ export function storeDocumentVariant(
 ) {
   return prisma.$transaction(
     async (tx) => {
+      // Acquire the per-reference advisory lock in its own statement before
+      // reading document_contents so PostgreSQL READ COMMITTED takes a fresh
+      // snapshot that observes any variant committed by a previous lock holder.
+      await lockDocumentReference(tx, input.referenceId);
       const contentsTable = qualifiedTable("document_contents");
       const [meta] = (await tx.$queryRawUnsafe(
-        `WITH locked AS (
-           SELECT pg_advisory_xact_lock(hashtextextended($1, 0))
-         )
-         SELECT (SELECT COALESCE(MAX(variant_no), 0)::int FROM ${contentsTable} WHERE reference_id = $1) AS "maxVariantNo",
-                (SELECT id FROM ${contentsTable} WHERE reference_id = $1 AND byte_hash = $2 LIMIT 1) AS "existingId"
-         FROM locked`,
+        `SELECT (SELECT COALESCE(MAX(variant_no), 0)::int FROM ${contentsTable} WHERE reference_id = $1) AS "maxVariantNo",
+                (SELECT id FROM ${contentsTable} WHERE reference_id = $1 AND byte_hash = $2 LIMIT 1) AS "existingId"`,
         input.referenceId,
         input.byteHash,
       )) as { maxVariantNo: number; existingId: string | null }[];

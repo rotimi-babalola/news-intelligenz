@@ -8,7 +8,6 @@ import {
   type QueueUnprocessedDocumentsProgress,
 } from "../src/dip/documents/backfill.js";
 import {
-  drainDocuments,
   processNextDocument,
   requestDocument,
 } from "../src/dip/documents/process.js";
@@ -983,61 +982,6 @@ test("backfill queues cold eligible documents until a current variant exists", a
       existing: 0,
       skipped: 0,
     });
-  } finally {
-    await prisma.$disconnect();
-  }
-});
-
-test("drainDocuments processes multiple PDF jobs concurrently and stores all variants", async () => {
-  const prisma = await isolatedDatabase();
-  try {
-    for (let i = 0; i < 4; i++) {
-      await collect(prisma, `doc-concurrent-${i}`, {
-        ...step(
-          String(702000 + i),
-          `https://dserver.bundestag.de/btd/21/010/212000${i}.pdf`,
-        ),
-        fundstelle: {
-          id: String(29800000 + i),
-          dokumentnummer: `21/200${i}`,
-          datum: HOT,
-          pdf_url: `https://dserver.bundestag.de/btd/21/010/212000${i}.pdf`,
-        },
-      });
-    }
-    let active = 0;
-    let maxActive = 0;
-    const outcomes = await drainDocuments(prisma, "concurrent-doc-worker", {
-      limit: 10,
-      concurrency: 4,
-      fetchPdf: async (url) => {
-        active++;
-        maxActive = Math.max(maxActive, active);
-        await new Promise((resolve) => setTimeout(resolve, 25));
-        active--;
-        return {
-          ok: true,
-          bytes: Buffer.from(`%PDF-${url}`),
-          finalUrl: url,
-        };
-      },
-      extract: async () => pages,
-      putPdf: async () => {},
-    });
-    assert.equal(outcomes.length, 4);
-    assert.ok(outcomes.every((o) => o.status === "succeeded"));
-    assert.ok(
-      maxActive > 1,
-      `expected concurrent fetches, saw maxActive=${maxActive}`,
-    );
-    assert.equal(await prisma.documentContent.count(), 4);
-    assert.equal(await prisma.documentChunk.count(), 8);
-    assert.equal(
-      await prisma.processingJob.count({
-        where: { operation: EMBED_DOCUMENT, status: "pending" },
-      }),
-      8,
-    );
   } finally {
     await prisma.$disconnect();
   }

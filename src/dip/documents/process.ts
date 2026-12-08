@@ -58,7 +58,7 @@ import {
 // Bounds concurrent in-flight PDF memory so high concurrency on normal small
 // Drucksachen cannot stack two large PDFs past the 2 GB cron plan ceiling.
 // A PDF larger than the budget waits until all active work drains and runs solo.
-class ByteBudgetGate {
+export class ByteBudgetGate {
   private used = 0;
   private waiters: { need: number; resolve: () => void }[] = [];
 
@@ -66,13 +66,16 @@ class ByteBudgetGate {
 
   async acquire(bytes: number): Promise<() => void> {
     const cost = Math.max(1, bytes);
-    const fits = () => this.used === 0 || this.used + cost <= this.budget;
-    if (!fits()) {
+    const canEnterNow =
+      this.waiters.length === 0 &&
+      (this.used === 0 || this.used + cost <= this.budget);
+    if (canEnterNow) {
+      this.used += cost;
+    } else {
       await new Promise<void>((resolve) => {
         this.waiters.push({ need: cost, resolve });
       });
     }
-    this.used += cost;
     let released = false;
     return () => {
       if (released) return;
@@ -87,6 +90,9 @@ class ByteBudgetGate {
       const next = this.waiters[0]!;
       if (this.used === 0 || this.used + next.need <= this.budget) {
         this.waiters.shift();
+        // Debit synchronously before resolving so subsequent iterations and
+        // concurrent arrivals observe the reserved budget immediately.
+        this.used += next.need;
         next.resolve();
       } else {
         break;
@@ -171,15 +177,20 @@ async function processDocumentJob(
   const pdfUrl = payload.pdfUrl;
   if (!pdfUrl) throw new Error("Document reference has no pdf_url");
 
-  const fetched = await (options.fetchPdf ?? fetchDocumentPdf)(pdfUrl);
+  let fetched: Awaited<ReturnType<typeof fetchDocumentPdf>> | null = await (
+    options.fetchPdf ?? fetchDocumentPdf
+  )(pdfUrl);
   if (!fetched.ok) {
     const reason = `Document fetch failed: ${fetched.reason}`;
     throw isPermanentFetchFailure(fetched.reason)
       ? new PermanentJobError(reason)
       : new Error(reason);
   }
-  const byteSize = fetched.bytes.byteLength;
-  const byteHash = hashPdfBytes(fetched.bytes);
+  const finalUrl = fetched.finalUrl;
+  let pdfBytes: Buffer | null = fetched.bytes;
+  fetched = null;
+  const byteSize = pdfBytes.byteLength;
+  const byteHash = hashPdfBytes(pdfBytes);
 
   // Identical bytes are the same content variant: reuse the cached row and
   // skip extraction entirely. Changed bytes become a new retained variant.
@@ -191,45 +202,45 @@ async function processDocumentJob(
 
   if (!content) {
     const release = gate ? await gate.acquire(byteSize) : undefined;
-    let pages: { page: number; text: string }[];
-    let objectKey: string;
     try {
-      const [extracted, uploaded] = await Promise.all([
-        (options.extract ?? pymupdfExtractor)(fetched.bytes),
-        uploadVariantPdf(referenceId, fetched.bytes, {
+      const bytes = pdfBytes;
+      const [pages, uploaded] = await Promise.all([
+        (options.extract ?? pymupdfExtractor)(bytes),
+        uploadVariantPdf(referenceId, bytes, {
           byteHash,
           putPdf: options.putPdf,
         }),
       ]);
-      pages = extracted;
-      objectKey = uploaded.objectKey;
+      // Drop the raw PDF buffer before chunking and database persistence so
+      // peak heap is bounded across the extraction + transformation phase.
+      pdfBytes = null;
+
+      const pageInputs = pages.map((page) => ({
+        pageNo: page.page,
+        text: page.text,
+      }));
+      const builtChunks = await buildDocumentChunks(pageInputs);
+      const detectedSections = detectDocumentSections(pageInputs);
+
+      const stored = await storeDocumentVariant(prisma, {
+        referenceId,
+        byteHash,
+        objectKey: uploaded.objectKey,
+        byteSize,
+        finalUrl,
+        requestedUrl: pdfUrl,
+        pages,
+        chunks: builtChunks,
+        sections: detectedSections,
+        chunkBatchSize: DOCUMENT_CHUNK_BATCH_SIZE,
+      });
+      content = stored.content;
+      reused = stored.reused;
+      if (!reused) {
+        chunksForEnqueue = builtChunks;
+      }
     } finally {
       release?.();
-    }
-
-    const pageInputs = pages.map((page) => ({
-      pageNo: page.page,
-      text: page.text,
-    }));
-    const builtChunks = await buildDocumentChunks(pageInputs);
-    const detectedSections = detectDocumentSections(pageInputs);
-
-    const stored = await storeDocumentVariant(prisma, {
-      referenceId,
-      byteHash,
-      objectKey,
-      byteSize,
-      finalUrl: fetched.finalUrl,
-      requestedUrl: pdfUrl,
-      pages,
-      chunks: builtChunks,
-      sections: detectedSections,
-      chunkBatchSize: DOCUMENT_CHUNK_BATCH_SIZE,
-    });
-    content = stored.content;
-    reused = stored.reused;
-    if (!reused) {
-      chunksForEnqueue = builtChunks;
     }
   } else {
     const cached = content;
@@ -237,10 +248,11 @@ async function processDocumentJob(
     // committed no key, still need their bytes archived.
     if (!cached.objectKey) {
       content =
-        (await archiveLegacyVariant(prisma, cached, fetched.bytes, {
+        (await archiveLegacyVariant(prisma, cached, pdfBytes, {
           putPdf: options.putPdf,
         })) ?? cached;
     }
+    pdfBytes = null;
     if (!cached.isLatest)
       content = await promoteDocumentVariant(prisma, referenceId, cached.id);
   }
