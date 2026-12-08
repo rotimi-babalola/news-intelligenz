@@ -141,12 +141,48 @@
     "retry": "Try again",
     "followUp": {
       "heading": "Ask another question",
+      "pinnedHeading": "Ask a follow-up",
+      "pinnedEyebrow": "03 / FOLLOW-UPS",
+      "pinnedScope": {
+        "one": "Pinned to this proceeding. Follow-ups stay in this tab only and are not stored if you reload.",
+        "other": "Pinned to these {count} proceedings. Follow-ups stay in this tab only and are not stored if you reload."
+      },
       "label": "Your question",
+      "pinnedLabel": "Your follow-up question",
       "placeholder": "Type your question",
+      "pinnedPlaceholder": "Ask a follow-up about this proceeding",
       "submit": "Ask",
       "help": "Ask in German or English. Every supported claim links to its source.",
       "asking": "Asking…",
-      "askingStatus": "Searching the stored records…"
+      "askingStatus": "Searching the stored records…",
+      "checkingStatus": "Checking the pinned record and verifying whether this belongs to another proceeding…",
+      "turnLabel": "Follow-up {number}",
+      "reloadCleared": "Previous follow-ups were cleared on reload because this thread is not stored. Your first question and answer remain above.",
+      "dismiss": "Dismiss",
+      "switchPrompt": {
+        "heading": "This looks like another proceeding — switch?",
+        "body": "Your follow-up matches a different parliamentary record much more closely than what is pinned here. Nothing has been switched yet.",
+        "typeFallback": "Parliamentary proceeding",
+        "accept": "Switch to this proceeding",
+        "decline": {
+          "one": "Stay on current proceeding",
+          "other": "Stay on current proceedings"
+        }
+      },
+      "declinedReason": {
+        "one": "Checked the pinned proceeding because you chose to stay on it instead of switching to “{title}”.",
+        "other": "Checked the pinned proceedings because you chose to stay on them instead of switching to “{title}”."
+      },
+      "errors": {
+        "empty": "Enter a follow-up question first.",
+        "network": "The follow-up could not be sent right now. Try again.",
+        "invalid_request": "Enter a question of up to 1,000 characters.",
+        "forbidden": "Follow-ups are only available from this local page.",
+        "proceeding_missing": "The pinned proceeding record is missing; no follow-up answer can be offered.",
+        "proceeding_not_found": "The pinned proceeding could not be found. Try asking a new question.",
+        "search_failed": "The search is unavailable right now. Try again.",
+        "generation_failed": "The follow-up answer could not be generated. Try again."
+      }
     },
     "footer": "Plain-language answers from official parliamentary records. Not a complete account of German parliamentary activity.",
     "noMatch": "No proceeding matched this question.",

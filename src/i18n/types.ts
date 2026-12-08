@@ -1,3 +1,5 @@
+import { FOLLOW_UP_API_ERROR_CODES } from "../reader/follow-up";
+
 export type Locale = "en" | "de";
 
 export const LOCALES = ["en", "de"] as const;
@@ -17,3 +19,11 @@ export const ERROR_CODES = [
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const FOLLOW_UP_ERROR_CODES = [
+  "empty",
+  "network",
+  ...FOLLOW_UP_API_ERROR_CODES,
+] as const;
+
+export type FollowUpErrorCode = (typeof FOLLOW_UP_ERROR_CODES)[number];
