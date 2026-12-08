@@ -23,10 +23,13 @@ from the pending jobs; replaying a settled run returns the stored row.
   before claiming, so recovery is the same whichever entry point runs.
 - Attempt history is durable in `job_attempts`; the job row keeps the last
   error for inspection.
-- `attempts` is append-only. A deliberate retry raises `max_attempts` by its
-  current value (`retryExhausted`) and never resets the counter, because each
-  claim inserts `job_attempts` at `attempts + 1`; resetting the counter
-  collides with existing attempt rows.
+- `attempts` is append-only for executed attempts. A deliberate retry raises
+  `max_attempts` by its current value (`retryExhausted`) and never resets the
+  counter, because each claim inserts `job_attempts` at `attempts + 1`;
+  resetting the counter collides with existing attempt rows. The one exception
+  is `releaseClaimedJobs`, which returns unattempted batch siblings to
+  `pending`/`retrying` by decrementing `attempts` and deleting that claim's
+  unfinished `job_attempts` row in one atomic CTE.
 
 ## Rate limits
 

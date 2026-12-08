@@ -129,6 +129,28 @@ function claimBatchSql(available: string, filterClause: string) {
   SELECT * FROM claimed`;
 }
 
+async function claimReady(
+  client: PrismaClient | Prisma.TransactionClient,
+  readySql: string,
+  params: unknown[],
+) {
+  return (await client.$queryRawUnsafe(readySql, ...params)) as ClaimedJob[];
+}
+
+async function claimExpired(
+  client: PrismaClient | Prisma.TransactionClient,
+  expiredSql: string,
+  params: unknown[],
+  limit: number,
+) {
+  const expiredParams = [...params];
+  expiredParams[2] = limit;
+  return (await client.$queryRawUnsafe(
+    expiredSql,
+    ...expiredParams,
+  )) as ClaimedJob[];
+}
+
 export async function claimJobs(
   prisma: PrismaClient,
   workerId: string,
@@ -150,39 +172,28 @@ export async function claimJobs(
   );
 
   // Hot path for runner passes that already reclaimed stale leases: one SQL
-  // round trip when ready work fills the batch. Only fall back to exhausting
-  // and reclaiming expired leases if ready work came up short.
+  // round trip whenever any ready work exists. If no ready work remains, fall
+  // back to an atomic exhaust + reclaim pass so partial ready claims can never
+  // be orphaned if a follow-up query fails.
   if (options.skipExhaustCheck) {
-    const ready = (await prisma.$queryRawUnsafe(
-      readySql,
-      ...params,
-    )) as ClaimedJob[];
-    if (ready.length >= count) return ready;
-    await exhaustExpiredClaims(prisma);
-    const remaining = count - ready.length;
-    const expiredParams = [...params];
-    expiredParams[2] = remaining;
-    const reclaimed = (await prisma.$queryRawUnsafe(
-      expiredSql,
-      ...expiredParams,
-    )) as ClaimedJob[];
-    return reclaimed.length ? [...ready, ...reclaimed] : ready;
+    const ready = await claimReady(prisma, readySql, params);
+    if (ready.length > 0) return ready;
+    return prisma.$transaction(async (tx) => {
+      await exhaustExpiredClaims(tx);
+      return claimExpired(tx, expiredSql, params, count);
+    });
   }
 
   return prisma.$transaction(async (tx) => {
     await exhaustExpiredClaims(tx);
-    const ready = (await tx.$queryRawUnsafe(
-      readySql,
-      ...params,
-    )) as ClaimedJob[];
+    const ready = await claimReady(tx, readySql, params);
     if (ready.length >= count) return ready;
-    const remaining = count - ready.length;
-    const expiredParams = [...params];
-    expiredParams[2] = remaining;
-    const reclaimed = (await tx.$queryRawUnsafe(
+    const reclaimed = await claimExpired(
+      tx,
       expiredSql,
-      ...expiredParams,
-    )) as ClaimedJob[];
+      params,
+      count - ready.length,
+    );
     return reclaimed.length ? [...ready, ...reclaimed] : ready;
   });
 }
