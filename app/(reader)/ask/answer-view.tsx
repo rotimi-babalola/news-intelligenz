@@ -2,9 +2,8 @@ import type { AskMessages } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
-import { AnswerBody } from "./answer-body";
+import { AnswerSections, answerSummaryBadge } from "./answer-sections";
 import { CollapsibleSection } from "./collapsible-section";
-import { Outcome, presentationFor } from "./outcome";
 
 type AnswerViewProps = {
   answer: ReaderGroupedAnswer;
@@ -17,20 +16,7 @@ type AnswerViewProps = {
 // page; with several, the same blocks repeat under the proceeding title so a
 // mixed set never collapses into one page-wide badge.
 export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
-  const [first] = answer.sections;
-  const uniform =
-    first !== undefined &&
-    answer.sections.every((section) => section.reason === first.reason);
-  // The design's page badge is the answer status. Reasons become badges only
-  // when a multi-proceeding page mixes them.
-  const pageBadge =
-    uniform &&
-    answer.status === "partial" &&
-    presentationFor(first.reason).showsPagePartialBadge
-      ? messages.answer.badges.partial
-      : null;
-  const grouped = answer.sections.length > 1;
-
+  const pageBadge = answerSummaryBadge(answer, messages);
   const claimCount = answer.sections.reduce(
     (total, section) =>
       total +
@@ -59,46 +45,14 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
       collapseLabel={messages.actions.collapse}
       expandLabel={messages.actions.expand}
     >
-      {answer.sections.length ? (
-        answer.sections.map((section) => {
-          const badgeKey = uniform
-            ? null
-            : presentationFor(section.reason).sectionBadge;
-          const sectionBadge = badgeKey
-            ? messages.answer.badges[badgeKey]
-            : null;
-          return (
-            <article
-              key={section.proceeding.apiId}
-              className={styles.answerBody}
-            >
-              {grouped ? (
-                <header className={styles.answerProceeding}>
-                  <h3 className={styles.answerProceedingTitle} lang="de">
-                    {section.proceeding.title ?? section.proceeding.apiId}
-                  </h3>
-                  {sectionBadge ? (
-                    <span className={styles.badge}>{sectionBadge}</span>
-                  ) : null}
-                </header>
-              ) : null}
-
-              <AnswerBody
-                answer={section.answer}
-                reason={section.reason}
-                messages={messages}
-                documentUrl={section.proceeding.documentUrl}
-                retryHref={retryHref}
-                grouped={grouped}
-              />
-            </article>
-          );
-        })
-      ) : (
-        <Outcome reason="abstain" messages={messages} actionHref="#follow-up" />
-      )}
-
-      <p className={styles.boundary}>{messages.answer.boundary}</p>
+      <AnswerSections
+        answer={answer}
+        messages={messages}
+        baseHeadingLevel={3}
+        sectionElement="article"
+        abstainHref="#follow-up"
+        retryHref={retryHref}
+      />
     </CollapsibleSection>
   );
 }

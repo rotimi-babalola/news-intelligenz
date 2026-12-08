@@ -16,18 +16,32 @@ type OutcomeReason =
 
 type BadgeKey = keyof AskMessages["answer"]["badges"];
 
+export type HeadingLevel = 3 | 4 | 5;
+
 type SectionPresentation = {
-  outcome: { reason: OutcomeReason; actionHref?: string } | null;
+  outcome: {
+    reason: OutcomeReason;
+    actionHref?: string;
+    retryable?: boolean;
+  } | null;
   sectionBadge: BadgeKey | null;
   showsPagePartialBadge: boolean;
   hidesClaims: boolean;
 };
 
 // Every view decision derived from a section reason lives here so AnswerBody
-// and AnswerView stay free of per-reason switches.
+// and AnswerSections stay free of per-reason switches.
 export function presentationFor(
   reason: SectionReason,
-  { documentUrl, retryHref }: { documentUrl?: string; retryHref?: string } = {},
+  {
+    documentUrl,
+    retryHref,
+    abstainHref = "#follow-up",
+  }: {
+    documentUrl?: string;
+    retryHref?: string;
+    abstainHref?: string;
+  } = {},
 ): SectionPresentation {
   switch (reason) {
     case "answered":
@@ -47,7 +61,7 @@ export function presentationFor(
       };
     case "abstain":
       return {
-        outcome: { reason, actionHref: "#follow-up" },
+        outcome: { reason, actionHref: abstainHref },
         sectionBadge: null,
         showsPagePartialBadge: true,
         hidesClaims: true,
@@ -69,7 +83,7 @@ export function presentationFor(
     case "generation_failed":
     case "provider_busy":
       return {
-        outcome: { reason, actionHref: retryHref },
+        outcome: { reason, actionHref: retryHref, retryable: true },
         sectionBadge: reason,
         showsPagePartialBadge: false,
         hidesClaims: false,
@@ -81,25 +95,38 @@ type OutcomeProps = {
   reason: OutcomeReason;
   messages: AskMessages;
   actionHref?: string;
-  // A section outcome under a proceeding title sits one level deeper.
-  headingLevel?: 3 | 4;
+  onAction?: () => void;
+  actionDisabled?: boolean;
+  // A section outcome under a proceeding or turn title sits deeper in the outline.
+  headingLevel?: HeadingLevel;
 };
 
 export function Outcome({
   reason,
   messages,
   actionHref,
+  onAction,
+  actionDisabled = false,
   headingLevel = 3,
 }: OutcomeProps) {
   const copy = messages.answer.outcomes[reason];
   const action = "action" in copy ? copy.action : undefined;
-  const Heading = headingLevel === 4 ? "h4" : "h3";
+  const Heading = headingLevel === 5 ? "h5" : headingLevel === 4 ? "h4" : "h3";
 
   return (
     <div className={styles.outcome}>
       <Heading className={styles.outcomeTitle}>{copy.heading}</Heading>
       <p className={styles.outcomeBody}>{copy.body}</p>
-      {actionHref && action ? (
+      {action && onAction ? (
+        <button
+          type="button"
+          className={styles.outcomeAction}
+          onClick={onAction}
+          disabled={actionDisabled}
+        >
+          {action}
+        </button>
+      ) : action && actionHref ? (
         <Link className={styles.outcomeAction} href={actionHref}>
           {action}
           <ArrowUpRight className={shell.icon} />

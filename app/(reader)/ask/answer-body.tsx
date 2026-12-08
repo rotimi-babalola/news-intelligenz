@@ -3,7 +3,7 @@ import type { ReaderAnswer } from "../../../src/reader/answer";
 import type { SectionReason } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { ClaimCard } from "./claim-card";
-import { Outcome, presentationFor } from "./outcome";
+import { Outcome, presentationFor, type HeadingLevel } from "./outcome";
 
 type AnswerBodyProps = {
   answer: ReaderAnswer;
@@ -13,7 +13,11 @@ type AnswerBodyProps = {
   documentUrl?: string;
   // Reloads the page to generate this section again.
   retryHref?: string;
-  grouped: boolean;
+  // In-place retry callback for client-rendered follow-up turns.
+  onRetry?: () => void;
+  retryDisabled?: boolean;
+  abstainHref?: string;
+  headingLevel: HeadingLevel;
 };
 
 export function AnswerBody({
@@ -22,12 +26,15 @@ export function AnswerBody({
   messages,
   documentUrl,
   retryHref,
-  grouped,
+  onRetry,
+  retryDisabled = false,
+  abstainHref,
+  headingLevel,
 }: AnswerBodyProps) {
-  const headingLevel = grouped ? 4 : 3;
   const { outcome, hidesClaims } = presentationFor(reason, {
     documentUrl,
     retryHref,
+    abstainHref,
   });
   const claims = hidesClaims
     ? []
@@ -44,6 +51,8 @@ export function AnswerBody({
           reason={outcome.reason}
           messages={messages}
           actionHref={outcome.actionHref}
+          onAction={outcome.retryable ? onRetry : undefined}
+          actionDisabled={retryDisabled}
           headingLevel={headingLevel}
         />
       ) : null}
@@ -66,7 +75,7 @@ export function AnswerBody({
         allowLimitation={!outcome}
         messages={messages}
         startIndex={claims.length + 1}
-        grouped={grouped}
+        headingLevel={headingLevel}
       />
     </>
   );
@@ -77,16 +86,17 @@ function Unknown({
   allowLimitation,
   messages,
   startIndex,
-  grouped,
+  headingLevel,
 }: {
   answer: ReaderAnswer;
   allowLimitation: boolean;
   messages: AskMessages;
   startIndex: number;
-  grouped: boolean;
+  headingLevel: HeadingLevel;
 }) {
-  const Heading = grouped ? "h4" : "h3";
-  const Subheading = grouped ? "h5" : "h4";
+  const Heading = headingLevel === 5 ? "h5" : headingLevel === 4 ? "h4" : "h3";
+  const Subheading =
+    headingLevel === 5 ? "h6" : headingLevel === 4 ? "h5" : "h4";
   const unresolved = answer.unresolved ?? [];
   const missing = answer.missing ?? [];
   // Record-level outcomes already state their own gap in the card above;
