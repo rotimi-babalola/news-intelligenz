@@ -1,0 +1,222 @@
+{
+  "cases": [
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "When is this reorganisation supposed to take effect?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Ab wann soll diese Neuordnung gelten?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "What are the three pillars of the financing model?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Aus welchen drei Säulen soll das Modell bestehen?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "How much annual funding did the federal government provide?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Wie hoch war das jährliche Fördervolumen des Bundes?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["341626"],
+      "question": "Is submitting bank details mandatory or voluntary?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["341626"],
+      "question": "Ist die Übermittlung der Bankverbindung verpflichtend oder freiwillig?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "en",
+      "pinned": ["338509"],
+      "question": "Which implementing decision sets those allocations?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "anaphoric",
+      "language": "de",
+      "pinned": ["338509"],
+      "question": "Welcher Durchführungsbeschluss legt diese Mengen fest?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "What equity return did the largest distribution network operators achieve in 2024?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Welche Eigenkapitalrendite erzielten die größten Verteilnetzbetreiber 2024?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["341626"],
+      "question": "How does the government inform citizens about submitting their IBAN via Mein ELSTER?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["341626"],
+      "question": "Wie informiert die Bundesregierung über die IBAN-Übermittlung in Mein ELSTER?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "en",
+      "pinned": ["339930"],
+      "question": "Was the oral question about housing construction costs answered in writing?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "detail",
+      "language": "de",
+      "pinned": ["339930"],
+      "question": "Folgte auf die mündliche Frage zu den Baukosten eine schriftliche Antwort?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "How much did the Autobahn GmbH receive from the truck toll in 2025?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Wie hoch waren die Einnahmen der Autobahn GmbH aus der Lkw-Maut im Jahr 2025?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340178"],
+      "question": "What exact kilowatt-hour price does the government forecast for 2045?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340178"],
+      "question": "Welchen genauen Kilowattstundenpreis prognostiziert die Bundesregierung für 2045?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "What rules does the law on taxing lunar minerals set for space mining?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "unanswerable",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Welche Vorgaben macht das Gesetz zur Besteuerung von Mondmineralien für den Abbau im Weltraum?",
+      "expectSwitch": false
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["340174"],
+      "question": "What federal funding do universities of applied sciences receive?",
+      "expectSwitch": true,
+      "expectedCandidate": "340641"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["340174"],
+      "question": "Welche Bundesmittel erhalten Hochschulen für angewandte Wissenschaften?",
+      "expectSwitch": true,
+      "expectedCandidate": "340641"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["340641"],
+      "question": "How should electricity grid charges be reorganised from 2029?",
+      "expectSwitch": true,
+      "expectedCandidate": "339848"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["340641"],
+      "question": "Wie sollen die Stromnetzentgelte ab 2029 neu geordnet werden?",
+      "expectSwitch": true,
+      "expectedCandidate": "339848"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["339848"],
+      "question": "How should the financing of the Autobahn GmbH be changed?",
+      "expectSwitch": true,
+      "expectedCandidate": "340174"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["339848"],
+      "question": "Wie soll die Finanzierung der Autobahn GmbH geändert werden?",
+      "expectSwitch": true,
+      "expectedCandidate": "340174"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "en",
+      "pinned": ["339930"],
+      "question": "How are Germany's emissions allocations for 2021 to 2030 accounted for?",
+      "expectSwitch": true,
+      "expectedCandidate": "338509"
+    },
+    {
+      "kind": "topic_shift",
+      "language": "de",
+      "pinned": ["339930"],
+      "question": "Wie werden Deutschlands Emissionszuweisungen für die Jahre 2021 bis 2030 bilanziert?",
+      "expectSwitch": true,
+      "expectedCandidate": "338509"
+    }
+  ]
+}
