@@ -2,32 +2,54 @@ import type {
   ParliamentaryEntity,
   Prisma,
 } from "../../generated/prisma/client";
+import { qualifiedTable } from "../../db";
 import type { Client } from "./client";
 
-export function upsertDipCandidate(
+export function upsertDipCandidates(
   client: Client,
-  runId: string,
-  itemIndex: number,
-  metadata: Prisma.InputJsonValue,
-  errors: string[],
+  rows: {
+    runId: string;
+    itemIndex: number;
+    metadata: Prisma.InputJsonValue;
+    errors: string[];
+  }[],
 ) {
-  return client.candidate.upsert({
-    where: { runId_itemIndex: { runId, itemIndex } },
-    create: { runId, itemIndex, metadata, errors },
-    update: { metadata, errors },
-  });
+  if (!rows.length) return Promise.resolve(0);
+  // Deduplicate by (runId, itemIndex) keeping the last entry so ON CONFLICT
+  // DO UPDATE never hits the same key twice in one command.
+  const deduped = new Map<
+    string,
+    {
+      runId: string;
+      itemIndex: number;
+      metadata: Prisma.InputJsonValue;
+      errors: string[];
+    }
+  >();
+  for (const row of rows) deduped.set(`${row.runId}\0${row.itemIndex}`, row);
+  const items = [...deduped.values()];
+  return client.$executeRawUnsafe(
+    `INSERT INTO ${qualifiedTable("candidates")} (run_id, item_index, metadata, errors)
+     SELECT t.run_id, t.item_index, t.metadata::jsonb, t.errors::jsonb
+     FROM unnest($1::text[], $2::int[], $3::text[], $4::text[])
+       AS t(run_id, item_index, metadata, errors)
+     ON CONFLICT (run_id, item_index)
+     DO UPDATE SET metadata = EXCLUDED.metadata, errors = EXCLUDED.errors`,
+    items.map((item) => item.runId),
+    items.map((item) => item.itemIndex),
+    items.map((item) => JSON.stringify(item.metadata)),
+    items.map((item) => JSON.stringify(item.errors)),
+  );
 }
 
-export function upsertParliamentaryDiscovery(
+export function insertParliamentaryDiscoveries(
   client: Client,
-  runId: string,
-  entity: ParliamentaryEntity,
-  apiId: string,
+  rows: { runId: string; entity: ParliamentaryEntity; apiId: string }[],
 ) {
-  return client.parliamentaryDiscovery.upsert({
-    where: { runId_entity_apiId: { runId, entity, apiId } },
-    create: { runId, entity, apiId },
-    update: {},
+  if (!rows.length) return Promise.resolve({ count: 0 });
+  return client.parliamentaryDiscovery.createMany({
+    data: rows,
+    skipDuplicates: true,
   });
 }
 

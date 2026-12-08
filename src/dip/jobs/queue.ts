@@ -1,5 +1,10 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { enqueueJob, jobRow, retryExhausted } from "../../jobs/index";
+import {
+  enqueueJob,
+  jobRow,
+  retryExhausted,
+  type EnqueueSpec,
+} from "../../jobs/index";
 import {
   EMBED_JOB_BATCH_SIZE,
   EMBED_PROCEEDING,
@@ -51,32 +56,6 @@ export function enqueueRecordReindex(
   });
 }
 
-export function enqueueProceedingEmbedding(
-  tx: Prisma.TransactionClient,
-  input: {
-    runId: string;
-    itemIndex: number;
-    electoralTerm: number;
-    apiId: string;
-    versionNo: number;
-  },
-) {
-  return enqueueJob(tx, proceedingEmbeddingIdentity(input));
-}
-
-export function enqueueStepEmbedding(
-  tx: Prisma.TransactionClient,
-  input: {
-    runId: string;
-    itemIndex: number;
-    electoralTerm: number;
-    apiId: string;
-    versionNo: number;
-  },
-) {
-  return enqueueJob(tx, stepEmbeddingIdentity(input));
-}
-
 export function enqueueDocumentProcessing(
   tx: Prisma.TransactionClient,
   input: {
@@ -90,6 +69,17 @@ export function enqueueDocumentProcessing(
   },
 ) {
   return enqueueJob(tx, documentProcessingIdentity(input));
+}
+
+export function enqueueJobsBatch(
+  db: PrismaClient | Prisma.TransactionClient,
+  specs: EnqueueSpec[],
+) {
+  if (!specs.length) return Promise.resolve({ count: 0 });
+  return db.processingJob.createMany({
+    data: specs.map(jobRow),
+    skipDuplicates: true,
+  });
 }
 
 // Bulk backfills create thousands of jobs; one insert per batch keeps the

@@ -5,15 +5,15 @@
 export const DIP_API_BASE_URL = "https://search.dip.bundestag.de/api/v1";
 export const VORGANG_ENDPOINT = "/vorgang";
 export const STEPS_ENDPOINT = "/vorgangsposition";
-// Serialises collection writes across concurrent runs for one source.
-export const DIP_INTAKE_LOCK_ID = 8135421;
 
 // Collection
 export const DEFAULT_ELECTORAL_TERMS = [21, 20];
 export const LOCAL_PROCEEDING_CAP = 1000;
 export const PAGE_FETCH_ATTEMPTS = 3;
-export const PAGE_WRITE_BATCH_SIZE = 5;
+export const PAGE_WRITE_BATCH_SIZE = 100;
 export const STEP_FILTER_BATCH = 50;
+export const DIP_SYNC_CONCURRENCY = 4;
+export const DIP_PARENT_FETCH_CONCURRENCY = 6;
 // PDF background queue: documents dated in the previous 14 days.
 export const HOT_DOCUMENT_MS = 14 * 24 * 60 * 60 * 1000;
 export const SYNC_OVERLAP_MS = 6 * 60 * 60 * 1000;
@@ -23,6 +23,8 @@ export const SYNC_OVERLAP_MS = 6 * 60 * 60 * 1000;
 // shape peaks at 2.5x the source size, so this bound tracks the 2 GB cron plan
 // rather than a guess. Re-measure before raising it with the plan.
 export const MAX_PDF_BYTES = 600_000_000;
+export const DOCUMENT_MEMORY_BUDGET_BYTES = 200_000_000;
+export const DOCUMENT_DRAIN_CONCURRENCY = 10;
 export const PDF_FETCH_TIMEOUT_MS = 30_000;
 export const DOCUMENT_BACKFILL_BATCH_SIZE = 100;
 export const DOCUMENT_CHUNK_SIZE = 1200;
@@ -89,6 +91,11 @@ export const EMBED_DOCUMENT = "embed_document";
 export const PROCESS_DOCUMENT = "process_document";
 export const ON_DEMAND_PRIORITY = 10;
 export const EMBED_JOB_BATCH_SIZE = 500;
+export const EMBEDDING_BATCH_SIZE = 100;
+export const EMBEDDING_OLLAMA_BATCH_SIZE = 32;
+export const EMBEDDING_BATCH_MAX_CHARS = 240_000;
+export const EMBEDDING_VOYAGE_BATCH_MAX_CHARS = 180_000;
+export const EMBEDDING_DRAIN_CONCURRENCY = 6;
 export const REINDEX_PAGE_SIZE = 500;
 export const REINDEX_DOCUMENT_PAGE_SIZE = 100;
 

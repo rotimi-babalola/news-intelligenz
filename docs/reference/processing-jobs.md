@@ -23,10 +23,13 @@ from the pending jobs; replaying a settled run returns the stored row.
   before claiming, so recovery is the same whichever entry point runs.
 - Attempt history is durable in `job_attempts`; the job row keeps the last
   error for inspection.
-- `attempts` is append-only. A deliberate retry raises `max_attempts` by its
-  current value (`retryExhausted`) and never resets the counter, because each
-  claim inserts `job_attempts` at `attempts + 1`; resetting the counter
-  collides with existing attempt rows.
+- `attempts` is append-only for executed attempts. A deliberate retry raises
+  `max_attempts` by its current value (`retryExhausted`) and never resets the
+  counter, because each claim inserts `job_attempts` at `attempts + 1`;
+  resetting the counter collides with existing attempt rows. The one exception
+  is `releaseClaimedJobs`, which returns unattempted batch siblings to
+  `pending`/`retrying` by decrementing `attempts` and deleting that claim's
+  unfinished `job_attempts` row in one atomic CTE.
 
 ## Rate limits
 
@@ -86,14 +89,16 @@ cron jobs have no disk for the file path to use.
 
 ## Drain schedule
 
-`news-intelligenz-pdf-emb-cron` runs `pnpm drain:dip` every 15 minutes on a
-`1c-2g` cron. Its behaviour comes from environment variables, not the repo:
+`news-intelligenz-pdf-emb-cron` runs `node dist/scripts/drain-dip.js` (or `pnpm drain:dip`) every 15 minutes on a `1c-2g` cron. Documents drain concurrently through a single persistent PyMuPDF worker behind a 200 MB in-flight byte budget (so small Drucksachen run in parallel while a 275 MB mega-PDF still runs solo within the 2 GB memory ceiling). Embeddings drain in concurrent batched provider requests (default 100 inputs per request, 6 concurrent batches for hosted providers; Ollama stays serial at 32 inputs per request) with bulk database reads, inserts and job settlement. Its behaviour comes from environment variables, not the repo:
 
-| Variable                     | Value | Effect                                                   |
-| ---------------------------- | ----- | -------------------------------------------------------- |
-| `DIP_DOCUMENT_DRAIN_CAP`     | 200   | document jobs per run (~3 minutes of work)               |
-| `DIP_EMBEDDING_DRAIN_CAP`    | 2000  | embedding jobs per run (about 7 minutes, 8,000 per hour) |
-| `DIP_EMBEDDING_REINDEX_ONLY` | unset | set to `1` to drain only reindex work                    |
+| Variable                          | Default | Effect                                                                |
+| --------------------------------- | ------- | --------------------------------------------------------------------- |
+| `DIP_DOCUMENT_DRAIN_CAP`          | 100     | document jobs per run (production sets 200)                           |
+| `DIP_EMBEDDING_DRAIN_CAP`         | 500     | embedding jobs per run (production sets 2000)                         |
+| `DIP_DOCUMENT_DRAIN_CONCURRENCY`  | 10      | concurrent document workers (still bounded by the 200 MB byte gate)   |
+| `DIP_EMBEDDING_DRAIN_CONCURRENCY` | 6       | concurrent embedding batches (hosted providers; Ollama defaults to 1) |
+| `DIP_EMBEDDING_BATCH_SIZE`        | 100     | inputs per embedding provider request (Ollama defaults to 32)         |
+| `DIP_EMBEDDING_REINDEX_ONLY`      | unset   | set to `1` to drain only reindex work                                 |
 
 The script exits non-zero when a job is retrying, or when a job exhausted for a
 reason other than a permanent source failure. Permanent exhaustion is counted

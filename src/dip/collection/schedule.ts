@@ -74,17 +74,22 @@ function parseDate(raw: string, name: string): Date {
   return value;
 }
 
+export function parseOptionalPositiveInt(
+  name: string,
+  raw: string | undefined,
+): number | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1)
+    throw new Error(`${name} must be a positive integer, got "${raw}"`);
+  return parsed;
+}
+
 // Unset means no cap, matching the deployed collector. A set value must be a
 // positive integer so a typo never caps collection at zero.
 export function parseProceedingCap(
   raw: string | undefined,
 ): number | undefined {
-  const value = raw?.trim();
-  if (!value) return undefined;
-  const cap = Number(value);
-  if (!Number.isInteger(cap) || cap < 1)
-    throw new Error(
-      `DIP_PROCEEDING_CAP must be a positive integer, got "${raw}"`,
-    );
-  return cap;
+  return parseOptionalPositiveInt("DIP_PROCEEDING_CAP", raw);
 }

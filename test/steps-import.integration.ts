@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectVorgang } from "../src/dip/collection/proceedings.js";
+import { PAGE_WRITE_BATCH_SIZE } from "../src/dip/constants.js";
 import { qualifiedTable } from "../src/db.js";
 import {
   collectSteps,
@@ -179,8 +180,10 @@ test("large step pages persist references and candidate indexes across batches",
 test("retry credits steps and parents committed before a later batch fails", async () => {
   const prisma = await isolatedDatabase();
   const table = qualifiedTable("proceeding_steps");
+  const total = PAGE_WRITE_BATCH_SIZE + 1;
+  const failingStepId = String(701500 + PAGE_WRITE_BATCH_SIZE);
   await prisma.$executeRawUnsafe(
-    `ALTER TABLE ${table} ADD CONSTRAINT fail_step_six CHECK (api_id <> '701505')`,
+    `ALTER TABLE ${table} ADD CONSTRAINT fail_after_first_batch CHECK (api_id <> '${failingStepId}')`,
   );
   const options = {
     runId: "dip-steps-batch-retry",
@@ -188,7 +191,7 @@ test("retry credits steps and parents committed before a later batch fails", asy
     followStoredParents: true,
     fetchPage: fakeSteps({
       start: {
-        documents: Array.from({ length: 6 }, (_, i) =>
+        documents: Array.from({ length: total }, (_, i) =>
           step(String(701500 + i), String(340135 + i)),
         ),
         next: "",
@@ -203,22 +206,25 @@ test("retry credits steps and parents committed before a later batch fails", asy
       aktualisiert: "2026-10-09T13:24:22+02:00",
     }),
   };
-  await assert.rejects(collectSteps(prisma, options), /fail_step_six/);
-  assert.equal(await prisma.proceedingVersion.count(), 5);
-  assert.equal(await prisma.proceedingStepVersion.count(), 5);
+  await assert.rejects(collectSteps(prisma, options), /fail_after_first_batch/);
+  assert.equal(await prisma.proceedingVersion.count(), PAGE_WRITE_BATCH_SIZE);
+  assert.equal(
+    await prisma.proceedingStepVersion.count(),
+    PAGE_WRITE_BATCH_SIZE,
+  );
   assert.equal(
     (await prisma.run.findUniqueOrThrow({ where: { id: options.runId } }))
       .validCount,
-    5,
+    PAGE_WRITE_BATCH_SIZE,
   );
 
   await prisma.$executeRawUnsafe(
-    `ALTER TABLE ${table} DROP CONSTRAINT fail_step_six`,
+    `ALTER TABLE ${table} DROP CONSTRAINT fail_after_first_batch`,
   );
   const retried = await collectSteps(prisma, options);
-  assert.equal(retried.valid, 6);
-  assert.equal(retried.versionsAdded, 12);
-  assert.equal(retried.backfilled, 6);
+  assert.equal(retried.valid, total);
+  assert.equal(retried.versionsAdded, total * 2);
+  assert.equal(retried.backfilled, total);
   await prisma.$disconnect();
 });
 

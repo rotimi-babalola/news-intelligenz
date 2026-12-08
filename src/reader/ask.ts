@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../generated/prisma/client";
+import { mapConcurrent } from "../concurrency";
 import { PROCEEDING_SELECTION_LIMIT } from "../dip/constants";
 import {
   generateProceedingBrief,
@@ -111,26 +112,6 @@ type GenerateBrief = (request: BriefRequest) => Promise<ProceedingBrief>;
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per
 // match; results keep the input order.
-async function mapConcurrent<T, R>(
-  items: T[],
-  limit: number,
-  run: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      while (next < items.length) {
-        const index = next++;
-        results[index] = await run(items[index] as T);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return results;
-}
-
 const BRIEF_CONCURRENCY = 3;
 
 // Generate one brief per included proceeding and assemble the grouped reader
