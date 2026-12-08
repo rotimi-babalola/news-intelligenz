@@ -2,13 +2,11 @@ import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   countProceedingsByTerm,
-  findProceeding,
-  upsertDipCandidate,
-  upsertParliamentaryDiscovery,
+  insertParliamentaryDiscoveries,
+  upsertDipCandidates,
 } from "../db/index";
 import {
   DIP_API_BASE_URL,
-  DIP_INTAKE_LOCK_ID,
   PAGE_WRITE_BATCH_SIZE,
   VORGANG_ENDPOINT,
 } from "../constants";
@@ -20,7 +18,10 @@ import type {
   StoredDoc,
 } from "./types";
 import { toStored } from "./normalize";
-import { captureProceedingVersion } from "./versions";
+import {
+  captureProceedingVersions,
+  findProceedingsWithLatestVersion,
+} from "./versions";
 
 export type {
   CollectVorgangOptions,
@@ -35,68 +36,92 @@ export type {
 // independently and never hold the checkpoint open.
 
 // Shared with step collection for missing-parent backfill: stores one page of
-// validated proceedings idempotently, honoring the local cap.
+// validated proceedings idempotently in bulk set-based writes, honoring the
+// local cap.
 export async function storeProceedingPage(
   tx: Prisma.TransactionClient,
   runId: string,
   stored: StoredDoc[],
   cap: number | undefined,
 ) {
-  let versionsAdded = 0;
-  let capped = 0;
-  // The page transaction holds the intake advisory lock, so one count per
-  // term per page stays exact across concurrent same-run writers.
+  if (!stored.length)
+    return { versionsAdded: 0, capped: 0, cappedIds: new Set<string>() };
+
+  const existing = await findProceedingsWithLatestVersion(
+    tx,
+    stored.map(({ doc }) => doc.id),
+  );
+  // The page transaction holds the scope advisory lock, so one count per
+  // term per page stays exact across concurrent same-scope writers.
   const remainingByTerm = new Map<number, number>();
-  for (const { doc, raw, index } of stored) {
-    let remaining: number | null = null;
-    if (cap !== undefined) {
-      const cached = remainingByTerm.get(doc.wahlperiode);
-      if (cached !== undefined) {
-        remaining = cached;
-      } else {
-        const count = await countProceedingsByTerm(tx, doc.wahlperiode);
-        remaining = Math.max(0, cap - count);
-        remainingByTerm.set(doc.wahlperiode, remaining);
+  if (cap !== undefined) {
+    for (const term of new Set(stored.map(({ doc }) => doc.wahlperiode))) {
+      const count = await countProceedingsByTerm(tx, term);
+      remainingByTerm.set(term, Math.max(0, cap - count));
+    }
+  }
+
+  const kept: StoredDoc[] = [];
+  const plannedNewIds = new Set<string>();
+  const cappedIds = new Set<string>();
+  const candidateRows: Parameters<typeof upsertDipCandidates>[1] = [];
+  let capped = 0;
+
+  for (const item of stored) {
+    const known = existing.has(item.doc.id) || plannedNewIds.has(item.doc.id);
+    if (!known && cap !== undefined) {
+      const remaining = remainingByTerm.get(item.doc.wahlperiode) ?? 0;
+      if (remaining <= 0) {
+        capped += 1;
+        cappedIds.add(item.doc.id);
+        candidateRows.push({
+          runId,
+          itemIndex: item.index,
+          metadata: { endpoint: VORGANG_ENDPOINT, id: item.doc.id },
+          errors: [],
+        });
+        continue;
       }
+      remainingByTerm.set(item.doc.wahlperiode, remaining - 1);
+      plannedNewIds.add(item.doc.id);
     }
-    const known = await findProceeding(tx, doc.id);
-    if (!known && remaining === 0) {
-      capped += 1;
-      await upsertDipCandidate(
-        tx,
-        runId,
-        index,
-        { endpoint: VORGANG_ENDPOINT, id: doc.id },
-        [],
-      );
-      continue;
-    }
-    const outcome = await captureProceedingVersion(
-      tx,
-      runId,
-      { doc, raw, index },
-      known !== null,
-    );
-    if (outcome.created && remaining !== null)
-      remainingByTerm.set(doc.wahlperiode, remaining - 1);
+    kept.push(item);
+  }
+
+  const outcomes = await captureProceedingVersions(tx, runId, kept, existing);
+  let versionsAdded = 0;
+  const discoveryRows: Parameters<typeof insertParliamentaryDiscoveries>[1] =
+    [];
+
+  for (const item of kept) {
+    const outcome = outcomes.get(item)!;
     if (outcome.status === "duplicate") continue;
     if (outcome.status === "added") versionsAdded += 1;
-    await upsertDipCandidate(
-      tx,
+    candidateRows.push({
       runId,
-      index,
-      { endpoint: VORGANG_ENDPOINT, id: doc.id },
-      [],
-    );
-    await upsertParliamentaryDiscovery(tx, runId, "vorgang", doc.id);
+      itemIndex: item.index,
+      metadata: { endpoint: VORGANG_ENDPOINT, id: item.doc.id },
+      errors: [],
+    });
+    discoveryRows.push({
+      runId,
+      entity: "vorgang",
+      apiId: item.doc.id,
+    });
   }
-  return { versionsAdded, capped };
+
+  if (candidateRows.length) await upsertDipCandidates(tx, candidateRows);
+  if (discoveryRows.length)
+    await insertParliamentaryDiscoveries(tx, discoveryRows);
+
+  return { versionsAdded, capped, cappedIds };
 }
 
 export async function collectVorgang(
   prisma: PrismaClient,
   options: CollectVorgangOptions,
 ): Promise<CollectVorgangResult> {
+  const lockKey = `dip:${VORGANG_ENDPOINT}:${options.electoralTerm}`;
   const { backfilled: _backfilled, ...result } = await collectDipPages(
     prisma,
     VORGANG_ENDPOINT,
@@ -120,28 +145,25 @@ export async function collectVorgang(
           storedDocs.push(converted);
         }
       }
-      for (let i = 0; i < invalidDocs.length; i += PAGE_WRITE_BATCH_SIZE) {
+      if (invalidDocs.length) {
         await prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
-          for (const { index, error, id } of invalidDocs.slice(
-            i,
-            i + PAGE_WRITE_BATCH_SIZE,
-          )) {
-            await upsertDipCandidate(
-              tx,
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+          await upsertDipCandidates(
+            tx,
+            invalidDocs.map(({ index, error, id }) => ({
               runId,
-              index,
-              { endpoint: VORGANG_ENDPOINT, id },
-              [error],
-            );
-          }
+              itemIndex: index,
+              metadata: { endpoint: VORGANG_ENDPOINT, id },
+              errors: [error],
+            })),
+          );
         });
       }
       const counts = { versionsAdded: 0, capped: 0 };
       for (let i = 0; i < storedDocs.length; i += PAGE_WRITE_BATCH_SIZE) {
         const batch = await prisma.$transaction(
           async (tx) => {
-            await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
             return storeProceedingPage(
               tx,
               runId,
@@ -149,7 +171,7 @@ export async function collectVorgang(
               options.proceedingCap,
             );
           },
-          { timeout: 15_000 },
+          { timeout: 30_000 },
         );
         counts.versionsAdded += batch.versionsAdded;
         counts.capped += batch.capped;

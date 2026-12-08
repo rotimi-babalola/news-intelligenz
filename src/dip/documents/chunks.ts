@@ -16,6 +16,25 @@ const splitter = new RecursiveCharacterTextSplitter({
 export const splitDocumentPage = (text: string) =>
   splitter.splitText(text.trim());
 
+type BuiltDocumentChunk = {
+  pageNo: number;
+  chunkNo: number;
+  text: string;
+};
+
+export async function buildDocumentChunks(
+  pages: { pageNo: number; text: string }[],
+): Promise<BuiltDocumentChunk[]> {
+  const result: BuiltDocumentChunk[] = [];
+  for (const page of pages) {
+    const chunks = await splitDocumentPage(page.text);
+    for (const [index, text] of chunks.entries()) {
+      result.push({ pageNo: page.pageNo, chunkNo: index + 1, text });
+    }
+  }
+  return result;
+}
+
 export async function ensureDocumentChunks(
   prisma: PrismaClient | Prisma.TransactionClient,
   contentId: string,

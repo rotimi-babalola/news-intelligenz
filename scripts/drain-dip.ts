@@ -1,5 +1,5 @@
 import { database } from "../src/db.js";
-import { processNextDocument } from "../src/dip/documents/process.js";
+import { drainDocuments } from "../src/dip/documents/process.js";
 import { embeddingCost } from "../src/dip/search/embedding.js";
 import { drainDipEmbeddings } from "../src/dip/jobs/embedding.js";
 import { PermanentJobError } from "../src/jobs/index.js";
@@ -11,8 +11,24 @@ function cap(name: string, fallback: number) {
   return value;
 }
 
+function optionalPositiveInt(name: string) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1)
+    throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+
 const documentCap = cap("DIP_DOCUMENT_DRAIN_CAP", 100);
 const embeddingCap = cap("DIP_EMBEDDING_DRAIN_CAP", 500);
+const documentConcurrency = optionalPositiveInt(
+  "DIP_DOCUMENT_DRAIN_CONCURRENCY",
+);
+const embeddingConcurrency = optionalPositiveInt(
+  "DIP_EMBEDDING_DRAIN_CONCURRENCY",
+);
+const embeddingBatchSize = optionalPositiveInt("DIP_EMBEDDING_BATCH_SIZE");
 const prisma = database();
 try {
   const counts = {
@@ -22,21 +38,22 @@ try {
     exhausted: 0,
     permanent: 0,
   };
-  // Documents stay one call per job: the document cap is small, so the extra
-  // recovery pass per job costs seconds, and embeddings are where the time is.
-  for (let i = 0; i < documentCap; i++) {
-    const result = await processNextDocument(prisma, "cron-drain-documents", {
-      onExhausted: (_job, error) => {
-        if (error instanceof PermanentJobError) counts.permanent++;
-      },
-    });
-    if (result.status === "empty") break;
-    counts.documents++;
+  const documents = await drainDocuments(prisma, "cron-drain-documents", {
+    limit: documentCap,
+    concurrency: documentConcurrency,
+    onExhausted: (_job, error) => {
+      if (error instanceof PermanentJobError) counts.permanent++;
+    },
+  });
+  counts.documents = documents.length;
+  for (const result of documents) {
     if (result.status === "retrying") counts.retrying++;
     if (result.status === "exhausted") counts.exhausted++;
   }
   const embeddings = await drainDipEmbeddings(prisma, "cron-drain-embeddings", {
     limit: embeddingCap,
+    concurrency: embeddingConcurrency,
+    batchSize: embeddingBatchSize,
     reindexOnly: process.env.DIP_EMBEDDING_REINDEX_ONLY === "1",
   });
   counts.embeddings = embeddings.length;

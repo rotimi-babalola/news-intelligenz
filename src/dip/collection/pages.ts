@@ -2,11 +2,7 @@ import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { createRun, finalizeRun, findRun } from "../../run.repository";
 import { RateLimitedError, backoffMs } from "../../jobs/index";
 import { runIdSchema } from "../../validation";
-import {
-  DIP_INTAKE_LOCK_ID,
-  PAGE_FETCH_ATTEMPTS,
-  STEP_FILTER_BATCH,
-} from "../constants";
+import { PAGE_FETCH_ATTEMPTS, STEP_FILTER_BATCH } from "../constants";
 import {
   countProceedingsByTerm,
   countProceedingVersionsForRun,
@@ -14,7 +10,7 @@ import {
   findDipCheckpoint,
   upsertDipCheckpoint,
 } from "../db/index";
-import type { FetchVorgangPage, PageParams } from "./types";
+import type { FetchVorgangPage, PageParams, VorgangPage } from "./types";
 import { scopeInputHash } from "./normalize";
 
 // Terminal failures (bad request, unknown cursor semantics aside) never
@@ -115,8 +111,11 @@ export async function collectDipPages(
   if (options.scopeToStoredProceedings !== undefined)
     scope.scopeToStoredProceedings = options.scopeToStoredProceedings;
 
+  const runLockKey = `dip:run:${runId}`;
+  const checkpointLockKey = `dip:checkpoint:${endpoint}:${options.electoralTerm}`;
+
   const previousRun = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${runLockKey}, 0))`;
     const previous = await findRun(tx, runId);
     if (previous) {
       if (previous.inputHash !== hash || previous.feedId !== endpoint)
@@ -223,20 +222,25 @@ export async function collectDipPages(
       // dead cursor. A first-page failure has no cursor to blame and fails
       // fast.
       let restarted = false;
+      const fetchWithCursor = (nextCursor: string | undefined) =>
+        fetchPageWithRetry(
+          options.fetchPage,
+          {
+            wahlperiode: options.electoralTerm,
+            aktualisiertStart: options.updatedFrom?.toISOString(),
+            aktualisiertEnd: options.updatedTo?.toISOString(),
+            cursor: nextCursor,
+            ...(vorgangIds === undefined ? {} : { vorgangIds }),
+          },
+          retryDelayMs,
+        );
+      let pendingPage: Promise<VorgangPage> | null = fetchWithCursor(undefined);
+      pendingPage.catch(() => {});
+
       for (;;) {
-        let page;
+        let page: VorgangPage;
         try {
-          page = await fetchPageWithRetry(
-            options.fetchPage,
-            {
-              wahlperiode: options.electoralTerm,
-              aktualisiertStart: options.updatedFrom?.toISOString(),
-              aktualisiertEnd: options.updatedTo?.toISOString(),
-              cursor,
-              ...(vorgangIds === undefined ? {} : { vorgangIds }),
-            },
-            retryDelayMs,
-          );
+          page = await pendingPage!;
         } catch (error) {
           if (!restarted && cursor !== undefined) {
             restarted = true;
@@ -244,9 +248,20 @@ export async function collectDipPages(
             itemIndex = groupStartIndex;
             rollbackFlowTotals(groupTotals);
             groupTotals = zeroTotals();
+            pendingPage = fetchWithCursor(undefined);
+            pendingPage.catch(() => {});
             continue;
           }
           throw error;
+        }
+        // Pipeline network fetch with DB persistence: once this page's cursor
+        // arrives, prefetch the next page while storing the current page.
+        const hasNext = Boolean(page.cursor && page.cursor !== cursor);
+        if (hasNext && !firstBaseline) {
+          pendingPage = fetchWithCursor(page.cursor);
+          pendingPage.catch(() => {});
+        } else {
+          pendingPage = null;
         }
         const counts = await storePage(page.documents, itemIndex, runId);
         itemIndex += page.documents.length;
@@ -265,8 +280,12 @@ export async function collectDipPages(
           stopped = true;
           break;
         }
-        if (!page.cursor || page.cursor === cursor) break;
+        if (!hasNext) break;
         cursor = page.cursor;
+        if (!pendingPage) {
+          pendingPage = fetchWithCursor(cursor);
+          pendingPage.catch(() => {});
+        }
       }
     }
   } catch (error) {
@@ -291,7 +310,7 @@ export async function collectDipPages(
     throw error;
   }
   await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DIP_INTAKE_LOCK_ID})`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${checkpointLockKey}, 0))`;
     await tx.candidate.deleteMany({
       where: { runId, itemIndex: { gte: itemIndex } },
     });

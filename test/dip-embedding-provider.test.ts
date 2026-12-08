@@ -164,6 +164,58 @@ test("Voyage requests distinct query and document embeddings", async () => {
   }
 });
 
+test("embedTexts batches OpenAI, Voyage and Ollama inputs and reorders by index", async () => {
+  const previous = { ...process.env };
+  try {
+    process.env.EMBEDDING_BASE_URL = "https://example.com/v1";
+    process.env.EMBEDDING_MODEL = "text-embedding-3-small";
+    process.env.EMBEDDING_API_KEY = "test-key";
+    process.env.EMBEDDING_API_FORMAT = "openai";
+
+    const v0 = Array.from({ length: 1024 }, () => 0.1);
+    const v1 = Array.from({ length: 1024 }, () => 0.2);
+    const openai = createEmbeddingProvider({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as { input: string[] };
+        assert.deepEqual(body.input, ["Erster Text", "Zweiter Text"]);
+        return Response.json({
+          model: "text-embedding-3-small",
+          // Deliberately returned out of order to verify index alignment.
+          data: [
+            { index: 1, embedding: v1 },
+            { index: 0, embedding: v0 },
+          ],
+          usage: { total_tokens: 12 },
+        });
+      },
+    });
+    const batch = await openai.embedTexts(["Erster Text", "Zweiter Text"]);
+    assert.deepEqual(batch, [v0, v1]);
+    assert.equal(openai.cost().billedTokens, 12);
+
+    process.env.EMBEDDING_API_FORMAT = "ollama";
+    process.env.EMBEDDING_MODEL = "qwen3-embedding:0.6b";
+    const ollama = createEmbeddingProvider({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as { input: string[] };
+        assert.deepEqual(body.input, ["A", "B"]);
+        return Response.json({ embeddings: [v0, v1] });
+      },
+    });
+    assert.deepEqual(await ollama.embedTexts(["A", "B"]), [v0, v1]);
+
+    const shortResponse = createEmbeddingProvider({
+      fetch: async () => Response.json({ embeddings: [v0] }),
+    });
+    await assert.rejects(
+      shortResponse.embedTexts(["A", "B"]),
+      /returned 1 embeddings for 2 inputs/,
+    );
+  } finally {
+    process.env = previous;
+  }
+});
+
 test(
   "hosted embedding smoke test",
   { skip: process.env.HOSTED_EMBEDDING_QA !== "1" },

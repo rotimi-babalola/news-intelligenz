@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captureVersion } from "../src/versioning.js";
+import { captureVersion, captureVersions } from "../src/versioning.js";
 
 test("new and changed content receive the next preserved version number", async () => {
   for (const latest of [null, { versionNo: 4, contentHash: "old" }]) {
@@ -55,4 +55,49 @@ test("conflicting content and unrelated write failures remain errors", async () 
       (actual) => actual === error,
     );
   }
+});
+
+test("captureVersions batches hash comparison and falls back on P2002 races", async () => {
+  const existing = new Map([
+    ["keep", { versionNo: 2, contentHash: "same" }],
+    ["update", { versionNo: 1, contentHash: "old" }],
+  ]);
+  const a = { key: "keep", hash: "same" };
+  const b = { key: "update", hash: "v2" };
+  const c = { key: "update", hash: "v3" };
+  const d = { key: "fresh", hash: "v1" };
+  const batchInserted: [string, number][] = [];
+  const outcomes = await captureVersions([a, b, c, d], {
+    latestVersions: async () => existing,
+    createVersions: async (entries) => {
+      for (const { item, versionNo } of entries)
+        batchInserted.push([item.key, versionNo]);
+    },
+    latestVersion: async () => assert.fail("fallback must not run"),
+    createVersion: async () => assert.fail("fallback must not run"),
+  });
+  assert.deepEqual(outcomes.get(a), { status: "unchanged", versionNo: 2 });
+  assert.deepEqual(outcomes.get(b), { status: "added", versionNo: 2 });
+  assert.deepEqual(outcomes.get(c), { status: "added", versionNo: 3 });
+  assert.deepEqual(outcomes.get(d), { status: "added", versionNo: 1 });
+  assert.deepEqual(batchInserted, [
+    ["update", 2],
+    ["update", 3],
+    ["fresh", 1],
+  ]);
+
+  // On a concurrent unique-constraint race, fall back per item cleanly.
+  const raceItem = { key: "race", hash: "winner" };
+  const raceOutcomes = await captureVersions([raceItem], {
+    latestVersions: async () => new Map(),
+    createVersions: async () => {
+      throw { code: "P2002" };
+    },
+    latestVersion: async () => ({ versionNo: 1, contentHash: "winner" }),
+    createVersion: async () => assert.fail("already stored by rival"),
+  });
+  assert.deepEqual(raceOutcomes.get(raceItem), {
+    status: "unchanged",
+    versionNo: 1,
+  });
 });

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { MAX_PDF_BYTES } from "../src/dip/constants.js";
 import {
+  createPymupdfWorker,
   fetchDocumentPdf,
   inspectDocumentPdf,
   isPermanentFetchFailure,
@@ -252,4 +253,64 @@ test("inspection adapter forwards request JSON, parses layout evidence, and repo
     }),
     /invalid layout evidence/,
   );
+});
+
+test("persistent PyMuPDF worker reuses one process across extractions and survives bad PDFs", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dip-pdf-worker-"));
+  const script = join(dir, "worker.mjs");
+  writeFileSync(
+    script,
+    `let buf = Buffer.alloc(0);
+process.stdin.on("data", (chunk) => {
+  buf = Buffer.concat([buf, chunk]);
+  while (buf.length >= 4) {
+    const len = buf.readUInt32BE(0);
+    if (buf.length < 4 + len) return;
+    const body = buf.subarray(4, 4 + len).toString("utf8");
+    buf = buf.subarray(4 + len);
+    if (body === "BAD") {
+      const err = Buffer.from("cannot read PDF: corrupt", "utf8");
+      const hdr = Buffer.alloc(5);
+      hdr.writeUInt8(1, 0);
+      hdr.writeUInt32BE(err.length, 1);
+      process.stdout.write(Buffer.concat([hdr, err]));
+    } else {
+      const payload = Buffer.from(JSON.stringify({
+        pageCount: 1,
+        pages: [{ page: 1, text: String(process.pid) + ":" + body }],
+      }), "utf8");
+      const hdr = Buffer.alloc(5);
+      hdr.writeUInt8(0, 0);
+      hdr.writeUInt32BE(payload.length, 1);
+      process.stdout.write(Buffer.concat([hdr, payload]));
+    }
+  }
+});
+`,
+  );
+  const worker = createPymupdfWorker({
+    command: process.execPath,
+    scriptPath: script,
+  });
+  try {
+    const [first, second] = await Promise.all([
+      worker.extract(Buffer.from("doc-a")),
+      worker.extract(Buffer.from("doc-b")),
+    ]);
+    const pidA = first[0]?.text.split(":")[0];
+    const pidB = second[0]?.text.split(":")[0];
+    assert.ok(pidA);
+    assert.equal(pidA, pidB);
+    assert.equal(first[0]?.text, `${pidA}:doc-a`);
+    assert.equal(second[0]?.text, `${pidA}:doc-b`);
+
+    await assert.rejects(
+      worker.extract(Buffer.from("BAD")),
+      /PDF extraction failed: cannot read PDF: corrupt/,
+    );
+    const third = await worker.extract(Buffer.from("doc-c"));
+    assert.equal(third[0]?.text, `${pidA}:doc-c`);
+  } finally {
+    await worker.close();
+  }
 });

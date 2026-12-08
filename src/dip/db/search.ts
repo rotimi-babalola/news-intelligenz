@@ -12,35 +12,47 @@ import {
 } from "../constants";
 import type { Client } from "./client";
 
-export function saveDipEmbedding(
-  client: Client,
-  input: {
-    sourceEntity: ParliamentaryEntity;
-    apiId: string;
-    versionNo: number;
-    sourcePage?: number;
-    sourceChunk?: number;
-    model: string;
-    documentInstruction: string;
-    queryInstruction: string;
-    embedding: number[];
-  },
-) {
+export type DipEmbeddingInput = {
+  sourceEntity: ParliamentaryEntity;
+  apiId: string;
+  versionNo: number;
+  sourcePage?: number;
+  sourceChunk?: number;
+  model: string;
+  documentInstruction: string;
+  queryInstruction: string;
+  embedding: number[];
+};
+
+export function saveDipEmbeddings(client: Client, inputs: DipEmbeddingInput[]) {
+  if (!inputs.length) return Promise.resolve(0);
+  const entityType = qualifiedTable("ParliamentaryEntity");
   return client.$executeRawUnsafe(
     `INSERT INTO ${qualifiedTable("dip_embeddings")}
       (id, source_entity, source_api_id, source_version_no, source_page, source_chunk, model, document_instruction, query_instruction, embedding)
-     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9::public.vector)
+     SELECT gen_random_uuid(), t.source_entity::${entityType}, t.source_api_id, t.source_version_no,
+            t.source_page, t.source_chunk, t.model, t.document_instruction, t.query_instruction,
+            t.embedding::public.vector
+     FROM unnest(
+       $1::text[], $2::text[], $3::int[], $4::int[], $5::int[],
+       $6::text[], $7::text[], $8::text[], $9::text[]
+     ) AS t(source_entity, source_api_id, source_version_no, source_page, source_chunk,
+            model, document_instruction, query_instruction, embedding)
      ON CONFLICT (source_entity, source_api_id, source_version_no, source_page, source_chunk, model, document_instruction) DO NOTHING`,
-    input.sourceEntity,
-    input.apiId,
-    input.versionNo,
-    input.sourcePage ?? 0,
-    input.sourceChunk ?? 0,
-    input.model,
-    input.documentInstruction,
-    input.queryInstruction,
-    JSON.stringify(input.embedding),
+    inputs.map((item) => item.sourceEntity),
+    inputs.map((item) => item.apiId),
+    inputs.map((item) => item.versionNo),
+    inputs.map((item) => item.sourcePage ?? 0),
+    inputs.map((item) => item.sourceChunk ?? 0),
+    inputs.map((item) => item.model),
+    inputs.map((item) => item.documentInstruction),
+    inputs.map((item) => item.queryInstruction),
+    inputs.map((item) => JSON.stringify(item.embedding)),
   );
+}
+
+export function saveDipEmbedding(client: Client, input: DipEmbeddingInput) {
+  return saveDipEmbeddings(client, [input]);
 }
 
 type DipSearchRow = {

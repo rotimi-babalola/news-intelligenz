@@ -109,11 +109,12 @@ export function createEmbeddingProvider({
   const queryEmbeddings = new Map<string, number[]>();
   const coalesce = createSingleFlight();
 
-  async function requestEmbedding(
-    text: string,
+  async function requestEmbeddings(
+    texts: string[],
     kind: "query" | "document",
     config: EmbeddingConfig,
-  ): Promise<number[]> {
+  ): Promise<number[][]> {
+    if (!texts.length) return [];
     if (config.baseUrl === "https://api.openai.com/v1" && !config.apiKey)
       throw new Error("OPENAI_API_KEY or EMBEDDING_API_KEY is required");
     const port = Number(process.env.OLLAMA_PORT || "11434");
@@ -133,6 +134,7 @@ export function createEmbeddingProvider({
       url.hostname !== "localhost"
     )
       throw new Error("Remote embedding endpoints must use HTTPS");
+    const prepared = texts.map((text) => embeddingInput(text, kind, config));
     const response = await (fetchImpl ?? globalThis.fetch)(url, {
       method: "POST",
       headers: {
@@ -141,7 +143,7 @@ export function createEmbeddingProvider({
       },
       body: JSON.stringify({
         model: config.model,
-        input: embeddingInput(text, kind, config),
+        input: prepared.length === 1 ? prepared[0] : prepared,
         ...(config.format === "ollama"
           ? { truncate: false }
           : config.format === "voyage"
@@ -169,20 +171,41 @@ export function createEmbeddingProvider({
     const body = (await response.json()) as {
       model?: string;
       embeddings?: number[][];
-      data?: { embedding: number[] }[];
+      data?: { index?: number; embedding: number[] }[];
       usage?: { total_tokens?: number };
     };
     if (body.model && body.model !== config.model)
       throw new Error("Embedding provider returned an unexpected model");
-    const embedding =
-      config.format === "ollama"
-        ? body.embeddings?.[0]
-        : body.data?.[0]?.embedding;
-    assertEmbedding(embedding ?? []);
+    let embeddings: (number[] | undefined)[];
+    if (config.format === "ollama") {
+      embeddings = Array.isArray(body.embeddings) ? body.embeddings : [];
+    } else {
+      const items = Array.isArray(body.data) ? body.data : [];
+      embeddings = new Array<number[] | undefined>(texts.length);
+      for (const [position, item] of items.entries()) {
+        const target =
+          typeof item?.index === "number" &&
+          Number.isInteger(item.index) &&
+          item.index >= 0 &&
+          item.index < texts.length
+            ? item.index
+            : position;
+        embeddings[target] = item?.embedding;
+      }
+    }
+    if (embeddings.length !== texts.length)
+      throw new Error(
+        `Embedding provider returned ${embeddings.length} embeddings for ${texts.length} inputs`,
+      );
+    const validated: number[][] = [];
+    for (const embedding of embeddings) {
+      assertEmbedding(embedding ?? []);
+      validated.push(embedding!);
+    }
     if (typeof body.usage?.total_tokens === "number")
       billedTokens += body.usage.total_tokens;
     else unmeteredRequests++;
-    return embedding!;
+    return validated;
   }
 
   return {
@@ -199,12 +222,23 @@ export function createEmbeddingProvider({
       };
     },
 
+    async embedTexts(
+      texts: string[],
+      kind: "query" | "document" = "document",
+    ): Promise<number[][]> {
+      const config = loadConfig();
+      return requestEmbeddings(texts, kind, config);
+    },
+
     async embedText(
       text: string,
       kind: "query" | "document" = "document",
     ): Promise<number[]> {
       const config = loadConfig();
-      if (kind !== "query") return requestEmbedding(text, kind, config);
+      if (kind !== "query") {
+        const [embedding] = await requestEmbeddings([text], kind, config);
+        return embedding!;
+      }
       const cacheKey = queryKey(text, config.indexId);
       const cached = queryEmbeddings.get(cacheKey);
       if (cached) {
@@ -212,13 +246,13 @@ export function createEmbeddingProvider({
         return cached;
       }
       return coalesce(cacheKey, async () => {
-        const embedding = await requestEmbedding(text, kind, config);
+        const [embedding] = await requestEmbeddings([text], kind, config);
         if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
           const oldest = queryEmbeddings.keys().next().value;
           if (oldest !== undefined) queryEmbeddings.delete(oldest);
         }
-        queryEmbeddings.set(cacheKey, embedding);
-        return embedding;
+        queryEmbeddings.set(cacheKey, embedding!);
+        return embedding!;
       });
     },
   };
@@ -235,4 +269,11 @@ export function embedText(
   kind: "query" | "document" = "document",
 ): Promise<number[]> {
   return defaultProvider.embedText(text, kind);
+}
+
+export function embedTexts(
+  texts: string[],
+  kind: "query" | "document" = "document",
+): Promise<number[][]> {
+  return defaultProvider.embedTexts(texts, kind);
 }

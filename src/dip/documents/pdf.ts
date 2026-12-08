@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { join } from "node:path";
 import {
@@ -38,9 +38,21 @@ type PdfFetchFn = (
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
 
+// Short-TTL DNS cache for PDF downloads: nearly every parliamentary PDF lives
+// on dserver.bundestag.de, so caching resolved addresses for 60s avoids
+// redundant resolver round trips while keeping every SSRF private-IP check intact.
+const DNS_CACHE_TTL_MS = 60_000;
+const dnsCache = new Map<string, { addresses: string[]; expiresAt: number }>();
+
 async function defaultResolveHost(hostname: string): Promise<string[]> {
-  const addresses = await lookup(hostname, { all: true });
-  return addresses.map(({ address }) => address);
+  const now = Date.now();
+  const cached = dnsCache.get(hostname);
+  if (cached && cached.expiresAt > now) return cached.addresses;
+  const addresses = (await lookup(hostname, { all: true })).map(
+    ({ address }) => address,
+  );
+  dnsCache.set(hostname, { addresses, expiresAt: now + DNS_CACHE_TTL_MS });
+  return addresses;
 }
 
 // Metadata and the original link are retained before this runs, so a failed
@@ -82,6 +94,24 @@ type PdfScriptOptions = {
   scriptPath?: string;
   maxBufferBytes?: number;
 };
+
+function parseExtractedPages(body: unknown): ExtractedPage[] {
+  const parsed = body as { pages?: unknown };
+  if (!Array.isArray(parsed?.pages))
+    throw new Error("PDF extraction returned no pages");
+  const pages: ExtractedPage[] = [];
+  for (const [index, value] of parsed.pages.entries()) {
+    const page = value as { page?: unknown; text?: unknown };
+    const pageNo =
+      typeof page?.page === "number" && Number.isInteger(page.page)
+        ? page.page
+        : index + 1;
+    if (typeof page?.text !== "string")
+      throw new Error("PDF extraction returned an invalid page");
+    pages.push({ page: pageNo, text: page.text });
+  }
+  return pages;
+}
 
 // Shared PyMuPDF child-process adapter: pipes PDF bytes over stdin, captures
 // stderr diagnostics, and parses JSON output.
@@ -141,21 +171,145 @@ export async function pymupdfExtractor(
     defaultMaxBufferBytes: 64 * 1024 * 1024,
     options,
   });
-  const parsed = body as { pages?: unknown };
-  if (!Array.isArray(parsed?.pages))
-    throw new Error("PDF extraction returned no pages");
-  const pages: ExtractedPage[] = [];
-  for (const [index, value] of parsed.pages.entries()) {
-    const page = value as { page?: unknown; text?: unknown };
-    const pageNo =
-      typeof page?.page === "number" && Number.isInteger(page.page)
-        ? page.page
-        : index + 1;
-    if (typeof page?.text !== "string")
-      throw new Error("PDF extraction returned an invalid page");
-    pages.push({ page: pageNo, text: page.text });
-  }
-  return pages;
+  return parseExtractedPages(body);
+}
+
+// Recycle the persistent Python worker after extracting a very large PDF so
+// PyMuPDF's native allocator returns memory to the OS on 2 GB cron plans.
+const WORKER_RECYCLE_PDF_BYTES = 50_000_000;
+
+// Persistent PyMuPDF worker: spawns python3 + imports pymupdf once and serves
+// length-prefixed extraction frames across an entire drain pass.
+export function createPymupdfWorker(options: PdfScriptOptions = {}): {
+  extract: PageExtractor;
+  close: () => Promise<void>;
+} {
+  const command = options.command ?? "python3";
+  const scriptPath =
+    options.scriptPath ?? join(process.cwd(), "scripts", "extract_pdf.py");
+  const maxBufferBytes = options.maxBufferBytes ?? 64 * 1024 * 1024;
+  let child: ChildProcess | null = null;
+  let stderrChunks: Buffer[] = [];
+  let stdoutBuf: Buffer = Buffer.alloc(0);
+  let pending: {
+    resolve: (pages: ExtractedPage[]) => void;
+    reject: (error: Error) => void;
+  } | null = null;
+  let serial: Promise<void> = Promise.resolve();
+
+  const teardown = (reason?: Error) => {
+    const proc = child;
+    child = null;
+    stdoutBuf = Buffer.alloc(0);
+    const stderr = Buffer.concat(stderrChunks).toString("utf8").trim();
+    stderrChunks = [];
+    if (pending) {
+      const { reject } = pending;
+      pending = null;
+      const detail = stderr || reason?.message || "worker exited unexpectedly";
+      reject(new Error(`PDF extraction failed: ${detail.slice(0, 2000)}`));
+    }
+    if (proc && !proc.killed) {
+      proc.stdin?.end();
+      proc.kill();
+    }
+  };
+
+  const ensureChild = (): ChildProcess => {
+    if (child && !child.killed && child.exitCode === null) return child;
+    stderrChunks = [];
+    stdoutBuf = Buffer.alloc(0);
+    const proc = spawn(
+      /* turbopackIgnore: true */
+      command,
+      [scriptPath, "--worker"],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    child = proc;
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      if (stderrChunks.length < 16) stderrChunks.push(chunk);
+    });
+    proc.stdout?.on("data", (chunk: Buffer) => {
+      stdoutBuf = stdoutBuf.length ? Buffer.concat([stdoutBuf, chunk]) : chunk;
+      if (!pending || stdoutBuf.length < 5) return;
+      const status = stdoutBuf.readUInt8(0);
+      const length = stdoutBuf.readUInt32BE(1);
+      if (length > maxBufferBytes) {
+        teardown(new Error("PDF extraction exceeded maxBuffer"));
+        return;
+      }
+      if (stdoutBuf.length < 5 + length) return;
+      const payload = stdoutBuf.subarray(5, 5 + length).toString("utf8");
+      stdoutBuf = stdoutBuf.subarray(5 + length);
+      const current = pending;
+      pending = null;
+      if (status !== 0) {
+        current.reject(
+          new Error(`PDF extraction failed: ${payload.trim().slice(0, 2000)}`),
+        );
+        return;
+      }
+      try {
+        current.resolve(parseExtractedPages(JSON.parse(payload) as unknown));
+      } catch (error) {
+        current.reject(
+          error instanceof Error
+            ? error
+            : new Error("PDF extraction returned invalid JSON"),
+        );
+      }
+    });
+    proc.stdin?.on("error", () => {});
+    proc.on("error", (error) => teardown(error));
+    proc.on("close", (code) => {
+      if (child === proc) {
+        teardown(new Error(`worker exited with code ${code ?? "null"}`));
+      }
+    });
+    return proc;
+  };
+
+  const extractOne = (bytes: Buffer): Promise<ExtractedPage[]> =>
+    new Promise((resolve, reject) => {
+      const proc = ensureChild();
+      pending = { resolve, reject };
+      const header = Buffer.allocUnsafe(4);
+      header.writeUInt32BE(bytes.byteLength, 0);
+      proc.stdin?.write(header);
+      proc.stdin?.write(bytes);
+    });
+
+  const extract: PageExtractor = (bytes) => {
+    const task = serial.then(async () => {
+      try {
+        return await extractOne(bytes);
+      } finally {
+        if (bytes.byteLength > WORKER_RECYCLE_PDF_BYTES) teardown();
+      }
+    });
+    serial = task.then(
+      () => {},
+      () => {},
+    );
+    return task;
+  };
+
+  const close = async () => {
+    await serial;
+    const proc = child;
+    if (!proc) return;
+    child = null;
+    await new Promise<void>((resolve) => {
+      proc.once("close", () => resolve());
+      proc.stdin?.end();
+      setTimeout(() => {
+        if (proc.exitCode === null) proc.kill();
+        resolve();
+      }, 1000).unref();
+    });
+  };
+
+  return { extract, close };
 }
 
 export type PdfInspectionRequest = {
