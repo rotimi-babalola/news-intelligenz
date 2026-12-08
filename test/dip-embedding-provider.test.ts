@@ -263,7 +263,146 @@ test("embedTexts batches OpenAI, Voyage and Ollama inputs and reorders by index"
     await assert.rejects(
       badRequest.embedTexts(["A"]),
       (error: unknown) =>
-        error instanceof EmbeddingRequestError && error.status === 400,
+        error instanceof EmbeddingRequestError &&
+        error.status === 400 &&
+        error.message === "Embedding provider failed: HTTP 400 (bad input)",
+    );
+  } finally {
+    process.env = previous;
+  }
+});
+
+test("embedding provider surfaces redacted provider error details and skips HTML bodies", async () => {
+  const previous = { ...process.env };
+  try {
+    process.env.EMBEDDING_BASE_URL = "https://example.com/v1";
+    process.env.EMBEDDING_MODEL = "text-embedding-3-small";
+    process.env.EMBEDDING_API_KEY = "test-key";
+    process.env.EMBEDDING_API_FORMAT = "openai";
+
+    const expiredKey = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          {
+            error: {
+              message:
+                "Your API key has expired. Create a new API key to continue.",
+              type: "invalid_request_error",
+              code: "expired_secret_key",
+            },
+          },
+          { status: 401 },
+        ),
+    });
+    await assert.rejects(
+      expiredKey.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.status === 401 &&
+        error.message ===
+          "Embedding provider failed: HTTP 401 (expired_secret_key: Your API key has expired. Create a new API key to continue.)",
+    );
+
+    const echoedKey = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          {
+            error: {
+              message:
+                "Incorrect API key provided: sk-proj-abc123456789. You can find your API key at platform.openai.com.",
+              code: "invalid_api_key",
+            },
+          },
+          { status: 401 },
+        ),
+    });
+    await assert.rejects(
+      echoedKey.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        !error.message.includes("sk-proj-abc123456789") &&
+        error.message.includes("invalid_api_key") &&
+        error.message.includes("<redacted>"),
+    );
+
+    const voyageError = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({ detail: "Invalid API key" }, { status: 403 }),
+    });
+    await assert.rejects(
+      voyageError.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.status === 403 &&
+        error.message ===
+          "Embedding provider failed: HTTP 403 (Invalid API key)",
+    );
+
+    const ollamaError = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          { error: "model 'qwen3-embedding:0.6b' not found" },
+          { status: 404 },
+        ),
+    });
+    await assert.rejects(
+      ollamaError.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.status === 404 &&
+        error.message ===
+          "Embedding provider failed: HTTP 404 (model 'qwen3-embedding:0.6b' not found)",
+    );
+
+    const rateLimitWithBody = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          {
+            error: {
+              code: "rate_limit_exceeded",
+              message: "Rate limit reached for requests",
+            },
+          },
+          { status: 429, headers: { "Retry-After": "3" } },
+        ),
+    });
+    await assert.rejects(
+      rateLimitWithBody.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof RateLimitedError &&
+        error.retryAfterMs === 3000 &&
+        error.message ===
+          "Embedding provider failed: HTTP 429 (rate_limit_exceeded: Rate limit reached for requests)",
+    );
+
+    const htmlGatewayError = createEmbeddingProvider({
+      fetch: async () =>
+        new Response(
+          "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+          {
+            status: 502,
+            headers: { "Content-Type": "text/html" },
+          },
+        ),
+    });
+    await assert.rejects(
+      htmlGatewayError.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.status === 502 &&
+        error.message === "Embedding provider failed: HTTP 502",
+    );
+
+    const hugeError = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({ error: { message: "x".repeat(500) } }, { status: 500 }),
+    });
+    await assert.rejects(
+      hugeError.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.message.endsWith("…)") &&
+        error.message.length < 250,
     );
   } finally {
     process.env = previous;
