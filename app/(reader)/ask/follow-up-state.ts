@@ -1,10 +1,11 @@
+import { z } from "zod";
+import type { FollowUpErrorCode, Locale } from "../../../src/i18n";
 import {
   FOLLOW_UP_API_ERROR_CODES,
-  type FollowUpErrorCode,
-  type Locale,
-} from "../../../src/i18n/types";
-import type { SwitchCandidate } from "../../../src/reader/follow-up";
+  type SwitchCandidate,
+} from "../../../src/reader/follow-up";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
+import { PROCEEDING_API_ID_PATTERN } from "../../../src/reader/selection";
 
 export type FollowUpTurn = {
   id: number;
@@ -15,8 +16,9 @@ export type FollowUpTurn = {
   declinedCandidate?: SwitchCandidate;
 };
 
-export type PendingFollowUp = {
+type PendingFollowUp = {
   question: string;
+  forcePinned: boolean;
   declinedCandidate?: SwitchCandidate;
   // Set when retrying an existing failed turn card in place.
   replaceTurnId?: number;
@@ -67,6 +69,84 @@ type ParsedFollowUpResponse =
   | { kind: "switch"; candidate: SwitchCandidate }
   | { kind: "error"; error: FollowUpErrorCode };
 
+const languageSchema = z.enum(["en", "de"]);
+const confidenceSchema = z.enum(["supported", "partial", "abstain"]);
+
+const switchCandidateSchema = z.object({
+  apiId: z.string().regex(PROCEEDING_API_ID_PATTERN),
+  title: z.string().nullable(),
+  type: z.string().nullable(),
+  typeLang: z.literal("de").optional(),
+}) satisfies z.ZodType<SwitchCandidate>;
+
+const readerClaimSchema = z.object({
+  text: z.string(),
+  citation: z.object({
+    label: z.string(),
+    url: z.string(),
+    lang: z.literal("de").optional(),
+  }),
+});
+
+const readerAnswerSchema = z.object({
+  language: languageSchema,
+  status: confidenceSchema,
+  shortAnswer: z.array(readerClaimSchema).optional(),
+  context: z.array(readerClaimSchema).optional(),
+  timeline: z.array(readerClaimSchema).optional(),
+  unresolved: z.array(readerClaimSchema).optional(),
+  missing: z.array(z.string()).optional(),
+  limitation: z.string().nullable(),
+});
+
+const readerSectionSchema = z.object({
+  proceeding: z.object({
+    apiId: z.string().min(1),
+    title: z.string().nullable(),
+    type: z.string().nullable(),
+    typeLang: z.literal("de").optional(),
+    deliberationState: z.string().nullable(),
+    lastActivity: z.string().nullable(),
+    documentUrl: z.string().optional(),
+  }),
+  reason: z.enum([
+    "answered",
+    "partial",
+    "missing_fact",
+    "abstain",
+    "unprocessed_document",
+    "unknown_stage",
+    "generation_failed",
+    "provider_busy",
+  ]),
+  answer: readerAnswerSchema,
+});
+
+const readerGroupedAnswerSchema = z.object({
+  language: languageSchema,
+  status: confidenceSchema,
+  matched: z.number(),
+  sections: z.array(readerSectionSchema),
+  limitation: z.string().nullable(),
+}) satisfies z.ZodType<ReaderGroupedAnswer>;
+
+const followUpSuccessSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("switch"),
+    candidate: switchCandidateSchema,
+  }),
+  z.object({
+    kind: z.literal("answer"),
+    answer: readerGroupedAnswerSchema,
+  }),
+]);
+
+const followUpErrorSchema = z.object({
+  error: z.object({
+    code: z.unknown(),
+  }),
+});
+
 export function initialFollowUpState(): FollowUpState {
   return {
     draft: "",
@@ -76,51 +156,63 @@ export function initialFollowUpState(): FollowUpState {
   };
 }
 
-export function toFollowUpErrorCode(code: unknown): FollowUpErrorCode {
+function toFollowUpErrorCode(code: unknown): FollowUpErrorCode {
   return (
     FOLLOW_UP_API_ERROR_CODES.find((known) => known === code) ??
     "generation_failed"
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 // Validates the untrusted HTTP JSON boundary before dispatching into the
-// reducer so a malformed 200 payload degrades cleanly instead of crashing UI.
+// reducer so malformed 200 payloads degrade cleanly instead of crashing UI.
 export function parseFollowUpResponse(
   ok: boolean,
   payload: unknown,
 ): ParsedFollowUpResponse {
-  if (!ok || !isRecord(payload) || "error" in payload) {
-    const code =
-      isRecord(payload) && isRecord(payload.error)
-        ? payload.error.code
-        : undefined;
-    return { kind: "error", error: toFollowUpErrorCode(code) };
-  }
-  if (
-    payload.kind === "switch" &&
-    isRecord(payload.candidate) &&
-    typeof payload.candidate.apiId === "string"
-  ) {
+  const errorPayload = followUpErrorSchema.safeParse(payload);
+  if (!ok || errorPayload.success) {
     return {
-      kind: "switch",
-      candidate: payload.candidate as SwitchCandidate,
+      kind: "error",
+      error: toFollowUpErrorCode(
+        errorPayload.success ? errorPayload.data.error.code : undefined,
+      ),
     };
   }
-  if (
-    payload.kind === "answer" &&
-    isRecord(payload.answer) &&
-    Array.isArray(payload.answer.sections)
-  ) {
-    return {
-      kind: "answer",
-      answer: payload.answer as ReaderGroupedAnswer,
-    };
+  const parsed = followUpSuccessSchema.safeParse(payload);
+  if (!parsed.success) return { kind: "error", error: "generation_failed" };
+  return parsed.data;
+}
+
+function normalizePathAndSearch(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
   }
-  return { kind: "error", error: "generation_failed" };
+}
+
+// Pure reload-detection policy so navigation timing edge cases (including URL
+// fragments and client-side App Router transitions) are unit-testable.
+export function shouldShowReloadNotice({
+  hadStoredTurns,
+  hasWrittenInDocument,
+  navigationType,
+  navigationUrl,
+  currentUrl,
+}: {
+  hadStoredTurns: boolean;
+  hasWrittenInDocument: boolean;
+  navigationType: string | undefined;
+  navigationUrl: string | undefined;
+  currentUrl: string;
+}): boolean {
+  if (!hadStoredTurns || hasWrittenInDocument || navigationType !== "reload")
+    return false;
+  if (!navigationUrl) return false;
+  const navKey = normalizePathAndSearch(navigationUrl);
+  const currentKey = normalizePathAndSearch(currentUrl);
+  return navKey !== null && navKey === currentKey;
 }
 
 export function buildSwitchHref({
@@ -171,7 +263,7 @@ export function followUpReducer(
         activity: {
           status: "submitting",
           requestId: action.requestId,
-          pending: { question },
+          pending: { question, forcePinned: false },
         },
       };
     }
@@ -202,6 +294,7 @@ export function followUpReducer(
           requestId: action.requestId,
           pending: {
             question: turn.question,
+            forcePinned: true,
             replaceTurnId: turn.id,
             ...(turn.declinedCandidate
               ? { declinedCandidate: turn.declinedCandidate }
@@ -250,7 +343,8 @@ export function followUpReducer(
     case "requestPromptedSwitch": {
       if (
         state.activity.status !== "submitting" ||
-        state.activity.requestId !== action.requestId
+        state.activity.requestId !== action.requestId ||
+        state.activity.pending.replaceTurnId !== undefined
       )
         return state;
       return {
@@ -272,6 +366,7 @@ export function followUpReducer(
           requestId: action.requestId,
           pending: {
             question: state.activity.question,
+            forcePinned: true,
             declinedCandidate: state.activity.candidate,
           },
         },

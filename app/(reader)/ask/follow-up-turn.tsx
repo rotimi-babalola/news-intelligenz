@@ -72,8 +72,12 @@ export function FollowUpTurn({
         baseHeadingLevel={4}
         sectionElement="div"
         abstainHref="#follow-up-question"
-        onRetry={() => onRetry(turn.id)}
-        retryDisabled={retryDisabled}
+        retry={{
+          kind: "button",
+          onClick: () => onRetry(turn.id),
+          disabled: retryDisabled,
+        }}
+        showProceedingTitle={pinnedCount > 1}
       />
     </article>
   );

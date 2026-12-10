@@ -18,11 +18,21 @@ type BadgeKey = keyof AskMessages["answer"]["badges"];
 
 export type HeadingLevel = 3 | 4 | 5;
 
+export const HEADING_TAG = {
+  3: "h3",
+  4: "h4",
+  5: "h5",
+  6: "h6",
+} as const;
+
+export type OutcomeAction =
+  | { kind: "link"; href: string }
+  | { kind: "button"; onClick: () => void; disabled?: boolean };
+
 type SectionPresentation = {
   outcome: {
     reason: OutcomeReason;
-    actionHref?: string;
-    retryable?: boolean;
+    action?: OutcomeAction;
   } | null;
   sectionBadge: BadgeKey | null;
   showsPagePartialBadge: boolean;
@@ -35,11 +45,11 @@ export function presentationFor(
   reason: SectionReason,
   {
     documentUrl,
-    retryHref,
+    retry,
     abstainHref = "#follow-up",
   }: {
     documentUrl?: string;
-    retryHref?: string;
+    retry?: OutcomeAction;
     abstainHref?: string;
   } = {},
 ): SectionPresentation {
@@ -61,14 +71,19 @@ export function presentationFor(
       };
     case "abstain":
       return {
-        outcome: { reason, actionHref: abstainHref },
+        outcome: { reason, action: { kind: "link", href: abstainHref } },
         sectionBadge: null,
         showsPagePartialBadge: true,
         hidesClaims: true,
       };
     case "unprocessed_document":
       return {
-        outcome: { reason, actionHref: documentUrl },
+        outcome: {
+          reason,
+          ...(documentUrl
+            ? { action: { kind: "link" as const, href: documentUrl } }
+            : {}),
+        },
         sectionBadge: reason,
         showsPagePartialBadge: true,
         hidesClaims: false,
@@ -83,7 +98,7 @@ export function presentationFor(
     case "generation_failed":
     case "provider_busy":
       return {
-        outcome: { reason, actionHref: retryHref, retryable: true },
+        outcome: { reason, ...(retry ? { action: retry } : {}) },
         sectionBadge: reason,
         showsPagePartialBadge: false,
         hidesClaims: false,
@@ -94,9 +109,7 @@ export function presentationFor(
 type OutcomeProps = {
   reason: OutcomeReason;
   messages: AskMessages;
-  actionHref?: string;
-  onAction?: () => void;
-  actionDisabled?: boolean;
+  action?: OutcomeAction;
   // A section outcome under a proceeding or turn title sits deeper in the outline.
   headingLevel?: HeadingLevel;
 };
@@ -104,33 +117,33 @@ type OutcomeProps = {
 export function Outcome({
   reason,
   messages,
-  actionHref,
-  onAction,
-  actionDisabled = false,
+  action,
   headingLevel = 3,
 }: OutcomeProps) {
   const copy = messages.answer.outcomes[reason];
-  const action = "action" in copy ? copy.action : undefined;
-  const Heading = headingLevel === 5 ? "h5" : headingLevel === 4 ? "h4" : "h3";
+  const label = "action" in copy ? copy.action : undefined;
+  const Heading = HEADING_TAG[headingLevel];
 
   return (
     <div className={styles.outcome}>
       <Heading className={styles.outcomeTitle}>{copy.heading}</Heading>
       <p className={styles.outcomeBody}>{copy.body}</p>
-      {action && onAction ? (
-        <button
-          type="button"
-          className={styles.outcomeAction}
-          onClick={onAction}
-          disabled={actionDisabled}
-        >
-          {action}
-        </button>
-      ) : action && actionHref ? (
-        <Link className={styles.outcomeAction} href={actionHref}>
-          {action}
-          <ArrowUpRight className={shell.icon} />
-        </Link>
+      {label && action ? (
+        action.kind === "button" ? (
+          <button
+            type="button"
+            className={styles.outcomeAction}
+            onClick={action.onClick}
+            disabled={action.disabled}
+          >
+            {label}
+          </button>
+        ) : (
+          <Link className={styles.outcomeAction} href={action.href}>
+            {label}
+            <ArrowUpRight className={shell.icon} />
+          </Link>
+        )
       ) : null}
     </div>
   );

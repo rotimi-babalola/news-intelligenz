@@ -2,7 +2,13 @@ import type { AskMessages } from "../../../src/i18n";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import { AnswerBody } from "./answer-body";
 import styles from "./ask-reading.module.css";
-import { Outcome, presentationFor, type HeadingLevel } from "./outcome";
+import {
+  HEADING_TAG,
+  Outcome,
+  presentationFor,
+  type HeadingLevel,
+  type OutcomeAction,
+} from "./outcome";
 
 function hasUniformReasons(answer: ReaderGroupedAnswer) {
   const [first] = answer.sections;
@@ -33,9 +39,10 @@ type AnswerSectionsProps = {
   baseHeadingLevel: 3 | 4;
   sectionElement: "article" | "div";
   abstainHref: string;
-  retryHref?: string;
-  onRetry?: () => void;
-  retryDisabled?: boolean;
+  retry?: OutcomeAction;
+  // Keeps the proceeding title visible even when only one pinned proceeding
+  // cleared the follow-up floor on a multi-proceeding page.
+  showProceedingTitle?: boolean;
 };
 
 // Shared grouped-answer renderer used by both the server-rendered Turn 1 answer
@@ -47,15 +54,15 @@ export function AnswerSections({
   baseHeadingLevel,
   sectionElement,
   abstainHref,
-  retryHref,
-  onRetry,
-  retryDisabled = false,
+  retry,
+  showProceedingTitle = false,
 }: AnswerSectionsProps) {
   const uniform = hasUniformReasons(answer);
-  const grouped = answer.sections.length > 1;
+  const showProceedingHeader =
+    answer.sections.length > 1 || showProceedingTitle;
   const Section = sectionElement;
-  const ProceedingHeading = baseHeadingLevel === 4 ? "h4" : "h3";
-  const bodyHeadingLevel: HeadingLevel = grouped
+  const ProceedingHeading = HEADING_TAG[baseHeadingLevel];
+  const bodyHeadingLevel: HeadingLevel = showProceedingHeader
     ? baseHeadingLevel === 3
       ? 4
       : 5
@@ -76,7 +83,7 @@ export function AnswerSections({
               key={section.proceeding.apiId}
               className={styles.answerBody}
             >
-              {grouped ? (
+              {showProceedingHeader ? (
                 <header className={styles.answerProceeding}>
                   <ProceedingHeading
                     className={styles.answerProceedingTitle}
@@ -95,9 +102,7 @@ export function AnswerSections({
                 reason={section.reason}
                 messages={messages}
                 documentUrl={section.proceeding.documentUrl}
-                retryHref={retryHref}
-                onRetry={onRetry}
-                retryDisabled={retryDisabled}
+                retry={retry}
                 abstainHref={abstainHref}
                 headingLevel={bodyHeadingLevel}
               />
@@ -108,7 +113,7 @@ export function AnswerSections({
         <Outcome
           reason="abstain"
           messages={messages}
-          actionHref={abstainHref}
+          action={{ kind: "link", href: abstainHref }}
           headingLevel={baseHeadingLevel}
         />
       )}

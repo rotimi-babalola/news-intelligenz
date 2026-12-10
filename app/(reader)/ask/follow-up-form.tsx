@@ -11,13 +11,10 @@ type FollowUpFormProps = {
   placeholder: string;
   busy: boolean;
   busyStatus: string;
+  value: string;
+  onValueChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  // Controlled draft for the pinned follow-up island; omitted for the simple
-  // uncontrolled GET navigation form.
-  value?: string;
-  onValueChange?: (value: string) => void;
   required?: boolean;
-  pinnedProceedingIds?: string[];
 };
 
 export function FollowUpForm({
@@ -27,11 +24,10 @@ export function FollowUpForm({
   placeholder,
   busy,
   busyStatus,
-  onSubmit,
   value,
   onValueChange,
+  onSubmit,
   required = false,
-  pinnedProceedingIds,
 }: FollowUpFormProps) {
   return (
     <>
@@ -52,11 +48,7 @@ export function FollowUpForm({
             type="text"
             name="q"
             value={value}
-            onChange={
-              onValueChange
-                ? (event) => onValueChange(event.target.value)
-                : undefined
-            }
+            onChange={(event) => onValueChange(event.target.value)}
             placeholder={placeholder}
             maxLength={MAX_BRIEF_QUESTION_LENGTH}
             autoComplete="off"
@@ -64,9 +56,6 @@ export function FollowUpForm({
             disabled={busy}
           />
           <input type="hidden" name="l" value={language} />
-          {pinnedProceedingIds?.map((apiId) => (
-            <input key={apiId} type="hidden" name="p" value={apiId} />
-          ))}
           <button className={styles.askButton} type="submit" disabled={busy}>
             {busy ? (
               <>

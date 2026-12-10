@@ -51,7 +51,7 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
         baseHeadingLevel={3}
         sectionElement="article"
         abstainHref="#follow-up"
-        retryHref={retryHref}
+        retry={retryHref ? { kind: "link", href: retryHref } : undefined}
       />
     </CollapsibleSection>
   );

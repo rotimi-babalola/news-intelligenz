@@ -15,13 +15,13 @@ export function UnpinnedFollowUp({
   messages: AskMessages;
 }) {
   const router = useRouter();
-  // Local submit state, not page state: the route transition unmounts the form.
+  // Local ephemeral form state, not page state: navigation unmounts the form.
+  const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const question = String(data.get("q") ?? "").trim();
+    const question = draft.trim();
     if (!question) return;
     setPending(true);
     const params = new URLSearchParams({ q: question, l: language });
@@ -49,6 +49,8 @@ export function UnpinnedFollowUp({
         placeholder={messages.followUp.placeholder}
         busy={pending}
         busyStatus={messages.followUp.askingStatus}
+        value={draft}
+        onValueChange={setDraft}
         onSubmit={onSubmit}
         required
       />

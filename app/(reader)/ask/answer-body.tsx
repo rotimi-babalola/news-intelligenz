@@ -3,7 +3,13 @@ import type { ReaderAnswer } from "../../../src/reader/answer";
 import type { SectionReason } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { ClaimCard } from "./claim-card";
-import { Outcome, presentationFor, type HeadingLevel } from "./outcome";
+import {
+  HEADING_TAG,
+  Outcome,
+  presentationFor,
+  type HeadingLevel,
+  type OutcomeAction,
+} from "./outcome";
 
 type AnswerBodyProps = {
   answer: ReaderAnswer;
@@ -11,11 +17,8 @@ type AnswerBodyProps = {
   messages: AskMessages;
   // Where to check the original document when its text was not available.
   documentUrl?: string;
-  // Reloads the page to generate this section again.
-  retryHref?: string;
-  // In-place retry callback for client-rendered follow-up turns.
-  onRetry?: () => void;
-  retryDisabled?: boolean;
+  // Regenerates this section (page reload link on Turn 1, button on follow-ups).
+  retry?: OutcomeAction;
   abstainHref?: string;
   headingLevel: HeadingLevel;
 };
@@ -25,15 +28,13 @@ export function AnswerBody({
   reason,
   messages,
   documentUrl,
-  retryHref,
-  onRetry,
-  retryDisabled = false,
+  retry,
   abstainHref,
   headingLevel,
 }: AnswerBodyProps) {
   const { outcome, hidesClaims } = presentationFor(reason, {
     documentUrl,
-    retryHref,
+    retry,
     abstainHref,
   });
   const claims = hidesClaims
@@ -50,9 +51,7 @@ export function AnswerBody({
         <Outcome
           reason={outcome.reason}
           messages={messages}
-          actionHref={outcome.actionHref}
-          onAction={outcome.retryable ? onRetry : undefined}
-          actionDisabled={retryDisabled}
+          action={outcome.action}
           headingLevel={headingLevel}
         />
       ) : null}
@@ -94,9 +93,8 @@ function Unknown({
   startIndex: number;
   headingLevel: HeadingLevel;
 }) {
-  const Heading = headingLevel === 5 ? "h5" : headingLevel === 4 ? "h4" : "h3";
-  const Subheading =
-    headingLevel === 5 ? "h6" : headingLevel === 4 ? "h5" : "h4";
+  const Heading = HEADING_TAG[headingLevel];
+  const Subheading = HEADING_TAG[(headingLevel + 1) as 4 | 5 | 6];
   const unresolved = answer.unresolved ?? [];
   const missing = answer.missing ?? [];
   // Record-level outcomes already state their own gap in the card above;

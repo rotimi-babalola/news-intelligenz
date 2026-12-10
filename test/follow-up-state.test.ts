@@ -7,7 +7,7 @@ import {
   followUpReducer,
   initialFollowUpState,
   parseFollowUpResponse,
-  toFollowUpErrorCode,
+  shouldShowReloadNotice,
 } from "../app/(reader)/ask/follow-up-state.js";
 
 const sampleAnswer = (text: string): ReaderGroupedAnswer => ({
@@ -221,7 +221,17 @@ test("retrying a failed turn card replaces that turn in place without wiping an 
   assert.equal(state.activity.status, "submitting");
   if (state.activity.status !== "submitting") return;
   assert.equal(state.activity.pending.replaceTurnId, 1);
+  assert.equal(state.activity.pending.forcePinned, true);
   assert.equal(state.activity.pending.question, "When does it take effect?");
+
+  // An unexpected switch response during an in-place retry is ignored so
+  // replaceTurnId is never lost.
+  const ignoredSwitch = followUpReducer(state, {
+    type: "requestPromptedSwitch",
+    requestId: 2,
+    candidate,
+  });
+  assert.deepEqual(ignoredSwitch, state);
 
   state = followUpReducer(state, {
     type: "requestAnswered",
@@ -252,11 +262,14 @@ test("failed follow-up preserves the question for retry and maps unknown error c
     assert.equal(state.activity.failed?.question, "Who objected?");
   }
   assert.equal(state.draft, "Who objected?");
-  assert.equal(
-    toFollowUpErrorCode("proceeding_not_found"),
-    "proceeding_not_found",
+  assert.deepEqual(
+    parseFollowUpResponse(false, { error: { code: "proceeding_not_found" } }),
+    { kind: "error", error: "proceeding_not_found" },
   );
-  assert.equal(toFollowUpErrorCode("unknown_code"), "generation_failed");
+  assert.deepEqual(
+    parseFollowUpResponse(false, { error: { code: "unknown_code" } }),
+    { kind: "error", error: "generation_failed" },
+  );
 });
 
 test("retrying a failed post-decline request preserves declinedCandidate so forcePinned holds", () => {
@@ -279,6 +292,7 @@ test("retrying a failed post-decline request preserves declinedCandidate so forc
   state = followUpReducer(state, { type: "retryRequested", requestId: 3 });
   assert.equal(state.activity.status, "submitting");
   if (state.activity.status !== "submitting") return;
+  assert.equal(state.activity.pending.forcePinned, true);
   assert.deepEqual(state.activity.pending.declinedCandidate, candidate);
 });
 
@@ -296,7 +310,37 @@ test("parseFollowUpResponse rejects malformed 200 payloads and narrows valid res
     error: "generation_failed",
   });
   assert.deepEqual(
+    parseFollowUpResponse(true, {
+      kind: "answer",
+      answer: { sections: [{}] },
+    }),
+    {
+      kind: "error",
+      error: "generation_failed",
+    },
+  );
+  assert.deepEqual(
     parseFollowUpResponse(true, { kind: "switch", candidate: {} }),
+    {
+      kind: "error",
+      error: "generation_failed",
+    },
+  );
+  assert.deepEqual(
+    parseFollowUpResponse(true, {
+      kind: "switch",
+      candidate: { apiId: "340641", title: 123, type: null },
+    }),
+    {
+      kind: "error",
+      error: "generation_failed",
+    },
+  );
+  assert.deepEqual(
+    parseFollowUpResponse(true, {
+      kind: "switch",
+      candidate: { apiId: "not-numeric", title: "Title", type: null },
+    }),
     {
       kind: "error",
       error: "generation_failed",
@@ -320,13 +364,55 @@ test("parseFollowUpResponse rejects malformed 200 payloads and narrows valid res
   });
 });
 
-test("reloadCleared flag sets and clears cleanly, and buildSwitchHref preserves language and candidate pin", () => {
+test("reloadCleared flag sets and clears cleanly, reload detection ignores URL fragments, and buildSwitchHref preserves language and candidate pin", () => {
   let state = followUpReducer(initialFollowUpState(), {
     type: "reloadCleared",
   });
   assert.equal(state.clearedOnReload, true);
   state = followUpReducer(state, { type: "dismissReloadNotice" });
   assert.equal(state.clearedOnReload, false);
+
+  assert.equal(
+    shouldShowReloadNotice({
+      hadStoredTurns: true,
+      hasWrittenInDocument: false,
+      navigationType: "reload",
+      navigationUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+      currentUrl:
+        "http://127.0.0.1:3000/ask?q=test&l=en&p=339848#follow-up-question",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldShowReloadNotice({
+      hadStoredTurns: true,
+      hasWrittenInDocument: true,
+      navigationType: "reload",
+      navigationUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+      currentUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowReloadNotice({
+      hadStoredTurns: true,
+      hasWrittenInDocument: false,
+      navigationType: "navigate",
+      navigationUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+      currentUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldShowReloadNotice({
+      hadStoredTurns: true,
+      hasWrittenInDocument: false,
+      navigationType: "reload",
+      navigationUrl: "http://127.0.0.1:3000/ask?q=other&l=en&p=339848",
+      currentUrl: "http://127.0.0.1:3000/ask?q=test&l=en&p=339848",
+    }),
+    false,
+  );
 
   assert.equal(
     buildSwitchHref({

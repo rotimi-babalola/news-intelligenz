@@ -142,7 +142,6 @@ function PinnedFollowUpThread({
         onSubmit={handleFormSubmit}
         value={state.draft}
         onValueChange={onDraftChange}
-        pinnedProceedingIds={pinnedProceedingIds}
       />
     </section>
   );
