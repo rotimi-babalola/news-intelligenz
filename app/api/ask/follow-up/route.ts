@@ -4,11 +4,11 @@ import {
   MAX_BRIEF_QUESTION_LENGTH,
   PROCEEDING_SELECTION_LIMIT,
 } from "../../../../src/dip/constants";
-import type { FollowUpApiErrorCode } from "../../../../src/i18n/types";
 import {
   answerProceedings,
   selectForFollowUp,
 } from "../../../../src/reader/ask";
+import type { FollowUpApiErrorCode } from "../../../../src/reader/follow-up";
 import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
@@ -18,10 +18,14 @@ import { isLocalPageRequest } from "../../local-page";
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
   language: z.enum(["en", "de"]),
+  // Up to PROCEEDING_SELECTION_LIMIT (20) rather than MULTI_PROCEEDING_LIMIT (3)
+  // so follow-ups on a "Show all" (`a=1`) /ask page keep every shown proceeding
+  // pinned. Deduplicated after cap check to bound request payload size.
   proceedingApiIds: z
     .array(z.string().max(20).regex(PROCEEDING_API_ID_PATTERN))
     .min(1)
-    .max(PROCEEDING_SELECTION_LIMIT),
+    .max(PROCEEDING_SELECTION_LIMIT)
+    .transform((ids) => [...new Set(ids)]),
   forcePinned: z.boolean().optional(),
 });
 

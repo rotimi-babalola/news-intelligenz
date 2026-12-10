@@ -206,8 +206,9 @@ test("missing, empty, or orphan pinned proceedings return typed errors", () => {
   if (orphan.kind === "error") assert.equal(orphan.code, "proceeding_missing");
 });
 
-test("selectForFollowUp skips global search when forcePinned is set and maps search errors", async () => {
+test("selectForFollowUp skips global search when forcePinned is set, enriches only surviving answers, and maps search errors", async () => {
   let seenGlobalLimit: number | undefined;
+  let enrichCalls = 0;
   const ok = await selectForFollowUp(
     unusedClient,
     {
@@ -218,11 +219,60 @@ test("selectForFollowUp skips global search when forcePinned is set and maps sea
     },
     async (_query, options) => {
       seenGlobalLimit = options.globalLimit;
-      return { pinned: [dossier("339848", 0.5)], global: [] };
+      return {
+        pinned: [dossier("339848", 0.5)],
+        global: [],
+        enrichPages: async (dossiers) => {
+          enrichCalls += 1;
+          return dossiers;
+        },
+      };
     },
   );
   assert.equal(seenGlobalLimit, 0);
   assert.equal(ok.kind, "answer");
+  assert.equal(enrichCalls, 1);
+
+  // Switch prompts and below-floor abstentions skip page enrichment.
+  enrichCalls = 0;
+  const switched = await selectForFollowUp(
+    unusedClient,
+    {
+      question: "What funding do universities receive?",
+      language: "en",
+      proceedingApiIds: ["340174"],
+    },
+    async () => ({
+      pinned: [dossier("340174", 0.35)],
+      global: [dossier("340641", 0.72, { type: "Kleine Anfrage" })],
+      enrichPages: async (dossiers) => {
+        enrichCalls += 1;
+        return dossiers;
+      },
+    }),
+  );
+  assert.equal(switched.kind, "switch");
+  assert.equal(enrichCalls, 0);
+
+  const abstained = await selectForFollowUp(
+    unusedClient,
+    {
+      question: "What about lunar minerals?",
+      language: "en",
+      proceedingApiIds: ["340641"],
+    },
+    async () => ({
+      pinned: [dossier("340641", 0.1)],
+      global: [],
+      enrichPages: async (dossiers) => {
+        enrichCalls += 1;
+        return dossiers;
+      },
+    }),
+  );
+  assert.equal(abstained.kind, "answer");
+  if (abstained.kind === "answer") assert.deepEqual(abstained.dossiers, []);
+  assert.equal(enrichCalls, 0);
 
   const failed = await selectForFollowUp(
     unusedClient,

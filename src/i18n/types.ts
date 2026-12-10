@@ -17,11 +17,3 @@ export const ERROR_CODES = [
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
-
-export type FollowUpApiErrorCode =
-  | "invalid_request"
-  | "forbidden"
-  | "proceeding_missing"
-  | "proceeding_not_found"
-  | "search_failed"
-  | "generation_failed";

@@ -54,10 +54,16 @@ export async function selectForAnswer(
   return selectAnswer(dossiers, { language, proceedingApiIds, all });
 }
 
+type SearchFollowUpResult = {
+  pinned: Dossier[];
+  global: Dossier[];
+  enrichPages?: (dossiers: Dossier[]) => Promise<Dossier[]>;
+};
+
 type SearchFollowUp = (
   query: string,
   options: { pinnedApiIds: string[]; globalLimit: number },
-) => Promise<{ pinned: Dossier[]; global: Dossier[] }>;
+) => Promise<SearchFollowUpResult>;
 
 type FollowUpRequest = {
   question: string;
@@ -78,12 +84,28 @@ export async function selectForFollowUp(
   searchFollowUp: SearchFollowUp = (query, options) =>
     searchFollowUpDossiers(client, query, options),
 ): Promise<FollowUpDecision> {
-  let result: { pinned: Dossier[]; global: Dossier[] };
   try {
-    result = await searchFollowUp(question, {
+    const result = await searchFollowUp(question, {
       pinnedApiIds: proceedingApiIds,
       globalLimit: forcePinned ? 0 : PROCEEDING_SELECTION_LIMIT,
     });
+    const decision = decideFollowUp({
+      pinnedApiIds: proceedingApiIds,
+      pinnedDossiers: result.pinned,
+      globalDossiers: result.global,
+      language,
+      forcePinned,
+    });
+    if (
+      decision.kind !== "answer" ||
+      !decision.dossiers.length ||
+      !result.enrichPages
+    )
+      return decision;
+    return {
+      ...decision,
+      dossiers: await result.enrichPages(decision.dossiers),
+    };
   } catch (cause) {
     console.error("Follow-up search failed", cause);
     return {
@@ -92,13 +114,6 @@ export async function selectForFollowUp(
       message: "The question search is unavailable right now. Try again.",
     };
   }
-  return decideFollowUp({
-    pinnedApiIds: proceedingApiIds,
-    pinnedDossiers: result.pinned,
-    globalDossiers: result.global,
-    language,
-    forcePinned,
-  });
 }
 
 type BriefRequest = {

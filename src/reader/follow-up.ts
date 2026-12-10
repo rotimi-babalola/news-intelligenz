@@ -4,12 +4,20 @@ import {
   FOLLOW_UP_SWITCH_MARGIN,
 } from "../dip/constants";
 import type { BriefLanguage, Dossier } from "../dip/explain/types";
+import { strongestFirst } from "../dip/search/dossier-builders";
 import { localizeProceedingType } from "./dip-labels";
-import {
-  resolvePinnedDossiers,
-  strongestFirst,
-  type AskErrorCode,
-} from "./selection";
+import { resolvePinnedDossiers, type AskErrorCode } from "./selection";
+
+export const FOLLOW_UP_API_ERROR_CODES = [
+  "invalid_request",
+  "forbidden",
+  "proceeding_missing",
+  "proceeding_not_found",
+  "search_failed",
+  "generation_failed",
+] as const;
+
+export type FollowUpApiErrorCode = (typeof FOLLOW_UP_API_ERROR_CODES)[number];
 
 export type SwitchCandidate = {
   apiId: string;
