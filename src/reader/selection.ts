@@ -4,6 +4,7 @@ import {
   PROCEEDING_SELECTION_LIMIT,
 } from "../dip/constants";
 import type { BriefLanguage, Dossier } from "../dip/explain/types";
+import { strongestFirst } from "../dip/search/dossier-builders";
 
 export const PROCEEDING_API_ID_PATTERN = /^\d+$/;
 
@@ -37,11 +38,6 @@ export function parseProceedingApiIds(
     ...new Set(values.filter((item) => PROCEEDING_API_ID_PATTERN.test(item))),
   ].slice(0, MULTI_PROCEEDING_LIMIT);
 }
-
-// Strongest evidence first, then the api id so the order is stable.
-const strongestFirst = (a: Dossier, b: Dossier) =>
-  b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
-  a.apiId.localeCompare(b.apiId, "en", { numeric: true });
 
 // Everything a reader's question legitimately matches, before the reading
 // length cap. The page states this count; it must never be derived from the

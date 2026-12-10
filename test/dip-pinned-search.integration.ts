@@ -124,7 +124,7 @@ test("searchFollowUpDossiers retrieves pinned evidence even when the query misse
     });
 
     let embedCalls = 0;
-    const { pinned, global } = await searchFollowUpDossiers(
+    const { pinned, global, enrichPages } = await searchFollowUpDossiers(
       prisma,
       "When does it take effect?",
       {
@@ -139,7 +139,9 @@ test("searchFollowUpDossiers retrieves pinned evidence even when the query misse
       },
     );
 
+    const enriched = await enrichPages(pinned);
     assert.equal(embedCalls, 1);
+    assert.equal(enriched.length, pinned.length);
     // Global top-1 only contains the unrelated proceeding 200.
     assert.deepEqual(
       global.map((d) => d.apiId),

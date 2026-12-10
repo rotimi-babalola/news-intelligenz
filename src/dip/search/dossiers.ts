@@ -43,7 +43,6 @@ async function searchDossiersByEmbedding(
   config: EmbeddingConfig,
   embedding: number[],
   limit: number,
-  { enrichPages = true }: { enrichPages?: boolean } = {},
 ) {
   // The search transaction holds the HNSW candidate-list setting and a timeout
   // wide enough for a no-index scan. `isCurrent` drops hits that changed meanwhile.
@@ -61,14 +60,7 @@ async function searchDossiersByEmbedding(
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const dossiers = buildDossiers(
-    hits,
-    await getProceedings(prisma, ids),
-    limit,
-  );
-  return enrichPages
-    ? enrichMissingPages(prisma, config, embedding, dossiers)
-    : dossiers;
+  return buildDossiers(hits, await getProceedings(prisma, ids), limit);
 }
 
 async function searchPinnedDossiersByEmbedding(
@@ -88,8 +80,7 @@ async function searchPinnedDossiersByEmbedding(
       scope: { kind: "proceedings", proceedingIds: uniqueIds },
     }),
   ]);
-  const dossiers = buildPinnedDossiers(uniqueIds, hits, timelines);
-  return enrichMissingPages(prisma, config, embedding, dossiers);
+  return buildPinnedDossiers(uniqueIds, hits, timelines);
 }
 
 export async function searchProceedingDossiers(
@@ -102,12 +93,19 @@ export async function searchProceedingDossiers(
     query,
     options.embed,
   );
-  return searchDossiersByEmbedding(prisma, config, embedding, limit);
+  const dossiers = await searchDossiersByEmbedding(
+    prisma,
+    config,
+    embedding,
+    limit,
+  );
+  return enrichMissingPages(prisma, config, embedding, dossiers);
 }
 
 // Embeds a follow-up question once, then searches both inside the pinned
 // proceeding(s) and across the global corpus so switch detection and pinned
-// evidence retrieval share one vector.
+// evidence retrieval share one vector. Page enrichment is returned as a lazy
+// step so switch prompts and abstentions skip the extra document scan.
 export async function searchFollowUpDossiers(
   prisma: PrismaClient,
   query: string,
@@ -123,13 +121,14 @@ export async function searchFollowUpDossiers(
   );
   const [pinned, global] = await Promise.all([
     searchPinnedDossiersByEmbedding(prisma, config, embedding, pinnedApiIds),
-    // Switch detection only inspects global candidate metadata and strongest
-    // evidence, never document pages, so skip page enrichment on global results.
     globalLimit > 0
-      ? searchDossiersByEmbedding(prisma, config, embedding, globalLimit, {
-          enrichPages: false,
-        })
+      ? searchDossiersByEmbedding(prisma, config, embedding, globalLimit)
       : Promise.resolve([]),
   ]);
-  return { pinned, global };
+  return {
+    pinned,
+    global,
+    enrichPages: (dossiers: ReturnType<typeof buildDossiers>) =>
+      enrichMissingPages(prisma, config, embedding, dossiers),
+  };
 }

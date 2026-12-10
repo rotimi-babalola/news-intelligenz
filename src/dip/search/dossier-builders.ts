@@ -46,6 +46,17 @@ export function hasCitablePageEvidence(evidence: DipHit[]) {
   return evidence.some(isCitablePage);
 }
 
+// Strongest evidence first, then the api id so the order is stable.
+export function strongestFirst(
+  a: { apiId: string; ranking: { strongestEvidence: number } },
+  b: { apiId: string; ranking: { strongestEvidence: number } },
+) {
+  return (
+    b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
+    a.apiId.localeCompare(b.apiId, "en", { numeric: true })
+  );
+}
+
 function buildDossier(
   apiId: string,
   timeline: ProceedingTimeline,
@@ -159,11 +170,7 @@ export function buildPinnedDossiers(
       const evidence = grouped.get(apiId)?.evidence ?? [];
       return [buildDossier(apiId, timeline, evidence, now)];
     })
-    .sort(
-      (a, b) =>
-        b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
-        a.apiId.localeCompare(b.apiId, "en", { numeric: true }),
-    );
+    .sort(strongestFirst);
 }
 
 export function addDocumentEvidence(
