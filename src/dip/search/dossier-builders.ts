@@ -46,11 +46,77 @@ export function hasCitablePageEvidence(evidence: DipHit[]) {
   return evidence.some(isCitablePage);
 }
 
-export function buildDossiers(
+// Strongest evidence first, then the api id so the order is stable.
+export function strongestFirst(
+  a: { apiId: string; ranking: { strongestEvidence: number } },
+  b: { apiId: string; ranking: { strongestEvidence: number } },
+) {
+  return (
+    b.ranking.strongestEvidence - a.ranking.strongestEvidence ||
+    a.apiId.localeCompare(b.apiId, "en", { numeric: true })
+  );
+}
+
+function buildDossier(
+  apiId: string,
+  timeline: ProceedingTimeline,
+  evidence: DipHit[],
+  now: Date,
+) {
+  evidence.sort((a, b) => b.score - a.score || a.apiId.localeCompare(b.apiId));
+  const dates = timeline.steps
+    .map((step) => step.documentDate)
+    .filter((date): date is string => date !== null);
+  if (timeline.proceeding?.documentDate)
+    dates.push(timeline.proceeding.documentDate);
+  dates.sort();
+  const firstActivity = dates[0] ?? null;
+  const lastActivity = dates.at(-1) ?? null;
+  const ageDays = lastActivity
+    ? (now.getTime() - new Date(lastActivity).getTime()) / 86_400_000
+    : Infinity;
+  const ranking = {
+    strongestEvidence: evidence.length
+      ? Math.max(...evidence.map((hit) => hit.score))
+      : 0,
+    stepCount:
+      Math.min(timeline.steps.length, DOSSIER_STEP_COUNT_CAP) *
+      DOSSIER_STEP_WEIGHT,
+    recency:
+      ageDays >= 0 && Number.isFinite(ageDays)
+        ? DOSSIER_RECENCY_WEIGHT / (1 + ageDays / DOSSIER_CURRENT_ACTIVITY_DAYS)
+        : 0,
+    currentActivity:
+      ageDays >= 0 && ageDays <= DOSSIER_CURRENT_ACTIVITY_DAYS
+        ? DOSSIER_CURRENT_ACTIVITY_WEIGHT
+        : 0,
+  };
+  return {
+    apiId,
+    parentMissing: timeline.parentMissing,
+    title: timeline.proceeding?.title ?? null,
+    proceedingVersionNo: timeline.proceeding?.versionNo ?? null,
+    type: timeline.proceeding?.type ?? null,
+    deliberationState: timeline.proceeding?.deliberationState ?? null,
+    firstActivity,
+    lastActivity,
+    sourceUrl: timeline.proceeding?.sourceUrl ?? null,
+    steps: timeline.steps,
+    evidence,
+    // Reader-facing document state. A step that names a document the
+    // pipeline has not extracted is a different gap from a record with no
+    // document at all. `hasPageEvidence` means a citable page reached this
+    // dossier's evidence, not that the PDF was extracted.
+    hasDocumentReference: timeline.steps.some((step) => step.document !== null),
+    hasPageEvidence: hasCitablePageEvidence(evidence),
+    ranking,
+    score: Object.values(ranking).reduce((sum, value) => sum + value, 0),
+  };
+}
+
+function groupCurrentHits(
   hits: DipHit[],
   timelines: Map<string, ProceedingTimeline>,
-  limit: number,
-  now = new Date(),
 ) {
   const grouped = new Map<
     string,
@@ -65,68 +131,46 @@ export function buildDossiers(
     if (group) group.evidence.push(hit);
     else grouped.set(apiId, { timeline, evidence: [hit] });
   }
+  return grouped;
+}
 
+export function buildDossiers(
+  hits: DipHit[],
+  timelines: Map<string, ProceedingTimeline>,
+  limit: number,
+  now = new Date(),
+) {
+  const grouped = groupCurrentHits(hits, timelines);
   return [...grouped]
-    .map(([apiId, { timeline, evidence }]) => {
-      evidence.sort(
-        (a, b) => b.score - a.score || a.apiId.localeCompare(b.apiId),
-      );
-      const dates = timeline.steps
-        .map((step) => step.documentDate)
-        .filter((date): date is string => date !== null);
-      if (timeline.proceeding?.documentDate)
-        dates.push(timeline.proceeding.documentDate);
-      dates.sort();
-      const firstActivity = dates[0] ?? null;
-      const lastActivity = dates.at(-1) ?? null;
-      const ageDays = lastActivity
-        ? (now.getTime() - new Date(lastActivity).getTime()) / 86_400_000
-        : Infinity;
-      const ranking = {
-        strongestEvidence: Math.max(...evidence.map((hit) => hit.score)),
-        stepCount:
-          Math.min(timeline.steps.length, DOSSIER_STEP_COUNT_CAP) *
-          DOSSIER_STEP_WEIGHT,
-        recency:
-          ageDays >= 0 && Number.isFinite(ageDays)
-            ? DOSSIER_RECENCY_WEIGHT /
-              (1 + ageDays / DOSSIER_CURRENT_ACTIVITY_DAYS)
-            : 0,
-        currentActivity:
-          ageDays >= 0 && ageDays <= DOSSIER_CURRENT_ACTIVITY_DAYS
-            ? DOSSIER_CURRENT_ACTIVITY_WEIGHT
-            : 0,
-      };
-      return {
-        apiId,
-        parentMissing: timeline.parentMissing,
-        title: timeline.proceeding?.title ?? null,
-        proceedingVersionNo: timeline.proceeding?.versionNo ?? null,
-        type: timeline.proceeding?.type ?? null,
-        deliberationState: timeline.proceeding?.deliberationState ?? null,
-        firstActivity,
-        lastActivity,
-        sourceUrl: timeline.proceeding?.sourceUrl ?? null,
-        steps: timeline.steps,
-        evidence,
-        // Reader-facing document state. A step that names a document the
-        // pipeline has not extracted is a different gap from a record with no
-        // document at all. `hasPageEvidence` means a citable page reached this
-        // dossier's evidence, not that the PDF was extracted.
-        hasDocumentReference: timeline.steps.some(
-          (step) => step.document !== null,
-        ),
-        hasPageEvidence: hasCitablePageEvidence(evidence),
-        ranking,
-        score: Object.values(ranking).reduce((sum, value) => sum + value, 0),
-      };
-    })
+    .map(([apiId, { timeline, evidence }]) =>
+      buildDossier(apiId, timeline, evidence, now),
+    )
     .sort(
       (a, b) =>
         b.score - a.score ||
         a.apiId.localeCompare(b.apiId, "en", { numeric: true }),
     )
     .slice(0, limit);
+}
+
+// Builds one dossier per existing pinned proceeding, even when zero embeddings
+// matched, so a follow-up on an unembedded or low-overlap record stays pinned
+// and abstains cleanly instead of reporting proceeding_not_found.
+export function buildPinnedDossiers(
+  pinnedApiIds: string[],
+  hits: DipHit[],
+  timelines: Map<string, ProceedingTimeline>,
+  now = new Date(),
+) {
+  const grouped = groupCurrentHits(hits, timelines);
+  return [...new Set(pinnedApiIds)]
+    .flatMap((apiId) => {
+      const timeline = timelines.get(apiId);
+      if (!timeline) return [];
+      const evidence = grouped.get(apiId)?.evidence ?? [];
+      return [buildDossier(apiId, timeline, evidence, now)];
+    })
+    .sort(strongestFirst);
 }
 
 export function addDocumentEvidence(

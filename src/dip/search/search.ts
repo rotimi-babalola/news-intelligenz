@@ -6,7 +6,7 @@ import {
   type EmbeddingConfig,
 } from "./embedding";
 import { DIP_API_BASE_URL, QUERY_INSTRUCTION } from "../constants";
-import { searchDipEmbeddings } from "../db/index";
+import { searchDipEmbeddings, type DipSearchScope } from "../db/index";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
   isCurrentDocumentVariant,
@@ -39,12 +39,12 @@ export async function searchDipByEmbedding(
     config,
     embedding,
     limit,
-    documentProceedingIds,
+    scope,
   }: {
     config: EmbeddingConfig;
     embedding: number[];
     limit: number;
-    documentProceedingIds?: string[];
+    scope?: DipSearchScope;
   },
 ) {
   const rows = await searchDipEmbeddings(prisma, {
@@ -53,7 +53,7 @@ export async function searchDipByEmbedding(
     documentInstruction: config.documentInstruction,
     queryInstruction: config.queryInstruction,
     limit,
-    documentProceedingIds,
+    scope,
   });
   return rows.map((row) => {
     const endpoint =
@@ -148,7 +148,10 @@ export async function searchDip(
     config,
     embedding,
     limit,
-    documentProceedingIds: options.documentProceedingIds,
+    scope:
+      options.documentProceedingIds !== undefined
+        ? { kind: "documents", proceedingIds: options.documentProceedingIds }
+        : undefined,
   });
 }
 

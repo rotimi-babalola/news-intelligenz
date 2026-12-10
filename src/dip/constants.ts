@@ -60,6 +60,9 @@ export const DIP_SEARCH_HNSW_MAX_SCAN_TUPLES = 20_000;
 // Scoped retrieval reserves this many eligible candidates per requested
 // proceeding, so one document-heavy proceeding cannot exhaust another's share.
 export const DIP_SEARCH_DOCUMENTS_PER_PROCEEDING = 5;
+// All-entity scoped retrieval (proceeding + steps + documents) reserves a wider
+// candidate window per pinned proceeding before outerSearch caps each at 5 hits.
+export const DIP_SEARCH_CANDIDATES_PER_PROCEEDING = 10;
 // A proceeding joins the reader's answer only when its strongest evidence
 // clears the floor for the question's language. The floors differ because an
 // English question is embedded against German records: on the 30 November 2026
