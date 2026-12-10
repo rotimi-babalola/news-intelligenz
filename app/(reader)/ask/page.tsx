@@ -223,9 +223,10 @@ export default async function AskPage({
       ) : null}
       {answer}
       <FollowUp
-        key={`${language}:${question}`}
+        key={`${language}:${question}:${dossiers.map((item) => item.apiId).join(",")}`}
         language={language}
         messages={messages}
+        pinnedProceedingIds={dossiers.map((item) => item.apiId)}
       />
     </AskView>
   );

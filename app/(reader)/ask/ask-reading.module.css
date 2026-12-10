@@ -518,9 +518,17 @@
   padding: 0 16px;
   border: 1px solid var(--ka-hairline);
   border-radius: 999px;
+  background: transparent;
   color: var(--ka-ink);
+  font: inherit;
   font-size: 13px;
   text-decoration: none;
+  cursor: pointer;
+}
+
+.outcomeAction:disabled {
+  opacity: 0.65;
+  cursor: progress;
 }
 
 .outcomeAction:hover {

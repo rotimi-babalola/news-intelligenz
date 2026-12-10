@@ -30,7 +30,7 @@
   list-style: none;
 }
 
-.page a {
+:where(.page) :where(a) {
   color: inherit;
 }
 
@@ -263,11 +263,220 @@
 }
 
 .followUpTitle {
+  margin-top: 8px;
   font-family: var(--font-space-grotesk), var(--ka-font-display);
   font-size: 32px;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: -0.02em;
+}
+
+.followUpScope {
+  margin-top: 8px;
+  max-width: 68ch;
+  color: var(--ka-muted);
+  font-size: 13px;
+}
+
+.reloadNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 10px;
+  background: var(--ka-ask-note);
+  color: var(--ka-ink);
+  font-size: 13px;
+}
+
+.reloadDismiss {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reloadDismiss:hover {
+  border-color: var(--ka-ask-link);
+  color: var(--ka-ask-link);
+}
+
+.followUpThread {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 28px;
+}
+
+.followUpTurn {
+  padding: 24px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 12px;
+  background: var(--ka-ask-card);
+}
+
+.followUpTurnHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.followUpTurnQuestion {
+  margin-top: 8px;
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  scroll-margin-top: calc(var(--ask-nav) + 16px);
+}
+
+.followUpTurnQuestion:focus-visible,
+.switchHeading:focus-visible {
+  outline: 2px solid var(--ka-focus);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.declinedNote {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 8px;
+  background: var(--ka-ask-note);
+  color: var(--ka-ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.switchCard {
+  margin-top: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--ka-warn-line);
+  border-radius: 12px;
+  background: var(--ka-warn-surface);
+  color: var(--ka-ink);
+}
+
+.switchHeading {
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ka-warn);
+  scroll-margin-top: calc(var(--ask-nav) + 16px);
+}
+
+.switchBody {
+  margin-top: 8px;
+  max-width: 68ch;
+  color: var(--ka-ink);
+  font-size: 14px;
+}
+
+.switchCandidate {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 8px;
+  background: var(--ka-surface);
+}
+
+.switchCandidateTitle {
+  font-weight: 500;
+  font-size: 15px;
+  color: var(--ka-ink);
+  overflow-wrap: anywhere;
+}
+
+.switchCandidateType {
+  margin-top: 4px;
+  color: var(--ka-muted);
+  font-size: 13px;
+}
+
+.switchActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.switchAccept {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--ka-primary);
+  color: var(--ka-on-dark);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.switchDecline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.switchDecline:hover {
+  border-color: var(--ka-ask-link);
+  color: var(--ka-ask-link);
+}
+
+.followUpAlert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ka-warn-line);
+  border-radius: 10px;
+  background: var(--ka-warn-surface);
+  color: var(--ka-warn);
+  font-size: 14px;
+}
+
+.followUpRetry {
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ka-warn-line);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .form {
@@ -441,5 +650,18 @@
   }
   .followUpTitle {
     font-size: 26px;
+  }
+  .followUpTurn,
+  .switchCard {
+    padding: 16px;
+  }
+  .reloadNotice,
+  .followUpAlert {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .switchAccept,
+  .switchDecline {
+    width: 100%;
   }
 }

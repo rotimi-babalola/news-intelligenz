@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ERROR_CODES } from "../src/i18n/types.js";
+import {
+  ERROR_CODES,
+  FOLLOW_UP_ERROR_CODES,
+  isLocale,
+} from "../src/i18n/types.js";
 import { format, formatDate, plural } from "../src/i18n/format.js";
-import { isLocale } from "../src/i18n/types.js";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -59,6 +62,7 @@ test("every error code has copy in both catalogs", () => {
   for (const language of ["en", "de"] as const) {
     const catalog = read(language) as unknown as {
       landing: { errors: Record<string, string> };
+      ask: { followUp: { errors: Record<string, string> } };
     };
     assert.deepEqual(
       Object.keys(catalog.landing.errors).sort(),
@@ -66,7 +70,15 @@ test("every error code has copy in both catalogs", () => {
       language,
     );
     for (const [code, copy] of Object.entries(catalog.landing.errors)) {
-      assert.ok(copy.length > 0, `${language}.${code}`);
+      assert.ok(copy.length > 0, `${language}.landing.${code}`);
+    }
+    assert.deepEqual(
+      Object.keys(catalog.ask.followUp.errors).sort(),
+      [...FOLLOW_UP_ERROR_CODES].sort(),
+      language,
+    );
+    for (const [code, copy] of Object.entries(catalog.ask.followUp.errors)) {
+      assert.ok(copy.length > 0, `${language}.ask.followUp.${code}`);
     }
   }
 });

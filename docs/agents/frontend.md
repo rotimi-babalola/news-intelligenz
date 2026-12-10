@@ -32,8 +32,13 @@ with `/api/ask` through `src/reader/ask.ts` (`selectForAnswer`,
 
 The page is a set of server components plus small client islands for UI that
 genuinely needs the browser: collapse/expand, the scroll affordance, copy-link,
-theme, back-to-top and the pending submit state. Each `useState` in those
-islands is ephemeral and carries a comment; do not grow a page reducer here.
+theme, back-to-top and the follow-up thread. Each `useState` in those smaller
+islands is ephemeral and carries a comment. The pinned follow-up island follows
+the controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
+`follow-up.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,
+`follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory
+follow-up turns and explicit switch choices without disturbing the
+server-rendered first turn.
 
 ## Message rules
 
