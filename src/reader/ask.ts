@@ -7,8 +7,12 @@ import {
   type Dossier,
   type ProceedingBrief,
 } from "../dip/explain/index";
-import { searchProceedingDossiers } from "../dip/search/dossiers";
+import {
+  searchFollowUpDossiers,
+  searchProceedingDossiers,
+} from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
+import { decideFollowUp, type FollowUpDecision } from "./follow-up";
 import {
   groupedAnswer,
   toSectionInput,
@@ -48,6 +52,68 @@ export async function selectForAnswer(
     };
   }
   return selectAnswer(dossiers, { language, proceedingApiIds, all });
+}
+
+type SearchFollowUpResult = {
+  pinned: Dossier[];
+  global: Dossier[];
+  enrichPages?: (dossiers: Dossier[]) => Promise<Dossier[]>;
+};
+
+type SearchFollowUp = (
+  query: string,
+  options: { pinnedApiIds: string[]; globalLimit: number },
+) => Promise<SearchFollowUpResult>;
+
+type FollowUpRequest = {
+  question: string;
+  language: BriefLanguage;
+  proceedingApiIds: string[];
+  forcePinned?: boolean;
+};
+
+// Follow-up resolution over scoped pinned retrieval + global switch check.
+export async function selectForFollowUp(
+  client: PrismaClient,
+  {
+    question,
+    language,
+    proceedingApiIds,
+    forcePinned = false,
+  }: FollowUpRequest,
+  searchFollowUp: SearchFollowUp = (query, options) =>
+    searchFollowUpDossiers(client, query, options),
+): Promise<FollowUpDecision> {
+  try {
+    const result = await searchFollowUp(question, {
+      pinnedApiIds: proceedingApiIds,
+      globalLimit: forcePinned ? 0 : PROCEEDING_SELECTION_LIMIT,
+    });
+    const decision = decideFollowUp({
+      pinnedApiIds: proceedingApiIds,
+      pinnedDossiers: result.pinned,
+      globalDossiers: result.global,
+      language,
+      forcePinned,
+    });
+    if (
+      decision.kind !== "answer" ||
+      !decision.dossiers.length ||
+      !result.enrichPages
+    )
+      return decision;
+    return {
+      ...decision,
+      dossiers: await result.enrichPages(decision.dossiers),
+    };
+  } catch (cause) {
+    console.error("Follow-up search failed", cause);
+    return {
+      kind: "error",
+      code: "search_failed",
+      message: "The question search is unavailable right now. Try again.",
+    };
+  }
 }
 
 type BriefRequest = {
