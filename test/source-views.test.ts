@@ -6,6 +6,7 @@ import {
   getSourceDocumentPage,
   isSafePdfUrl,
   pdfPageUrl,
+  pdfUrlHost,
   sourceDocumentUrl,
 } from "../src/dip/documents/source.js";
 import {
@@ -308,4 +309,14 @@ test("an unknown reference resolves to no source view", async () => {
 test("a step source view exposes its parent proceeding electoral term", async () => {
   const view = await getSourceStep(stepClient(), "2");
   assert.equal(view?.proceeding?.electoralTerm, 20);
+});
+
+test("pdfUrlHost extracts the hostname for safe HTTPS links only", () => {
+  assert.equal(
+    pdfUrlHost("https://dserver.bundestag.de/btd/20/068/2006869.pdf#page=2"),
+    "dserver.bundestag.de",
+  );
+  assert.equal(pdfUrlHost("http://dserver.bundestag.de/doc.pdf"), null);
+  assert.equal(pdfUrlHost("javascript:alert(1)"), null);
+  assert.equal(pdfUrlHost(null), null);
 });

@@ -31,6 +31,11 @@ export function isSafePdfUrl(pdfUrl: string | null): pdfUrl is string {
   }
 }
 
+export function pdfUrlHost(pdfUrl: string | null): string | null {
+  if (!isSafePdfUrl(pdfUrl)) return null;
+  return new URL(pdfUrl).host;
+}
+
 // The section outline a step view can link to. Only the current variant's
 // outline is offered, mirroring the stored text rules.
 export async function getSourceDocumentOutline(
