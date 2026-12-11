@@ -77,6 +77,7 @@ test("MCP search accepts German and English queries and returns current DIP evid
           apiId: "340161",
           title: "Energy reserves",
           proceedingType: "Bill",
+          electoralTerm: 21,
           deliberationState: null,
           documentDate: null,
           sourceUpdatedAt: new Date("2026-10-10"),

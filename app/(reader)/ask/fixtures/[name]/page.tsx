@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { messages as catalog } from "../../../../../src/i18n";
 import { inferLanguage } from "../../../../../src/reader/language";
 import { groupedAnswer } from "../../../../../src/reader/grouped";
+import {
+  decorateDossierView,
+  decorateGroupedAnswer,
+  type SourceLinkContext,
+} from "../../../../../src/reader/source-context";
 import { AnswerFailed } from "../../answer-failed";
 import { AnswerPending } from "../../answer-pending";
 import { AnswerView } from "../../answer-view";
@@ -53,6 +58,15 @@ export default async function FixturePage({
   );
   const abstain = state === "abstain";
   const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;
+  const sourceContext: SourceLinkContext = {
+    language: fixture.language,
+    question: fixture.question,
+    proceedingApiIds: fixture.dossiers.map((item) => item.apiId),
+  };
+  const dossiers = fixture.dossiers.map((item) =>
+    decorateDossierView(item, sourceContext),
+  );
+  const decoratedAnswer = decorateGroupedAnswer(answer, sourceContext);
 
   return (
     <AskView
@@ -73,7 +87,7 @@ export default async function FixturePage({
       />
       {abstain ? null : (
         <DossierSection
-          items={fixture.dossiers}
+          items={dossiers}
           language={fixture.language}
           messages={messages}
         />
@@ -90,12 +104,17 @@ export default async function FixturePage({
           messages={messages}
         />
       ) : (
-        <AnswerView answer={answer} messages={messages} retryHref={copyHref} />
+        <AnswerView
+          answer={decoratedAnswer}
+          messages={messages}
+          retryHref={copyHref}
+        />
       )}
       <FollowUp
         key={`${fixture.language}:${fixture.question}`}
         language={fixture.language}
         messages={messages}
+        sourceContext={sourceContext}
       />
     </AskView>
   );

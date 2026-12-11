@@ -51,6 +51,7 @@ test("getProceeding returns current state and a deterministic step timeline", as
         apiId: "340161",
         title: "Vorräte",
         proceedingType: "Rechtsverordnung",
+        electoralTerm: 21,
         deliberationState: null,
         documentDate: date(9),
         sourceUpdatedAt: date(20),

@@ -2,16 +2,16 @@
 
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
-import { ThemeMenu } from "../_components/theme-menu";
+import { ThemeMenu } from "./theme-menu";
 
-type AskThemeProps = {
+type ReaderThemeProps = {
   label: string;
   labels: Record<Theme, string>;
 };
 
-// The theme choice belongs to the persistent app shell, so the answer page
-// reuses the same stored preference and system listener as the landing.
-export function AskTheme({ label, labels }: AskThemeProps) {
+// The theme choice belongs to the persistent app shell, so /ask and /source
+// reuse the same stored preference and system listener as the landing page.
+export function ReaderTheme({ label, labels }: ReaderThemeProps) {
   const { theme, chooseTheme } = useTheme();
   return (
     <ThemeMenu

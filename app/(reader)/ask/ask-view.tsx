@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import styles from "./ask.module.css";
-import { AskTheme } from "./ask-theme";
+import { ReaderTheme } from "../_components/reader-theme";
 
 type AskViewProps = {
   language: Locale;
@@ -63,7 +63,7 @@ export function AskView({
                 ),
               )}
             </div>
-            <AskTheme
+            <ReaderTheme
               label={messages.themeLabel}
               labels={{
                 system: messages.themeSystem,

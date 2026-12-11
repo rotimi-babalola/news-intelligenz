@@ -36,6 +36,7 @@ const step = (apiId: string, day: number) => ({
   document: {
     referenceId: `doc-${apiId}`,
     number: "1",
+    drucksachetyp: null,
     date: null,
     pdfUrl: `https://example.org/${apiId}.pdf`,
     metadata: {},
@@ -54,6 +55,7 @@ const timeline = (
     : {
         title: `Proceeding ${apiId}`,
         type: "Bill",
+        electoralTerm: 21,
         deliberationState: null,
         summary: null,
         documentDate: null,

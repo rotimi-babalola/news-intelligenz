@@ -28,5 +28,15 @@ export function formatDate(value: string, language: Locale): string {
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(locale(language), {
     dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function formatLongDate(value: string, language: Locale): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(locale(language), {
+    dateStyle: "long",
+    timeZone: "UTC",
   }).format(date);
 }
