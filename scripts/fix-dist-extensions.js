@@ -7,6 +7,8 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 const pattern = /(from\s+["']|import\s*\(\s*["'])(\.[^"']*?)(["'])/g;
+const packageSpecifiers = new Map([["next/server", "next/server.js"]]);
+const packagePattern = /(from\s+["']|import\s*\(\s*["'])(next\/server)(["'])/g;
 
 async function isFile(path) {
   try {
@@ -44,7 +46,13 @@ async function fix(dir) {
       last = index + full.length;
     }
     parts.push(original.slice(last));
-    const fixed = parts.join("");
+    const fixed = parts
+      .join("")
+      .replace(
+        packagePattern,
+        (_full, pre, spec, post) =>
+          `${pre}${packageSpecifiers.get(spec) ?? spec}${post}`,
+      );
     if (fixed !== original) await writeFile(path, fixed);
   }
 }

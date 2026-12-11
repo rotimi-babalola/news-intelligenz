@@ -1,11 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateText } from "../../_components/display";
 import { SourceNotice } from "../../_components/notice";
-import { database } from "../../../../src/db";
-import { sourceDocumentUrl } from "../../../../src/dip/documents/source";
-import { sourceStepUrl } from "../../../../src/dip/proceedings/source";
-import { getProceeding } from "../../../../src/dip/proceedings/timeline";
+import { database } from "../../../../../src/db";
+import { sourceDocumentUrl } from "../../../../../src/dip/documents/source";
+import { sourceStepUrl } from "../../../../../src/dip/proceedings/source";
+import { getProceeding } from "../../../../../src/dip/proceedings/timeline";
+
+export const metadata: Metadata = {
+  title: "Klarantwort",
+  robots: { index: false, follow: false },
+};
 
 export const dynamic = "force-dynamic";
 

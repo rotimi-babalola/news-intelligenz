@@ -1,19 +1,25 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { dateText } from "../../_components/display";
-import { ArrowLeft, ArrowRight } from "../../../_components/icons";
+import { ArrowLeft, ArrowRight } from "../../../../_components/icons";
 import { SourceNotice } from "../../_components/notice";
-import { database } from "../../../../src/db";
+import { database } from "../../../../../src/db";
 import {
   getSourceDocumentPage,
   isSafePdfUrl,
   pdfPageUrl,
   sourceDocumentUrl,
-} from "../../../../src/dip/documents/source";
+} from "../../../../../src/dip/documents/source";
 import {
   sourceProceedingUrl,
   sourceStepUrl,
-} from "../../../../src/dip/proceedings/source";
+} from "../../../../../src/dip/proceedings/source";
+
+export const metadata: Metadata = {
+  title: "Klarantwort",
+  robots: { index: false, follow: false },
+};
 
 export const dynamic = "force-dynamic";
 
