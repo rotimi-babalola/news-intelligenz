@@ -1,5 +1,6 @@
 import type { PrismaClient } from "../generated/prisma/client";
 import { claimJobs, type ClaimFilter, type ClaimedJob } from "./claim";
+import { PermanentJobError } from "./policy";
 import { requeueStaleClaims } from "./recovery";
 import { completeJobs, failJob, releaseClaimedJobs } from "./settle";
 
@@ -8,7 +9,14 @@ import { completeJobs, failJob, releaseClaimedJobs } from "./settle";
 // the job itself. Data a handler returns rides on the success outcome.
 type JobOutcome<T extends object = Record<never, never>> =
   | ({ status: "succeeded"; jobId: string } & Omit<T, "status" | "jobId">)
-  | { status: "retrying" | "exhausted" | "stale"; jobId: string };
+  | { status: "retrying"; jobId: string; error: string }
+  | {
+      status: "exhausted";
+      jobId: string;
+      error: string;
+      permanent: boolean;
+    }
+  | { status: "stale"; jobId: string };
 
 type RunOptions = {
   limit?: number;
@@ -151,10 +159,20 @@ export async function runJobBatches<T extends object = Record<never, never>>(
           item.error,
         );
         if (exhausted) await options.onExhausted?.(item.job, item.error);
-        const outcome: JobOutcome<T> = {
-          status: stale ? "stale" : exhausted ? "exhausted" : "retrying",
-          jobId: item.job.id,
-        };
+        const outcome: JobOutcome<T> = stale
+          ? { status: "stale", jobId: item.job.id }
+          : exhausted
+            ? {
+                status: "exhausted",
+                jobId: item.job.id,
+                error: item.error.message,
+                permanent: item.error instanceof PermanentJobError,
+              }
+            : {
+                status: "retrying",
+                jobId: item.job.id,
+                error: item.error.message,
+              };
         outcomes.push(outcome);
         if (options.stopWhen?.(outcome)) stopped = true;
       }

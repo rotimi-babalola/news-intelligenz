@@ -307,6 +307,42 @@ test("batch drain bisects 4xx input errors so only the bad job fails", async () 
   }
 });
 
+test("batch drain aborts immediately on 401/403 auth errors without bisecting siblings", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    await collect(prisma, "auth-v1", "Gültiger Entwurf Eins");
+    await collect(prisma, "auth-v2", "Gültiger Entwurf Zwei");
+    await collect(prisma, "auth-v3", "Gültiger Entwurf Drei");
+
+    let providerCalls = 0;
+    const authMessage =
+      "Embedding provider failed: HTTP 401 (expired_secret_key: Your API key has expired.)";
+    const outcomes = await drainDipEmbeddings(prisma, "auth-worker", {
+      limit: 10,
+      batchSize: 10,
+      concurrency: 1,
+      embedBatch: async () => {
+        providerCalls++;
+        throw new EmbeddingRequestError(authMessage, 401);
+      },
+    });
+    assert.equal(providerCalls, 1);
+    assert.equal(outcomes.length, 1);
+    assert.equal(outcomes[0]!.status, "retrying");
+    if (outcomes[0]!.status === "retrying") {
+      assert.equal(outcomes[0]!.error, authMessage);
+    }
+    assert.equal(
+      await prisma.processingJob.count({
+        where: { operation: EMBED_PROCEEDING, status: "pending", attempts: 0 },
+      }),
+      2,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
 test("step jobs embed saved labels and available descriptions for each version", async () => {
   const prisma = await isolatedDatabase();
   const step = (label: string, abstract?: string) => ({

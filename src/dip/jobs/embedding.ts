@@ -237,15 +237,15 @@ function splitByCharBudget<T extends { text: string }>(
 function isClientInputError(error: unknown): boolean {
   return (
     error instanceof EmbeddingRequestError &&
-    error.status >= 400 &&
-    error.status < 500
+    (error.status === 400 || error.status === 413 || error.status === 422)
   );
 }
 
-// Executes one provider sub-batch. A 4xx input rejection on a multi-item batch
-// is bisected so a single bad input fails alone instead of blaming an innocent
-// sibling at index 0. Transient/outage errors abort the remaining queue and
-// release unattempted siblings without spending their retry budgets.
+// Executes one provider sub-batch. A per-input rejection (400/413/422) on a
+// multi-item batch is bisected so a single bad input fails alone instead of
+// blaming an innocent sibling at index 0. Auth failures (401/403), rate limits,
+// and outage errors abort the remaining queue and release unattempted siblings
+// without spending their retry budgets.
 async function embedSubBatch(
   slice: PreparedEmbeddingJob[],
   embedMany: EmbedBatch,
