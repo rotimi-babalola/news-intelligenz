@@ -247,6 +247,39 @@
       "viewProceeding": "Vorgang und Verlauf ansehen",
       "checkOriginalHeading": "Selbst nachlesen",
       "checkOriginalBody": "Öffentliche Parlamentsunterlagen aus DIP."
+    },
+    "proceeding": {
+      "eyebrow": "QUELLE / VORGANG",
+      "missingTitle": "Vorgangsdatensatz fehlt",
+      "anchorTimeline": "Verlauf",
+      "anchorDocuments": "Dokumente",
+      "parentMissing": "Der zugehörige Vorgang ist nicht gespeichert. Nur seine dokumentierten Schritte sind verfügbar.",
+      "coversHeading": "Was dieser Datensatz abbildet",
+      "coversBody": "Dieser Datensatz fasst die gespeicherten Verfahrensschritte und Dokumentreferenzen eines einzelnen parlamentarischen Vorgangs aus DIP zusammen. Spätere Änderungen oder andere Vorgänge sind hier nicht enthalten.",
+      "evidenceAsOf": "Hier gezeigte Nachweise: Stand {date}. Dieser Verlauf ist keine Aussage über das heute geltende Recht.",
+      "evidenceUndated": "Dieser Verlauf umfasst nur die hier gespeicherten Schritte und ist keine Aussage über das heute geltende Recht.",
+      "stepsHeading": "Dokumentierte Schritte",
+      "stepsOrderNote": "Chronologisch · ältester zuerst",
+      "stepsEmpty": "Keine Verfahrensschritte gespeichert.",
+      "viewStep": "Schritt ansehen",
+      "documentsHeading": "Dokumente",
+      "documentsCount": {
+        "one": "{count} Dokument",
+        "other": "{count} Dokumente"
+      },
+      "documentsEmpty": "Für diesen Vorgang sind keine Dokumentreferenzen gespeichert.",
+      "viewDocument": "Dokument ansehen",
+      "detailsHeading": "Angaben zum Vorgang",
+      "typeLabel": "Vorgangstyp",
+      "statusLabel": "Beratungsstand",
+      "electoralTermLabel": "Wahlperiode",
+      "institutionsLabel": "Institutionen",
+      "stepsCountLabel": "Dokumentierte Schritte",
+      "originalsHeading": "Die Originalunterlagen",
+      "originalsBody": "Amtliche Parlamentsunterlagen aus dem Dokumentations- und Informationssystem DIP des Bundestages.",
+      "openLatestPdf": "Aktuellstes Original-PDF öffnen",
+      "scopeHeading": "Zu Parlamentsdaten",
+      "scopeBody": "DIP erfasst parlamentarische Vorgänge und verknüpfte Dokumente in Bundestag und Bundesrat. Es bildet nicht sämtliche Regierungsentscheidungen oder Verwaltungspraxis ab."
     }
   }
 }

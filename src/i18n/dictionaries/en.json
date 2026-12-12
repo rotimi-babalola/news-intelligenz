@@ -247,6 +247,39 @@
       "viewProceeding": "View proceeding and timeline",
       "checkOriginalHeading": "Check the original",
       "checkOriginalBody": "Public parliamentary records from DIP."
+    },
+    "proceeding": {
+      "eyebrow": "SOURCE / PROCEEDING",
+      "missingTitle": "Proceeding record missing",
+      "anchorTimeline": "Timeline",
+      "anchorDocuments": "Documents",
+      "parentMissing": "The parent proceeding record is not stored. Only its documented steps are available.",
+      "coversHeading": "What this record covers",
+      "coversBody": "This record brings together the stored parliamentary steps and document references for one proceeding from DIP. Later amendments or separate proceedings are not shown here.",
+      "evidenceAsOf": "Evidence shown here: as of {date}. This timeline is not a statement of the law in force today.",
+      "evidenceUndated": "This timeline covers only the stored steps shown here and is not a statement of the law in force today.",
+      "stepsHeading": "Recorded steps",
+      "stepsOrderNote": "Chronological · oldest first",
+      "stepsEmpty": "No proceeding steps are stored.",
+      "viewStep": "View step",
+      "documentsHeading": "Documents",
+      "documentsCount": {
+        "one": "{count} document",
+        "other": "{count} documents"
+      },
+      "documentsEmpty": "No parliamentary document references are stored for this proceeding.",
+      "viewDocument": "View document",
+      "detailsHeading": "Record details",
+      "typeLabel": "Type",
+      "statusLabel": "Status",
+      "electoralTermLabel": "Electoral term",
+      "institutionsLabel": "Institutions",
+      "stepsCountLabel": "Recorded steps",
+      "originalsHeading": "The original records",
+      "originalsBody": "Official parliamentary records collected from the Bundestag DIP archive.",
+      "openLatestPdf": "Open latest official PDF",
+      "scopeHeading": "About parliamentary records",
+      "scopeBody": "DIP covers parliamentary proceedings and linked documents in the Bundestag and Bundesrat. It does not cover all government decisions or administrative practice."
     }
   }
 }

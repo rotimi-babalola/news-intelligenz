@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
 import { getSourceStep } from "../src/dip/proceedings/source.js";
+import type { ProceedingTimeline } from "../src/dip/proceedings/timeline.js";
 import type { DossierViewItem } from "../src/reader/dossier.js";
 import type { ReaderGroupedAnswer } from "../src/reader/grouped.js";
 import {
@@ -11,7 +12,10 @@ import {
   decorateSourceHref,
   parseSourceReturnContext,
 } from "../src/reader/source-context.js";
-import { projectSourceStepView } from "../src/reader/source-views.js";
+import {
+  projectSourceProceedingView,
+  projectSourceStepView,
+} from "../src/reader/source-views.js";
 
 const date = new Date("2026-10-10T00:00:00.000Z");
 const pdfUrl = "https://dserver.bundestag.de/btd/20/068/2006869.pdf";
@@ -283,4 +287,173 @@ test("step view projection localizes EN/DE metadata, marks German text, and deco
   assert.equal(orphan.stepText, null);
   assert.equal(orphan.linkedDocument, null);
   assert.equal(orphan.electoralTermText, null);
+});
+
+test("proceeding view projection localizes EN/DE metadata, computes as-of date, numbers steps, and deduplicates documents", () => {
+  const timeline: ProceedingTimeline = {
+    apiId: "1",
+    parentMissing: false,
+    proceeding: {
+      title: "Pflegeunterstützungs- und -entlastungsgesetz (PUEG)",
+      type: "Gesetzgebung",
+      electoralTerm: 20,
+      deliberationState: "Verkündet",
+      summary: "Reform der sozialen Pflegeversicherung.",
+      documentDate: "2023-04-05T00:00:00.000Z",
+      sourceUpdatedAt: "2023-06-23T00:00:00.000Z",
+      firstObservedAt: "2026-10-10T00:00:00.000Z",
+      lastObservedAt: "2026-10-10T00:00:00.000Z",
+      versionNo: 1,
+      versionId: "v-1",
+      versionObservedAt: "2026-10-10T00:00:00.000Z",
+      sourceUrl: "https://search.dip.bundestag.de/api/v1/vorgang/1",
+    },
+    steps: [
+      {
+        apiId: "101",
+        institution: "BT",
+        label: "Gesetzentwurf der Bundesregierung",
+        title: "Entwurf eines Gesetzes zur Pflege",
+        text: "Regierungsentwurf eingebracht.",
+        documentType: "Drucksache",
+        documentDate: "2023-05-05T00:00:00.000Z",
+        sourceUpdatedAt: "2023-05-05T00:00:00.000Z",
+        firstObservedAt: "2026-10-10T00:00:00.000Z",
+        lastObservedAt: "2026-10-10T00:00:00.000Z",
+        versionNo: 1,
+        versionId: "sv-1",
+        versionObservedAt: "2026-10-10T00:00:00.000Z",
+        sourceUrl:
+          "https://search.dip.bundestag.de/api/v1/vorgangsposition/101",
+        document: {
+          referenceId: "201",
+          number: "20/6869",
+          drucksachetyp: "Gesetzentwurf",
+          date: "2023-05-05T00:00:00.000Z",
+          pdfUrl,
+          metadata: { drucksachetyp: "Gesetzentwurf" },
+          observedAt: "2026-10-10T00:00:00.000Z",
+        },
+      },
+      {
+        apiId: "102",
+        institution: "BT",
+        label: "1. Beratung",
+        title: "Erste Beratung im Plenum",
+        text: null,
+        documentType: "Drucksache",
+        documentDate: "2023-05-11T00:00:00.000Z",
+        sourceUpdatedAt: "2023-05-11T00:00:00.000Z",
+        firstObservedAt: "2026-10-10T00:00:00.000Z",
+        lastObservedAt: "2026-10-10T00:00:00.000Z",
+        versionNo: 1,
+        versionId: "sv-2",
+        versionObservedAt: "2026-10-10T00:00:00.000Z",
+        sourceUrl:
+          "https://search.dip.bundestag.de/api/v1/vorgangsposition/102",
+        document: {
+          referenceId: "201",
+          number: "20/6869",
+          drucksachetyp: "Gesetzentwurf",
+          date: "2023-05-05T00:00:00.000Z",
+          pdfUrl,
+          metadata: { drucksachetyp: "Gesetzentwurf" },
+          observedAt: "2026-10-10T00:00:00.000Z",
+        },
+      },
+      {
+        apiId: "103",
+        institution: "BR",
+        label: "2. Durchgang",
+        title: "Zustimmung des Bundesrates",
+        text: "Der Bundesrat hat zugestimmt.",
+        documentType: "Plenarprotokoll",
+        documentDate: "2023-06-16T00:00:00.000Z",
+        sourceUpdatedAt: "2023-06-16T00:00:00.000Z",
+        firstObservedAt: "2026-10-10T00:00:00.000Z",
+        lastObservedAt: "2026-10-10T00:00:00.000Z",
+        versionNo: 1,
+        versionId: "sv-3",
+        versionObservedAt: "2026-10-10T00:00:00.000Z",
+        sourceUrl:
+          "https://search.dip.bundestag.de/api/v1/vorgangsposition/103",
+        document: {
+          referenceId: "202",
+          number: "1034",
+          drucksachetyp: null,
+          date: "2023-06-16T00:00:00.000Z",
+          pdfUrl: "http://insecure.example.org/doc.pdf",
+          metadata: {},
+          observedAt: "2026-10-10T00:00:00.000Z",
+        },
+      },
+    ],
+  };
+
+  const enContext = parseSourceReturnContext({
+    l: "en",
+    q: "Care reform?",
+    p: "1",
+  }).context;
+  const en = projectSourceProceedingView(timeline, "en", enContext);
+  assert.equal(en.title, "Pflegeunterstützungs- und -entlastungsgesetz (PUEG)");
+  assert.equal(en.type?.text, "Legislation");
+  assert.equal(en.deliberationState?.text, "Promulgated");
+  assert.equal(en.electoralTermNumber, 20);
+  assert.equal(en.electoralTermText, "20th electoral term");
+  assert.equal(en.summary, "Reform der sozialen Pflegeversicherung.");
+  assert.equal(en.evidenceAsOf, "16 June 2023");
+  assert.deepEqual(en.institutions, ["Deutscher Bundestag", "Bundesrat"]);
+  assert.equal(en.steps.length, 3);
+  assert.equal(en.steps[0]?.number, "01");
+  assert.equal(en.steps[0]?.label.text, "Government bill");
+  assert.equal(en.steps[0]?.href, "/source/step/101?l=en&q=Care+reform%3F&p=1");
+  assert.equal(en.steps[2]?.number, "03");
+  assert.equal(en.steps[2]?.label.text, "Second passage");
+  assert.equal(en.documents.length, 2);
+  assert.equal(en.documents[0]?.referenceId, "201");
+  assert.equal(en.documents[0]?.type.text, "Bill");
+  assert.equal(
+    en.documents[0]?.href,
+    "/source/document/201?step=101&l=en&q=Care+reform%3F&p=1",
+  );
+  assert.equal(en.documents[1]?.referenceId, "202");
+  assert.equal(en.documents[1]?.type.text, "Plenary protocol");
+  assert.equal(en.documents[1]?.pdfHref, null);
+  assert.equal(en.latestPdfHref, pdfUrl);
+  assert.equal(en.latestPdfHost, "dserver.bundestag.de");
+
+  const deContext = parseSourceReturnContext({ l: "de" }).context;
+  const de = projectSourceProceedingView(timeline, "de", deContext);
+  assert.equal(de.type?.text, "Gesetzgebung");
+  assert.equal(de.deliberationState?.text, "Verkündet");
+  assert.equal(de.electoralTermText, "20. Wahlperiode");
+  assert.equal(de.evidenceAsOf, "16. Juni 2023");
+  assert.equal(de.steps[0]?.label.text, "Gesetzentwurf der Bundesregierung");
+
+  const orphan = projectSourceProceedingView(
+    {
+      apiId: "99",
+      parentMissing: true,
+      proceeding: null,
+      steps: [],
+    },
+    "en",
+    enContext,
+  );
+  assert.equal(orphan.parentMissing, true);
+  assert.equal(orphan.title, null);
+  assert.equal(orphan.evidenceAsOf, null);
+  assert.deepEqual(orphan.steps, []);
+  assert.deepEqual(orphan.documents, []);
+
+  const proceedingDateFallback = projectSourceProceedingView(
+    {
+      ...timeline,
+      steps: [{ ...timeline.steps[0]!, documentDate: null, document: null }],
+    },
+    "en",
+    enContext,
+  );
+  assert.equal(proceedingDateFallback.evidenceAsOf, "5 April 2023");
 });
