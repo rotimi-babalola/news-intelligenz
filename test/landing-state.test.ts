@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  clearLandingDraft,
+  readStoredLandingDraft,
+  readSyncLandingDraft,
+  saveLandingDraft,
+  type DraftStorage,
+} from "../app/(reader)/_components/landing-draft.js";
+import {
   canSearch,
   currentError,
   initialLandingState,
@@ -167,4 +174,100 @@ test("select route error codes are typed and unknown codes fall back", () => {
   assert.equal(toErrorCode("network"), "search_failed");
   assert.equal(toErrorCode("surprise"), "search_failed");
   assert.equal(toErrorCode(undefined), "search_failed");
+});
+
+function memoryStorage(initial: Record<string, string> = {}): DraftStorage {
+  const store = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+}
+
+test("initialLandingState accepts a restored draft question in idle status", () => {
+  const state = initialLandingState("How do housing plans work?");
+  assert.deepEqual(state, {
+    status: "idle",
+    question: "How do housing plans work?",
+    error: null,
+  });
+  assert.equal(canSearch(state), true);
+  assert.equal(isBusy(state), false);
+});
+
+test("draftRestored only populates an empty idle input", () => {
+  assert.deepEqual(
+    landingReducer(initialLandingState(), {
+      type: "draftRestored",
+      value: "Housing costs?",
+    }),
+    { status: "idle", question: "Housing costs?", error: null },
+  );
+  assert.deepEqual(
+    landingReducer(typed("Already typing"), {
+      type: "draftRestored",
+      value: "Housing costs?",
+    }),
+    { status: "idle", question: "Already typing", error: null },
+  );
+  assert.equal(
+    landingReducer(searching(), {
+      type: "draftRestored",
+      value: "Other",
+    }).status,
+    "searching",
+  );
+});
+
+test("landing draft saves synchronously and restores via memory or session storage until cleared", () => {
+  const storage = memoryStorage();
+  clearLandingDraft(storage);
+  assert.equal(readSyncLandingDraft(), "");
+  assert.equal(readStoredLandingDraft(storage), "");
+
+  saveLandingDraft("Which plans aim to lower housing costs?", storage);
+  assert.equal(
+    readSyncLandingDraft(),
+    "Which plans aim to lower housing costs?",
+  );
+  assert.equal(
+    readStoredLandingDraft(storage),
+    "Which plans aim to lower housing costs?",
+  );
+
+  // Clearing memory only simulates a document reload on /ask before pressing Back.
+  clearLandingDraft(null);
+  assert.equal(readSyncLandingDraft(), "");
+  assert.equal(
+    readStoredLandingDraft(storage),
+    "Which plans aim to lower housing costs?",
+  );
+
+  clearLandingDraft(storage);
+  assert.equal(readSyncLandingDraft(), "");
+  assert.equal(readStoredLandingDraft(storage), "");
+});
+
+test("landing draft helpers degrade safely when storage access throws", () => {
+  const blocked: DraftStorage = {
+    getItem: () => {
+      throw new Error("SecurityError");
+    },
+    setItem: () => {
+      throw new Error("SecurityError");
+    },
+    removeItem: () => {
+      throw new Error("SecurityError");
+    },
+  };
+  clearLandingDraft(blocked);
+  saveLandingDraft("Grid charges?", blocked);
+  assert.equal(readSyncLandingDraft(), "Grid charges?");
+  clearLandingDraft(null);
+  assert.equal(readStoredLandingDraft(blocked), "");
 });

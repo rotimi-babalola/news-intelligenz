@@ -381,3 +381,76 @@ test("browsers without the View Transitions API render /ask without errors", asy
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
 });
+
+test("browser Back restores the landing page with the submitted question intact, even after reloading /ask", async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+
+  await dismissDisclaimerOnLoad(page);
+  await stubSelect(page);
+
+  const question = "Which plans aim to lower housing costs?";
+  await page.goto("/");
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: question }),
+  ).toBeVisible();
+
+  // Direct client-side browser Back restores the question in idle state.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Your question")).toHaveValue(question);
+  await expect(page.getByRole("button", { name: "Ask" })).toBeEnabled();
+
+  // Re-submit, reload /ask to clear in-memory JS state, then press Back again.
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: question }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { level: 1, name: question }),
+  ).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Your question")).toHaveValue(question);
+  await expect(page.getByRole("button", { name: "Ask" })).toBeEnabled();
+  expect(consoleErrors).toEqual([]);
+});
+
+test("explicit Ask another question and Klarantwort home links clear the saved landing draft", async ({
+  page,
+}) => {
+  await dismissDisclaimerOnLoad(page);
+  await stubSelect(page);
+
+  const question = "Which plans aim to lower housing costs?";
+  await page.goto("/");
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: question }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Ask another question" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Your question")).toHaveValue("");
+
+  // Repeat and return via the Klarantwort brand wordmark.
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: question }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Klarantwort" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Your question")).toHaveValue("");
+});

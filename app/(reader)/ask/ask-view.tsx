@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import styles from "./ask.module.css";
+import { HomeLink } from "./home-link";
 import { ReaderTheme } from "../_components/reader-theme";
 
 type AskViewProps = {
@@ -31,9 +32,7 @@ export function AskView({
       ) : null}
       <header className={styles.navShell}>
         <div className={`${styles.container} ${styles.nav}`}>
-          <Link className={styles.brand} href="/">
-            Klarantwort
-          </Link>
+          <HomeLink className={styles.brand}>Klarantwort</HomeLink>
           <div className={styles.controls}>
             <div
               className={styles.pillGroup}

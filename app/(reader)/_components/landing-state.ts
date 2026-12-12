@@ -26,13 +26,14 @@ export type LandingState =
 
 type LandingAction =
   | { type: "questionChanged"; value: string }
+  | { type: "draftRestored"; value: string }
   | { type: "submitEmpty" }
   | { type: "searchStarted" }
   | { type: "searchSucceeded" }
   | { type: "searchFailed"; error: ErrorCode };
 
-export function initialLandingState(): LandingState {
-  return { status: "idle", question: "", error: null };
+export function initialLandingState(question = ""): LandingState {
+  return { status: "idle", question, error: null };
 }
 
 export function landingReducer(
@@ -41,6 +42,10 @@ export function landingReducer(
 ): LandingState {
   switch (action.type) {
     case "questionChanged":
+      return { status: "idle", question: action.value, error: null };
+
+    case "draftRestored":
+      if (state.status !== "idle" || state.question.length > 0) return state;
       return { status: "idle", question: action.value, error: null };
 
     case "submitEmpty":
