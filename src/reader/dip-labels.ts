@@ -67,6 +67,7 @@ const stepLabels: Record<string, string> = {
   Zustimmung: "Approval",
   "Unterrichtung über Gesetzesbeschluss des BT":
     "Notification of the Bundestag's legislative decision",
+  "Gesetzentwurf der Bundesregierung": "Government bill",
   Gesetzentwurf: "Bill",
   Gesetzgebung: "Legislation",
   "Kleine Anfrage": "Minor interpellation",
@@ -132,4 +133,80 @@ export function localizeStepLabel(
   language: BriefLanguage,
 ): LocalizedLabel | null {
   return localize(value, language, stepLabels);
+}
+
+const documentTypes: Record<string, string> = {
+  Drucksache: "Document",
+  Plenarprotokoll: "Plenary protocol",
+  Gesetzentwurf: "Bill",
+  "Gesetzentwurf der Bundesregierung": "Government bill",
+  "Kleine Anfrage": "Minor interpellation",
+  "Große Anfrage": "Major interpellation",
+  Antrag: "Motion",
+  Antwort: "Answer",
+  Beschlussempfehlung: "Recommendation",
+  "Beschlussempfehlung und Bericht": "Recommendation and report",
+  Unterrichtung: "Notification",
+  Verordnung: "Ordinance",
+  Bericht: "Report",
+};
+
+const officialInstitutions: Record<string, string> = {
+  BT: "Deutscher Bundestag",
+  BR: "Bundesrat",
+  BV: "Bundesversammlung",
+  EK: "Europakammer",
+};
+
+const englishInstitutions: Record<string, string> = {
+  BT: "German Bundestag",
+  BR: "Bundesrat",
+  BV: "Federal Convention",
+  EK: "European Chamber",
+};
+
+export function localizeDocumentType(
+  value: string | null,
+  language: BriefLanguage,
+): LocalizedLabel | null {
+  return localize(value, language, documentTypes);
+}
+
+export function officialInstitutionName(value: string): string;
+export function officialInstitutionName(value: string | null): string | null;
+export function officialInstitutionName(value: string | null): string | null {
+  if (value === null) return null;
+  if (!value) return "";
+  return Object.hasOwn(officialInstitutions, value)
+    ? officialInstitutions[value]!
+    : value;
+}
+
+export function localizeInstitution(
+  value: string | null,
+  language: BriefLanguage,
+): LocalizedLabel | null {
+  if (!value) return null;
+  if (language === "de") return { text: officialInstitutionName(value)! };
+  if (Object.hasOwn(englishInstitutions, value)) {
+    return { text: englishInstitutions[value]! };
+  }
+  return { text: value, lang: "de" };
+}
+
+const englishOrdinals: Record<string, string> = {
+  one: "st",
+  two: "nd",
+  few: "rd",
+  other: "th",
+};
+
+export function formatElectoralTerm(
+  term: number | null,
+  language: BriefLanguage,
+): string | null {
+  if (term === null || !Number.isInteger(term) || term < 1) return null;
+  if (language === "de") return `${term}. Wahlperiode`;
+  const rule = new Intl.PluralRules("en-GB", { type: "ordinal" }).select(term);
+  return `${term}${englishOrdinals[rule] ?? "th"} electoral term`;
 }

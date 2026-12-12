@@ -19,6 +19,10 @@ import {
   parseProceedingApiIds,
   type AskSelection,
 } from "../../../src/reader/selection";
+import {
+  decorateDossierView,
+  type SourceLinkContext,
+} from "../../../src/reader/source-context";
 import styles from "./ask.module.css";
 import { AnswerPending } from "./answer-pending";
 import { AnswerSection } from "./answer-section";
@@ -170,8 +174,14 @@ export default async function AskPage({
     return noticeView(copy, noticeRetryHref);
   }
 
+  const sourceContext: SourceLinkContext = {
+    language,
+    question,
+    ...(ids.length > 0 ? { proceedingApiIds: ids } : {}),
+    ...(all ? { all: true } : {}),
+  };
   const dossiers = selection.dossiers.map((dossier) =>
-    toDossierView(dossier, language),
+    decorateDossierView(toDossierView(dossier, language), sourceContext),
   );
   const shown = dossiers.length;
   // "Show all" keeps the pins and lifts the reading cap.
@@ -190,6 +200,7 @@ export default async function AskPage({
         matched={selection.matched}
         messages={messages}
         retryHref={retryHref}
+        sourceContext={sourceContext}
       />
     </Suspense>
   ) : (
@@ -227,6 +238,7 @@ export default async function AskPage({
         language={language}
         messages={messages}
         pinnedProceedingIds={dossiers.map((item) => item.apiId)}
+        sourceContext={sourceContext}
       />
     </AskView>
   );

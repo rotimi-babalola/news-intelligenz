@@ -2,6 +2,7 @@
 
 import type { FormEvent } from "react";
 import { plural, type AskMessages, type Locale } from "../../../src/i18n";
+import type { SourceLinkContext } from "../../../src/reader/source-context";
 import styles from "./ask.module.css";
 import { FollowUpForm } from "./follow-up-form";
 import { buildSwitchHref } from "./follow-up-state";
@@ -15,16 +16,19 @@ type FollowUpProps = {
   messages: AskMessages;
   // Present when turn 1 resolved to one or more proceedings on /ask.
   pinnedProceedingIds?: string[];
+  sourceContext?: SourceLinkContext;
 };
 
 function PinnedFollowUpThread({
   language,
   messages,
   pinnedProceedingIds,
+  sourceContext,
 }: {
   language: Locale;
   messages: AskMessages;
   pinnedProceedingIds: string[];
+  sourceContext?: SourceLinkContext;
 }) {
   const {
     state,
@@ -36,7 +40,7 @@ function PinnedFollowUpThread({
     onRetryTurn,
     onDeclineSwitch,
     onDismissReloadNotice,
-  } = useFollowUp({ language, pinnedProceedingIds });
+  } = useFollowUp({ language, pinnedProceedingIds, sourceContext });
 
   const busy = state.activity.status === "submitting";
   const error = state.activity.status === "idle" ? state.activity.error : null;
@@ -154,6 +158,7 @@ export function FollowUp({
   language,
   messages,
   pinnedProceedingIds,
+  sourceContext,
 }: FollowUpProps) {
   if (!pinnedProceedingIds?.length) {
     return <UnpinnedFollowUp language={language} messages={messages} />;
@@ -163,6 +168,7 @@ export function FollowUp({
       language={language}
       messages={messages}
       pinnedProceedingIds={pinnedProceedingIds}
+      sourceContext={sourceContext}
     />
   );
 }

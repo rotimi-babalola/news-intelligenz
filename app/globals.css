@@ -2,7 +2,7 @@
 
 /*
  * One colour layer for the whole app. Every colour comes from the --ka-* tokens
- * below; app/source reads the same tokens as Tailwind utilities through
+ * below; reader pages read them through CSS Modules and Tailwind utilities via
  * @theme inline, and [data-theme="dark"] overrides the tokens rather than the
  * components. test/theme-tokens.test.ts enforces both rules.
  */

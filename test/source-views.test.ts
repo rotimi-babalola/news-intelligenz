@@ -112,6 +112,7 @@ const proceedingRow = {
   apiId: "1",
   title: "Housing bill",
   proceedingType: "Bill",
+  electoralTerm: 20,
   deliberationState: "In deliberation",
   metadata: { abstract: "A bill about housing grants." },
   documentDate: date,
@@ -302,4 +303,9 @@ test("an unknown reference resolves to no source view", async () => {
     2,
   );
   assert.deepEqual(view, { status: "unknown" });
+});
+
+test("a step source view exposes its parent proceeding electoral term", async () => {
+  const view = await getSourceStep(stepClient(), "2");
+  assert.equal(view?.proceeding?.electoralTerm, 20);
 });

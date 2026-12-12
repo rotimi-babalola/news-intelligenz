@@ -4,13 +4,7 @@ import {
   readProceedingTimelines,
   type Client,
 } from "../db/index";
-
-function optionalText(metadata: unknown, key: string): string | null {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
-    return null;
-  const value = (metadata as Record<string, unknown>)[key];
-  return typeof value === "string" && value.trim() ? value : null;
-}
+import { readMetadataText } from "../documents/excerpts";
 
 type TimelineRows = Awaited<ReturnType<typeof readProceedingTimeline>>;
 
@@ -20,8 +14,9 @@ export function toTimelineProceeding(
   return {
     title: proceeding.title,
     type: proceeding.proceedingType,
+    electoralTerm: proceeding.electoralTerm,
     deliberationState: proceeding.deliberationState,
-    summary: optionalText(proceeding.metadata, "abstract"),
+    summary: readMetadataText(proceeding.metadata, "abstract"),
     documentDate: proceeding.documentDate?.toISOString() ?? null,
     sourceUpdatedAt: proceeding.sourceUpdatedAt.toISOString(),
     firstObservedAt: proceeding.firstObservedAt.toISOString(),
@@ -39,7 +34,7 @@ export function toTimelineStep(step: TimelineRows["steps"][number]) {
     institution: step.institution,
     label: step.stepLabel,
     title: step.title,
-    text: optionalText(step.metadata, "text"),
+    text: readMetadataText(step.metadata, "text"),
     documentType: step.documentType,
     documentDate: step.documentDate?.toISOString() ?? null,
     sourceUpdatedAt: step.sourceUpdatedAt.toISOString(),
@@ -53,6 +48,10 @@ export function toTimelineStep(step: TimelineRows["steps"][number]) {
       ? {
           referenceId: step.documentReference.referenceId,
           number: step.documentReference.documentNumber,
+          drucksachetyp: readMetadataText(
+            step.documentReference.metadata,
+            "drucksachetyp",
+          ),
           date: step.documentReference.documentDate?.toISOString() ?? null,
           pdfUrl: step.documentReference.pdfUrl,
           metadata: step.documentReference.metadata,

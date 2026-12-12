@@ -54,6 +54,7 @@ const timeline: ProceedingTimeline = {
   proceeding: {
     title: "Housing bill",
     type: "Bill",
+    electoralTerm: 21,
     deliberationState: null,
     summary: null,
     documentDate: null,
@@ -84,6 +85,7 @@ const timeline: ProceedingTimeline = {
       document: {
         referenceId: "3",
         number: "1/1",
+        drucksachetyp: null,
         date: null,
         pdfUrl,
         metadata: {},
@@ -132,6 +134,7 @@ function store(
         apiId: "1",
         title: "Housing bill",
         proceedingType: "Bill",
+        electoralTerm: 21,
         deliberationState: null,
         metadata: {},
         documentDate: null,

@@ -1,3 +1,13 @@
+export function readMetadataText(
+  metadata: unknown,
+  key: string,
+): string | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata))
+    return null;
+  const value = (metadata as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
 type ReferenceEvidence = {
   institution: string | null;
   documentType: string | null;
@@ -7,14 +17,8 @@ type ReferenceEvidence = {
 };
 
 export function classifyDocumentReference(reference: ReferenceEvidence) {
-  const metadata =
-    reference.metadata &&
-    typeof reference.metadata === "object" &&
-    !Array.isArray(reference.metadata)
-      ? (reference.metadata as Record<string, unknown>)
-      : {};
-  const issuer = metadata["herausgeber"];
-  const type = metadata["dokumentart"];
+  const issuer = readMetadataText(reference.metadata, "herausgeber");
+  const type = readMetadataText(reference.metadata, "dokumentart");
   if (issuer !== "BT" && issuer !== "BR")
     return {
       status: "metadata-only" as const,

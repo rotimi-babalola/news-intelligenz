@@ -1,6 +1,10 @@
 import { useEffect, useReducer, useRef } from "react";
 import type { Locale } from "../../../src/i18n";
 import {
+  decorateGroupedAnswer,
+  type SourceLinkContext,
+} from "../../../src/reader/source-context";
+import {
   followUpReducer,
   initialFollowUpState,
   parseFollowUpResponse,
@@ -21,9 +25,11 @@ function threadStorageKey() {
 export function useFollowUp({
   language,
   pinnedProceedingIds,
+  sourceContext,
 }: {
   language: Locale;
   pinnedProceedingIds: string[];
+  sourceContext?: SourceLinkContext;
 }) {
   const [state, dispatch] = useReducer(
     followUpReducer,
@@ -34,6 +40,8 @@ export function useFollowUp({
   const latestTurnHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const previousTurnCountRef = useRef(0);
   const requestIdRef = useRef(0);
+  const sourceContextRef = useRef(sourceContext);
+  sourceContextRef.current = sourceContext;
 
   const submitting =
     state.activity.status === "submitting" ? state.activity : null;
@@ -125,7 +133,10 @@ export function useFollowUp({
         dispatch({
           type: "requestAnswered",
           requestId,
-          answer: parsed.answer,
+          answer: decorateGroupedAnswer(
+            parsed.answer,
+            sourceContextRef.current,
+          ),
         });
       } catch (cause) {
         if (

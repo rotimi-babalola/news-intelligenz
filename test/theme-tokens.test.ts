@@ -73,6 +73,12 @@ const pairs: [string, string, string, number][] = [
   ["error text", "error", "canvas", 4.5],
   ["alert text", "warn", "warn-surface", 4.5],
   ["selection text", "ink", "pale-green", 4.5],
+  ["source link", "blue", "canvas", 4.5],
+  ["source link on stone", "blue", "stone", 4.5],
+  ["source link on passage", "blue", "pale-green", 4.5],
+  ["source muted on stone", "muted", "stone", 4.5],
+  ["source muted on passage", "muted", "pale-green", 4.5],
+  ["source footer accent", "accent", "stone", 4.5],
   ["divider", "hairline", "canvas", 1.2],
   ["card edge", "hairline", "surface", 1.2],
   ["alert edge", "warn-line", "warn-surface", 1.2],
@@ -91,6 +97,7 @@ test("every colour used by the reader is defined", () => {
     join(root, "app", "(reader)", "reader.module.css"),
     join(root, "app", "(reader)", "ask", "ask.module.css"),
     join(root, "app", "(reader)", "ask", "ask-reading.module.css"),
+    join(root, "app", "(reader)", "source", "source.module.css"),
   ];
   const used = new Set<string>();
   for (const file of modules) {

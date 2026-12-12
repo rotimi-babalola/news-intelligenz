@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { dateText } from "../../_components/display";
-import { ArrowLeft } from "../../../../_components/icons";
-import { SourceNotice } from "../../_components/notice";
 import { database } from "../../../../../src/db";
-import {
-  getSourceDocumentOutline,
-  isSafePdfUrl,
-  sourceDocumentUrl,
-} from "../../../../../src/dip/documents/source";
+import { getSourceDocumentOutline } from "../../../../../src/dip/documents/source";
 import {
   getSourceStep,
-  sourceProceedingUrl,
+  sourceStepUrl,
 } from "../../../../../src/dip/proceedings/source";
+import { format, messages as catalog } from "../../../../../src/i18n";
+import {
+  buildSourceLanguageHrefs,
+  parseSourceReturnContext,
+  type SourceQueryParams,
+} from "../../../../../src/reader/source-context";
+import { projectSourceStepView } from "../../../../../src/reader/source-views";
+import { ArrowRight, ArrowUpRight } from "../../../../_components/icons";
+import { SourceShell } from "../../_components/source-shell";
+import styles from "../../source.module.css";
+import { StepSidebar } from "./step-sidebar";
 
 export const metadata: Metadata = {
   title: "Klarantwort",
@@ -22,167 +26,198 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-const institutionNames: Record<string, string> = {
-  BT: "Bundestag",
-  BR: "Bundesrat",
-  BV: "Bundesversammlung",
-  EK: "Europakammer",
-};
-
 export default async function SourceStepPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<SourceQueryParams>;
 }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
+  const { language, context, back } = parseSourceReturnContext(
+    await searchParams,
+  );
+  const messages = catalog[language].source;
+  const copy = messages.step;
+
   const prisma = database();
   try {
     const view = await getSourceStep(prisma, id);
     if (!view) notFound();
-    const { step, proceedingApiId, proceeding, parentMissing } = view;
-    const document = step.document;
-    const sections = document
-      ? await getSourceDocumentOutline(prisma, document.referenceId, step.apiId)
+    const sections = view.step.document
+      ? await getSourceDocumentOutline(
+          prisma,
+          view.step.document.referenceId,
+          view.step.apiId,
+        )
       : [];
-    const date = dateText(step.documentDate);
+    const projected = projectSourceStepView(view, sections, language, context);
+    const languageHrefs = buildSourceLanguageHrefs(sourceStepUrl(id), context);
+
+    const anchors = [
+      { href: "#step-passage", label: copy.anchorPassage },
+      ...(projected.linkedDocument
+        ? [{ href: "#linked-document", label: copy.anchorDocument }]
+        : []),
+    ];
+
+    const meta = (
+      <>
+        {projected.formattedDate ? `${projected.formattedDate} · ` : ""}
+        <span lang={projected.institutionMeta.lang}>
+          {projected.institutionMeta.text}
+        </span>
+        {projected.electoralTermText ? ` · ${projected.electoralTermText}` : ""}
+      </>
+    );
+
     return (
-      <div className="min-h-screen bg-ground text-ink antialiased">
-        <main className="mx-auto max-w-3xl space-y-6 px-6 py-8">
-          <nav aria-label="Source navigation" className="text-sm">
-            <Link
-              href={sourceProceedingUrl(proceedingApiId)}
-              className="inline-flex items-center gap-1.5 font-medium text-accent underline-offset-4 hover:underline"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back to the proceeding timeline
-            </Link>
-          </nav>
+      <SourceShell
+        language={language}
+        messages={messages}
+        languageHrefs={languageHrefs}
+        back={back}
+        eyebrow={copy.eyebrow}
+        title={projected.heading.text}
+        titleLang={projected.heading.lang}
+        subtitle={projected.subtitle}
+        subtitleLang="de"
+        meta={meta}
+        anchors={anchors}
+        sidebar={
+          <StepSidebar
+            projected={projected}
+            language={language}
+            messages={messages}
+          />
+        }
+      >
+        {projected.parentMissing ? (
+          <p className={styles.warnBanner}>{copy.parentMissing}</p>
+        ) : null}
 
-          <SourceNotice />
-
-          <header>
-            <p className="text-xs font-semibold tracking-[0.14em] text-accent">
-              NEWS INTELLIGENZ / SOURCE
-            </p>
-            <h1
-              className="mt-1 text-2xl font-semibold tracking-tight"
-              lang="de"
-            >
-              {step.title}
-            </h1>
-            <p className="mt-2 text-sm text-muted">
-              <span lang="de">
-                {institutionNames[step.institution] ?? step.institution} ·{" "}
-                {step.label}
-              </span>
-              {date ? ` · ${date}` : ""}
-            </p>
-            {proceeding && (
-              <p className="mt-1 text-sm text-muted">
-                Proceeding: <span lang="de">{proceeding.title}</span>
+        <section
+          id="step-passage"
+          className={styles.section}
+          aria-labelledby="step-passage-heading"
+        >
+          <h2 id="step-passage-heading" className={styles.sectionHeading}>
+            {copy.passageHeading}
+          </h2>
+          <p className={styles.mutedText}>{copy.passageLead}</p>
+          <div className={styles.passageBox}>
+            {projected.linkedDocument ? (
+              <p className={styles.passageLabel}>
+                {format(copy.passageDocumentLabel, {
+                  number: projected.linkedDocument.number,
+                })}
               </p>
-            )}
-          </header>
-
-          {parentMissing && (
-            <p className="rounded-lg border border-warn-line bg-warn-surface p-4 text-sm text-warn">
-              The parent proceeding record is not stored. Only this step and its
-              document reference are available.
-            </p>
-          )}
-
-          <section
-            aria-labelledby="step-text-heading"
-            className="rounded-xl border border-hairline bg-surface p-5 shadow-sm"
-          >
-            <h2 id="step-text-heading" className="text-lg font-semibold">
-              Step text
-            </h2>
-            {step.text ? (
-              <p
-                className="mt-3 text-sm leading-relaxed whitespace-pre-line"
-                lang="de"
-              >
-                {step.text}
+            ) : null}
+            {projected.stepText ? (
+              <p className={styles.passageQuote} lang="de">
+                {projected.stepText}
               </p>
             ) : (
-              <p className="mt-3 text-sm text-muted">
-                No step text is stored for this step.
-              </p>
-            )}
-          </section>
-
-          <section
-            aria-labelledby="documents-heading"
-            className="rounded-xl border border-hairline bg-surface p-5 shadow-sm"
-          >
-            <h2 id="documents-heading" className="text-lg font-semibold">
-              Document reference
-            </h2>
-            {document ? (
-              <div className="mt-3 space-y-2 text-sm">
-                <p className="font-medium">{document.number}</p>
-                {dateText(document.date) && (
-                  <p className="text-muted">
-                    Document date: {dateText(document.date)}
-                  </p>
-                )}
-                <p className="flex flex-wrap gap-4">
-                  <Link
-                    href={sourceDocumentUrl(document.referenceId, {
-                      stepId: step.apiId,
-                    })}
-                    className="font-medium text-accent underline underline-offset-2"
-                  >
-                    View stored document pages
-                  </Link>
-                  {isSafePdfUrl(document.pdfUrl) && (
-                    <a
-                      href={document.pdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-medium text-accent underline underline-offset-2"
-                    >
-                      Open PDF
-                    </a>
-                  )}
+              <>
+                <p className={styles.passageQuote} lang="de">
+                  {projected.stepTitle}
                 </p>
-                {sections.length > 0 && (
-                  <div className="pt-2">
-                    <h3 className="text-sm font-semibold">Document pages</h3>
-                    <ul className="mt-1 space-y-1">
-                      {sections.map((section) => (
-                        <li
-                          key={`${section.startPage}-${section.endPage}-${section.label}`}
-                        >
-                          <Link
-                            href={sourceDocumentUrl(document.referenceId, {
-                              page: section.startPage,
-                              stepId: step.apiId,
-                            })}
-                            className="text-accent underline underline-offset-2"
-                            lang="de"
-                          >
-                            {section.label} · {section.title}
-                          </Link>{" "}
-                          <span className="text-muted">
-                            (pages {section.startPage}–{section.endPage})
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="mt-3 text-sm text-muted">
-                No document reference is stored for this step.
-              </p>
+                <p className={styles.mutedText}>{copy.passageMissing}</p>
+              </>
             )}
-          </section>
-        </main>
-      </div>
+            {projected.linkedDocument?.pdfHref ? (
+              <a
+                className={styles.actionLink}
+                href={projected.linkedDocument.pdfHref}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {copy.openPdf}
+                <ArrowUpRight className={styles.icon} />
+              </a>
+            ) : null}
+          </div>
+          <p className={styles.mutedText}>{messages.sourceLanguageNote}</p>
+        </section>
+
+        <hr className={styles.divider} />
+
+        <section
+          className={styles.section}
+          aria-labelledby="step-context-heading"
+        >
+          <h2 id="step-context-heading" className={styles.sectionHeading}>
+            {copy.aboutHeading}
+          </h2>
+          <p className={styles.bodyText}>{copy.aboutBody}</p>
+        </section>
+
+        <hr className={styles.divider} />
+
+        <section
+          id="linked-document"
+          className={styles.section}
+          aria-labelledby="linked-document-heading"
+        >
+          <h2 id="linked-document-heading" className={styles.sectionHeading}>
+            {copy.linkedDocumentHeading}
+          </h2>
+          {projected.linkedDocument ? (
+            <>
+              <p className={styles.sectionSubheading}>
+                {projected.linkedDocument.number} ·{" "}
+                <span lang={projected.linkedDocument.type.lang}>
+                  {projected.linkedDocument.type.text}
+                </span>
+              </p>
+              <p className={styles.bodyText} lang="de">
+                {projected.linkedDocument.title}
+              </p>
+              <Link
+                className={styles.actionLink}
+                href={projected.linkedDocument.href}
+              >
+                {copy.viewDocument}
+                <ArrowRight className={styles.icon} />
+              </Link>
+              {projected.linkedDocument.sections.length > 0 ? (
+                <div className={styles.section}>
+                  <h3 className={styles.sectionSubheading}>
+                    {copy.sectionsHeading}
+                  </h3>
+                  <ul className={styles.sectionList}>
+                    {projected.linkedDocument.sections.map((section) => (
+                      <li
+                        key={`${section.startPage}-${section.endPage}-${section.label}`}
+                        className={styles.sectionListItem}
+                      >
+                        <Link
+                          className={styles.actionLink}
+                          href={section.href}
+                          lang="de"
+                        >
+                          {section.label} · {section.title}
+                        </Link>
+                        <span className={styles.mutedText}>
+                          (
+                          {format(copy.sectionPages, {
+                            start: section.startPage,
+                            end: section.endPage,
+                          })}
+                          )
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className={styles.mutedText}>{copy.linkedDocumentMissing}</p>
+          )}
+        </section>
+      </SourceShell>
     );
   } finally {
     await prisma.$disconnect();

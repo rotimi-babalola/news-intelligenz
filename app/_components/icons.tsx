@@ -40,6 +40,14 @@ export function ArrowUp(props: IconProps) {
   );
 }
 
+export function ArrowDown(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
+    </Icon>
+  );
+}
+
 export function ArrowLeft(props: IconProps) {
   return (
     <Icon {...props}>
