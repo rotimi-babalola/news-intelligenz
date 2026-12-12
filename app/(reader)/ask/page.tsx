@@ -17,6 +17,7 @@ import {
   parseProceedingApiIds,
   type AskSelection,
 } from "../../../src/reader/selection";
+import { AskFocus } from "./ask-focus";
 import { AskLoadingSkeleton } from "./ask-skeleton";
 import { AskSelectionContent, QuestionContext } from "./ask-selection-content";
 import { AskView } from "./ask-view";
@@ -110,7 +111,10 @@ export default async function AskPage({
   if (!question) {
     return (
       <AskView language={language} messages={messages}>
-        <p className={styles.notice}>{messages.missing}</p>
+        <p id="ask-notice" tabIndex={-1} className={styles.notice}>
+          {messages.missing}
+        </p>
+        <AskFocus targetId="ask-notice" />
         <FollowUp
           key={`${language}:${question}`}
           language={language}

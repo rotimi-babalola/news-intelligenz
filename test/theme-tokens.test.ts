@@ -161,3 +161,17 @@ test("Tailwind utilities map to a token and no palette class is left", () => {
       assert.ok(mapped.has(match[1] as string), `${file}: ${match[0]}`);
   }
 });
+
+test("view transitions keep pointer events interactive, suppress root animation, and honor reduced motion", () => {
+  assert.match(css, /::view-transition\s*\{[^}]*pointer-events\s*:\s*none\s*;/);
+  assert.match(
+    css,
+    /::view-transition-group\(root\)[\s\S]*::view-transition-old\(root\)[\s\S]*::view-transition-new\(root\)\s*\{[^}]*animation\s*:\s*none\s*;/,
+  );
+  const reducedMotion = block("@media (prefers-reduced-motion: reduce)");
+  assert.match(reducedMotion, /::view-transition-old\(\*\)/);
+  assert.match(reducedMotion, /::view-transition-new\(\*\)/);
+  assert.match(reducedMotion, /::view-transition-group\(\*\)/);
+  assert.match(reducedMotion, /animation-duration\s*:\s*0s\s*!important\s*;/);
+  assert.match(reducedMotion, /animation-delay\s*:\s*0s\s*!important\s*;/);
+});

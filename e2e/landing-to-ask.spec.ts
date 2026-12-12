@@ -196,3 +196,188 @@ test("dev loading fixture renders a static skeleton under prefers-reduced-motion
     .evaluate((element) => getComputedStyle(element).animationName);
   expect(animationName).toBe("none");
 });
+
+test("shared-element ViewTransition fires on landing-to-/ask, ignores language toggles, and lands focus on the question heading", async ({
+  page,
+}) => {
+  await dismissDisclaimerOnLoad(page);
+  await stubSelect(page);
+
+  await page.addInitScript(() => {
+    const tracker = {
+      calls: 0,
+      observedNames: [] as string[],
+      observedClasses: [] as string[],
+    };
+    (window as unknown as { __vtTracker?: typeof tracker }).__vtTracker =
+      tracker;
+
+    const native = document.startViewTransition?.bind(document);
+    if (!native) return;
+    document.startViewTransition = ((
+      ...args: Parameters<Document["startViewTransition"]>
+    ) => {
+      tracker.calls += 1;
+      for (const el of document.querySelectorAll<HTMLElement>("*")) {
+        const style = getComputedStyle(el);
+        const name = style.viewTransitionName;
+        if (name && name !== "none" && name !== "root") {
+          tracker.observedNames.push(name);
+          const vtClass = (
+            style as CSSStyleDeclaration & { viewTransitionClass?: string }
+          ).viewTransitionClass;
+          if (vtClass && vtClass !== "none") {
+            tracker.observedClasses.push(vtClass);
+          }
+        }
+      }
+      return native(...args);
+    }) as Document["startViewTransition"];
+  });
+
+  const releaseAsk = await holdNextAskRsc(page);
+  const question = "Which plans aim to lower housing costs?";
+
+  await page.goto("/");
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+
+  const heading = page.getByRole("heading", { level: 1, name: question });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+
+  const tracker = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __vtTracker?: {
+            calls: number;
+            observedNames: string[];
+            observedClasses: string[];
+          };
+        }
+      ).__vtTracker,
+  );
+  expect(tracker?.calls).toBeGreaterThanOrEqual(1);
+  expect(tracker?.observedNames).toContain("ask-question");
+  expect(tracker?.observedClasses).toContain("question-morph");
+
+  releaseAsk();
+  await expect(page.locator('[data-ask-skeleton="true"]')).toBeHidden();
+  await expect(heading).toBeFocused();
+
+  // Switching answer language within /ask updates content without firing a
+  // spurious shared-element question morph and shows the new locale's copy.
+  const callsBeforeSwitch = await page.evaluate(
+    () =>
+      (window as unknown as { __vtTracker?: { calls: number } }).__vtTracker
+        ?.calls ?? 0,
+  );
+  await page.getByRole("link", { name: "DE", exact: true }).click();
+  await expect(page).toHaveURL(/l=de/);
+  await expect(page.getByText("Deutsche Antwort")).toBeVisible();
+  const callsAfterSwitch = await page.evaluate(
+    () =>
+      (window as unknown as { __vtTracker?: { calls: number } }).__vtTracker
+        ?.calls ?? 0,
+  );
+  expect(callsAfterSwitch).toBe(callsBeforeSwitch);
+});
+
+test("/ask respects hash navigation, active reader focus, and lands focus sensibly when no question is provided", async ({
+  page,
+}) => {
+  await page.goto("/ask");
+  const notice = page.locator("#ask-notice");
+  await expect(notice).toBeVisible();
+  await expect(notice).toBeFocused();
+
+  await page.goto(
+    "/ask?q=Which+plans+aim+to+lower+housing+costs%3F&l=en#follow-up",
+  );
+  await expect(page.locator("#question-heading")).toBeVisible();
+  await expect(page.locator("#question-heading")).not.toBeFocused();
+
+  // Focusing another control on /ask is preserved rather than stolen back.
+  const copyButton = page.getByRole("button", { name: "Copy question link" });
+  await copyButton.focus();
+  await expect(copyButton).toBeFocused();
+  await expect(page.locator("#question-heading")).not.toBeFocused();
+});
+
+test("prefers-reduced-motion swaps instantly with zero view-transition duration and no errors", async ({
+  page,
+}) => {
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await dismissDisclaimerOnLoad(page);
+  await stubSelect(page);
+
+  const question = "Which plans aim to lower housing costs?";
+  await page.goto("/");
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+
+  const heading = page.getByRole("heading", { level: 1, name: question });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+
+  const reducedMotionApplied = await page.evaluate(() => {
+    const matches = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const hasZeroRule = [...document.styleSheets].some((sheet) => {
+      try {
+        return [...sheet.cssRules].some(
+          (rule) =>
+            rule.cssText.includes("prefers-reduced-motion") &&
+            rule.cssText.includes("::view-transition-group(*)") &&
+            rule.cssText.includes("animation-duration: 0s"),
+        );
+      } catch {
+        return false;
+      }
+    });
+    return matches && hasZeroRule;
+  });
+  expect(reducedMotionApplied).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test("browsers without the View Transitions API render /ask without errors", async ({
+  page,
+}) => {
+  const pageErrors: Error[] = [];
+  const consoleErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+
+  await dismissDisclaimerOnLoad(page);
+  await stubSelect(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(Document.prototype, "startViewTransition", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  const question = "Which plans aim to lower housing costs?";
+  await page.goto("/");
+  expect(await page.evaluate(() => typeof document.startViewTransition)).toBe(
+    "undefined",
+  );
+
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask" }).click();
+
+  const heading = page.getByRole("heading", { level: 1, name: question });
+  await expect(heading).toBeVisible();
+  await expect(heading).toBeFocused();
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+});
