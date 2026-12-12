@@ -25,7 +25,9 @@
   "include": [
     "src/**/*.ts",
     "test/**/*.ts",
+    "e2e/**/*.ts",
     "app/**/*.tsx",
+    "playwright.config.ts",
     "proxy.ts",
     "next.config.ts",
     "neon.ts",

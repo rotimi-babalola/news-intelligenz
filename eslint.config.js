@@ -2,7 +2,14 @@ import tseslint from "typescript-eslint";
 
 export default [
   {
-    ignores: ["dist/**", ".next/**", "node_modules/**", "src/generated/**"],
+    ignores: [
+      "dist/**",
+      ".next/**",
+      "node_modules/**",
+      "src/generated/**",
+      "test-results/**",
+      "playwright-report/**",
+    ],
   },
   {
     files: ["**/*.{ts,tsx}"],
