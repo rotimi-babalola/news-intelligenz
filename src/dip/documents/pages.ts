@@ -11,7 +11,8 @@ export async function getDocumentPages(
   limit: number,
 ) {
   const citation = await loadDocumentCitation(prisma, referenceId);
-  if (citation.status === "unknown") return { status: "unknown", referenceId };
+  if (citation.status === "unknown")
+    return { status: "unknown" as const, referenceId };
 
   const reference = citation.reference;
   const source = {
@@ -23,13 +24,13 @@ export async function getDocumentPages(
   };
   if (citation.status === "metadata-only")
     return {
-      status: "metadata-only",
+      status: "metadata-only" as const,
       source,
       eligibility: citation.eligibility,
     };
   if (citation.status === "stale")
     return {
-      status: "metadata-only",
+      status: "metadata-only" as const,
       source,
       eligibility: {
         status: "metadata-only" as const,
@@ -38,7 +39,7 @@ export async function getDocumentPages(
     };
   if (citation.status === "missing")
     return {
-      status: "unavailable",
+      status: "unavailable" as const,
       source,
       eligibility: citation.eligibility,
       variant: null,
@@ -58,14 +59,14 @@ export async function getDocumentPages(
   };
   if (!pages.length)
     return {
-      status: "unavailable",
+      status: "unavailable" as const,
       source,
       eligibility: citation.eligibility,
       variant: storedVariant,
       sections: outline,
     };
   return {
-    status: "available",
+    status: "available" as const,
     source,
     eligibility: citation.eligibility,
     variant: storedVariant,

@@ -14,6 +14,13 @@ export function findProceedingForTimeline(client: Client, apiId: string) {
   });
 }
 
+export function findProceedingSummary(client: Client, apiId: string) {
+  return client.proceeding.findUnique({
+    where: { apiId },
+    select: { title: true, electoralTerm: true },
+  });
+}
+
 type ProceedingTimelineRow = {
   proceeding: Prisma.ProceedingGetPayload<{
     include: typeof proceedingInclude;

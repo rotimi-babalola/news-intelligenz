@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
+import { getSourceDocumentPage } from "../src/dip/documents/source.js";
 import { getSourceStep } from "../src/dip/proceedings/source.js";
 import type { ProceedingTimeline } from "../src/dip/proceedings/timeline.js";
 import type { DossierViewItem } from "../src/reader/dossier.js";
@@ -12,6 +13,7 @@ import {
   decorateSourceHref,
   parseSourceReturnContext,
 } from "../src/reader/source-context.js";
+import { projectSourceDocumentView } from "../src/reader/source-document.js";
 import {
   projectSourceProceedingView,
   projectSourceStepView,
@@ -20,9 +22,45 @@ import {
 const date = new Date("2026-10-10T00:00:00.000Z");
 const pdfUrl = "https://dserver.bundestag.de/btd/20/068/2006869.pdf";
 
+const enrichedReference = {
+  stepApiId: "2",
+  proceedingApiId: "1",
+  referenceId: "3",
+  documentNumber: "20/6869",
+  pdfUrl,
+  documentDate: date,
+  metadata: {
+    herausgeber: "BT",
+    dokumentart: "Drucksache",
+    drucksachetyp: "Gesetzentwurf",
+  },
+  observedAt: date,
+  step: {
+    institution: "BT",
+    documentType: "Drucksache",
+    stepLabel: "Gesetzentwurf der Bundesregierung",
+    title: "Entwurf eines Gesetzes zur Pflege",
+  },
+};
+
+const content = {
+  id: "content-one",
+  referenceId: "3",
+  variantNo: 1,
+  byteHash: "hash-one",
+  byteSize: 100,
+  pageCount: 5,
+  objectKey: "documents/3/hash-one.pdf",
+  bytes: null,
+  sourceUrl: pdfUrl,
+  requestedUrl: pdfUrl,
+  fetchedAt: date,
+  isLatest: true,
+};
+
 const proceedingRow = {
   apiId: "1",
-  title: "Pflegeunterstützungsgesetz",
+  title: "Pflegeunterstützungs- und -entlastungsgesetz (PUEG)",
   proceedingType: "Bill",
   electoralTerm: 20,
   deliberationState: "In deliberation",
@@ -34,6 +72,44 @@ const proceedingRow = {
   latestVersionNo: 1,
   versions: [{ id: "p1", observedAt: date }],
 };
+
+function makeDocumentClient({
+  contentRow = content,
+  pageRow = { contentId: "content-one", pageNo: 2, text: "Housing grants." },
+  referenceRow = enrichedReference,
+}: {
+  contentRow?: typeof content | null;
+  pageRow?: { contentId: string; pageNo: number; text: string } | null;
+  referenceRow?: typeof enrichedReference | null;
+} = {}) {
+  return {
+    documentReference: {
+      findFirst: async () => referenceRow,
+      findUnique: async ({ where }: { where: { stepApiId: string } }) =>
+        referenceRow?.stepApiId === where.stepApiId ? referenceRow : null,
+    },
+    documentContent: { findFirst: async () => contentRow },
+    documentPage: { findUnique: async () => pageRow },
+    documentSection: {
+      findMany: async () => [
+        {
+          contentId: "content-one",
+          sectionNo: 1,
+          label: "§ 1",
+          title: "Grants",
+          startPage: 1,
+          endPage: 3,
+        },
+      ],
+    },
+    proceeding: {
+      findUnique: async () => ({
+        title: proceedingRow.title,
+        electoralTerm: proceedingRow.electoralTerm,
+      }),
+    },
+  } as unknown as PrismaClient;
+}
 
 test("reader source link decoration preserves citation params and decorates answers and dossiers", () => {
   const context = {
@@ -198,20 +274,9 @@ test("step view projection localizes EN/DE metadata, marks German text, and deco
     latestVersionNo: 1,
     versions: [{ id: "s1", observedAt: date }],
     documentReference: {
-      stepApiId: "2",
-      proceedingApiId: "1",
-      referenceId: "3",
+      ...enrichedReference,
       documentNumber: "21/1",
-      pdfUrl,
-      documentDate: date,
       metadata: { herausgeber: "BT", dokumentart: "Drucksache" },
-      observedAt: date,
-      step: {
-        institution: "BT",
-        documentType: "Drucksache",
-        stepLabel: "1. Beratung",
-        title: "Entwurf eines Gesetzes zur Pflege",
-      },
     },
   };
   const makeStepClient = (
@@ -224,7 +289,10 @@ test("step view projection localizes EN/DE metadata, marks German text, and deco
     }) as unknown as PrismaClient;
 
   const view = await getSourceStep(
-    makeStepClient(stepWithGermanLabel, proceedingRow),
+    makeStepClient(stepWithGermanLabel, {
+      ...proceedingRow,
+      title: "Pflegeunterstützungsgesetz",
+    }),
     "2",
   );
   assert.ok(view);
@@ -456,4 +524,185 @@ test("proceeding view projection localizes EN/DE metadata, computes as-of date, 
     enContext,
   );
   assert.equal(proceedingDateFallback.evidenceAsOf, "5 April 2023");
+});
+
+test("document view projection returns a discriminated union covering available, pagination, and all unavailable states in EN and DE", async () => {
+  const enContext = parseSourceReturnContext({
+    l: "en",
+    q: "Care reform?",
+    p: "1",
+  }).context;
+  const deContext = parseSourceReturnContext({
+    l: "de",
+    q: "Pflege?",
+    p: "1",
+  }).context;
+
+  // 1. Available multi-page document
+  const availableView = await getSourceDocumentPage(
+    makeDocumentClient(),
+    "3",
+    2,
+    "2",
+  );
+  assert.equal(availableView.status, "available");
+  if (availableView.status !== "available") return;
+  const enAvailable = projectSourceDocumentView(
+    availableView,
+    2,
+    "en",
+    enContext,
+    "2",
+  );
+  assert.equal(enAvailable.status, "available");
+  if (enAvailable.status !== "available") return;
+  assert.equal(enAvailable.referenceId, "3");
+  assert.equal(enAvailable.documentNumber, "20/6869");
+  assert.equal(enAvailable.documentType.text, "Bill");
+  assert.equal(enAvailable.stepLabel?.text, "Government bill");
+  assert.equal(
+    enAvailable.proceedingTitle,
+    "Pflegeunterstützungs- und -entlastungsgesetz (PUEG)",
+  );
+  assert.equal(enAvailable.electoralTermText, "20th electoral term");
+  assert.equal(enAvailable.publisherOfficial, "Deutscher Bundestag");
+  assert.equal(enAvailable.pdfHref, `${pdfUrl}#page=2`);
+  assert.equal(enAvailable.pdfHost, "dserver.bundestag.de");
+  assert.equal(
+    enAvailable.previousPageHref,
+    "/source/document/3?page=1&step=2&l=en&q=Care+reform%3F&p=1",
+  );
+  assert.equal(
+    enAvailable.nextPageHref,
+    "/source/document/3?page=3&step=2&l=en&q=Care+reform%3F&p=1",
+  );
+  assert.equal(
+    enAvailable.stepHref,
+    "/source/step/2?l=en&q=Care+reform%3F&p=1",
+  );
+  assert.equal(
+    enAvailable.proceedingHref,
+    "/source/proceeding/1?l=en&q=Care+reform%3F&p=1",
+  );
+  assert.equal(enAvailable.section?.label, "§ 1");
+  assert.deepEqual(enAvailable.textBlocks, ["Housing grants."]);
+
+  // Single-page document omits pagination
+  const singlePageView = await getSourceDocumentPage(
+    makeDocumentClient({ contentRow: { ...content, pageCount: 1 } }),
+    "3",
+    1,
+    "2",
+  );
+  assert.equal(singlePageView.status, "available");
+  if (singlePageView.status !== "available") return;
+  const deSingle = projectSourceDocumentView(
+    singlePageView,
+    1,
+    "de",
+    deContext,
+    "2",
+  );
+  assert.equal(deSingle.status, "available");
+  if (deSingle.status !== "available") return;
+  assert.equal(deSingle.documentType.text, "Gesetzentwurf");
+  assert.equal(deSingle.electoralTermText, "20. Wahlperiode");
+  assert.equal(deSingle.previousPageHref, null);
+  assert.equal(deSingle.nextPageHref, null);
+
+  // 2. Not processed (missing PDF content)
+  const missingView = await getSourceDocumentPage(
+    makeDocumentClient({ contentRow: null }),
+    "3",
+    2,
+    "2",
+  );
+  assert.equal(missingView.status, "not-processed");
+  if (missingView.status !== "not-processed") return;
+  const projectedMissing = projectSourceDocumentView(
+    missingView,
+    2,
+    "en",
+    enContext,
+    "2",
+  );
+  assert.equal(projectedMissing.status, "not-processed");
+  if (projectedMissing.status !== "not-processed") return;
+  assert.equal(projectedMissing.reasonKind, "missing");
+  assert.equal(projectedMissing.pdfHref, `${pdfUrl}#page=2`);
+
+  // 3. Not processed (stale revision)
+  const staleView = await getSourceDocumentPage(
+    makeDocumentClient({
+      contentRow: { ...content, requestedUrl: "https://example.org/old.pdf" },
+    }),
+    "3",
+    2,
+    "2",
+  );
+  assert.equal(staleView.status, "not-processed");
+  if (staleView.status !== "not-processed") return;
+  const projectedStale = projectSourceDocumentView(
+    staleView,
+    2,
+    "de",
+    deContext,
+    "2",
+  );
+  assert.equal(projectedStale.status, "not-processed");
+  if (projectedStale.status !== "not-processed") return;
+  assert.equal(projectedStale.reasonKind, "stale");
+
+  // 4. Metadata-only (unsafe PDF URL / unconfirmed issuer)
+  const metaOnlyView = await getSourceDocumentPage(
+    makeDocumentClient({
+      referenceRow: {
+        ...enrichedReference,
+        pdfUrl: "http://insecure.example.org/doc.pdf",
+        metadata: {
+          herausgeber: "OTHER",
+          dokumentart: "Drucksache",
+          drucksachetyp: "Gesetzentwurf",
+        },
+      },
+    }),
+    "3",
+    1,
+    "2",
+  );
+  assert.equal(metaOnlyView.status, "metadata-only");
+  if (metaOnlyView.status !== "metadata-only") return;
+  const projectedMetaOnly = projectSourceDocumentView(
+    metaOnlyView,
+    1,
+    "de",
+    deContext,
+    "2",
+  );
+  assert.equal(projectedMetaOnly.status, "metadata-only");
+  if (projectedMetaOnly.status !== "metadata-only") return;
+  assert.equal(projectedMetaOnly.reasonKind, "unconfirmed-issuer");
+  assert.equal(projectedMetaOnly.pdfHref, null);
+  assert.equal(projectedMetaOnly.pdfHost, null);
+
+  // 5. Page missing
+  const pageMissingView = await getSourceDocumentPage(
+    makeDocumentClient({ pageRow: null }),
+    "3",
+    99,
+    "2",
+  );
+  assert.equal(pageMissingView.status, "page-missing");
+  if (pageMissingView.status !== "page-missing") return;
+  const projectedPageMissing = projectSourceDocumentView(
+    pageMissingView,
+    99,
+    "en",
+    enContext,
+    "2",
+  );
+  assert.equal(projectedPageMissing.status, "page-missing");
+  if (projectedPageMissing.status !== "page-missing") return;
+  assert.equal(projectedPageMissing.pageCount, 5);
+  assert.equal(projectedPageMissing.page, 99);
 });

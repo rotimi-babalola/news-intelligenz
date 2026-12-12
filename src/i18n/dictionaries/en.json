@@ -280,6 +280,68 @@
       "openLatestPdf": "Open latest official PDF",
       "scopeHeading": "About parliamentary records",
       "scopeBody": "DIP covers parliamentary proceedings and linked documents in the Bundestag and Bundesrat. It does not cover all government decisions or administrative practice."
+    },
+    "document": {
+      "eyebrow": "SOURCE / DOCUMENT",
+      "eyebrowNotProcessed": "SOURCE / DOCUMENT · NOT PROCESSED",
+      "eyebrowMetadataOnly": "SOURCE / DOCUMENT · METADATA ONLY",
+      "eyebrowPageMissing": "SOURCE / DOCUMENT · PAGE NOT STORED",
+      "headingFallback": "Document {number}",
+      "metaPage": "Page {page}",
+      "anchorExcerpt": "Jump to cited text",
+      "anchorStep": "Related proceeding step",
+      "excerptHeading": "Cited page",
+      "excerptMetaOf": "Page {page} of {count} · German original",
+      "sectionPages": "pages {start}–{end}",
+      "excerptMore": "More text",
+      "excerptNotice": "This is stored extracted page text from the official document, not the complete PDF.",
+      "openPdfPage": "Open page {page} in PDF",
+      "paginationLabel": "Document pages",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "pageOf": "Page {page} of {count}",
+      "relatedStepHeading": "Source context",
+      "relatedStepBody": "This document is linked from the following parliamentary proceeding step.",
+      "viewStep": "View proceeding step",
+      "unavailableNotProcessedHeading": "The text of this document has not been processed yet",
+      "unavailableStaleHeading": "The updated revision of this document has not been processed yet",
+      "unavailableMetadataHeading": "Stored text is not shown for this document reference",
+      "unavailablePageMissingHeading": "Page {page} is not stored",
+      "reasons": {
+        "missing": "This parliamentary document PDF has not been extracted into stored page text yet.",
+        "stale": "DIP now points to a newer PDF link for this document, so older extracted text is withheld.",
+        "unconfirmed-issuer": "Only confirmed official Bundestag or Bundesrat documents are extracted as stored text.",
+        "institution-mismatch": "The document issuer and the proceeding step institution do not match, so text is withheld.",
+        "unconfirmed-type": "Only official Drucksache and Plenarprotokoll documents are extracted as stored text.",
+        "missing-number": "The document reference is missing an official document number.",
+        "missing-https": "No confirmed official HTTPS PDF link is stored for this document reference."
+      },
+      "pageMissingBody": {
+        "one": "Only {count} page is stored for this document. Stored page text cannot be shown for page {page}.",
+        "other": "Only {count} pages are stored for this document. Stored page text cannot be shown for page {page}."
+      },
+      "meaningHeading": "What this means for the source",
+      "meaningBody": "Unavailable text does not mean the answer is wrong, and it does not prove the claim either. Open the official PDF to verify the wording directly.",
+      "meaningBodyNoPdf": "Unavailable text does not mean the answer is wrong, and it does not prove the claim either. Use the linked proceeding step and timeline below to check the stored record.",
+      "otherWaysHeading": "Other ways to check",
+      "viewProceeding": "View proceeding and timeline",
+      "detailsHeading": "Document details",
+      "numberLabel": "Document number",
+      "typeLabel": "Document type",
+      "dateLabel": "Date",
+      "publisherLabel": "Publisher",
+      "electoralTermLabel": "Electoral term",
+      "pageLabel": "Cited PDF page",
+      "textStatusLabel": "Stored text",
+      "textStatusAvailable": {
+        "one": "{count} stored page",
+        "other": "{count} stored pages"
+      },
+      "textStatusNotProcessed": "Not processed",
+      "textStatusMetadataOnly": "Metadata only",
+      "textStatusPageMissing": "Page not stored",
+      "relatedProceedingHeading": "Related proceeding",
+      "originalLanguageHeading": "Original language"
     }
   }
 }

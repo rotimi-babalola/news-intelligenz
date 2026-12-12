@@ -6,7 +6,7 @@ import styles from "./ask-reading.module.css";
 import { CollapsibleSection } from "./collapsible-section";
 import type { DossierViewItem } from "../../../src/reader/dossier";
 import { ArrowUpRight } from "../../_components/icons";
-import { ScrollArea } from "./scroll-area";
+import { ScrollArea } from "../_components/scroll-area";
 
 type DossierSectionProps = {
   items: DossierViewItem[];

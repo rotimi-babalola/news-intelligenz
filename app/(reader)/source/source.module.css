@@ -388,11 +388,32 @@
   background: var(--ka-surface);
 }
 
+.excerptSection {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ka-hairline);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ka-muted);
+  overflow-wrap: anywhere;
+}
+
+.excerptScroll {
+  max-height: clamp(280px, 55vh, 480px);
+  padding: 0 12px 20px 0;
+}
+
+.pageBlocks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .pageText {
   font-size: 16px;
   line-height: 1.65;
   color: var(--ka-ink);
-  white-space: pre-line;
+  text-align: left;
+  hyphens: auto;
   overflow-wrap: anywhere;
 }
 
@@ -575,5 +596,8 @@
   .unavailableCard,
   .excerptFrame {
     padding: 20px;
+  }
+  .excerptScroll {
+    max-height: clamp(240px, 50vh, 380px);
   }
 }

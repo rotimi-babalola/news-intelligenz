@@ -1,3 +1,10 @@
+export type DocumentMetadataOnlyReasonCode =
+  | "unconfirmed-issuer"
+  | "institution-mismatch"
+  | "unconfirmed-type"
+  | "missing-number"
+  | "missing-https";
+
 export function readMetadataText(
   metadata: unknown,
   key: string,
@@ -22,11 +29,13 @@ export function classifyDocumentReference(reference: ReferenceEvidence) {
   if (issuer !== "BT" && issuer !== "BR")
     return {
       status: "metadata-only" as const,
+      reasonCode: "unconfirmed-issuer" as const,
       reason: "Unconfirmed official issuer",
     };
   if (reference.institution !== issuer)
     return {
       status: "metadata-only" as const,
+      reasonCode: "institution-mismatch" as const,
       reason: "Issuer and step institution differ",
     };
   if (
@@ -35,11 +44,13 @@ export function classifyDocumentReference(reference: ReferenceEvidence) {
   )
     return {
       status: "metadata-only" as const,
+      reasonCode: "unconfirmed-type" as const,
       reason: "Unconfirmed document type",
     };
   if (!reference.documentNumber?.trim())
     return {
       status: "metadata-only" as const,
+      reasonCode: "missing-number" as const,
       reason: "Missing document number",
     };
   try {
@@ -48,6 +59,7 @@ export function classifyDocumentReference(reference: ReferenceEvidence) {
   } catch {
     return {
       status: "metadata-only" as const,
+      reasonCode: "missing-https" as const,
       reason: "Missing original HTTPS link",
     };
   }

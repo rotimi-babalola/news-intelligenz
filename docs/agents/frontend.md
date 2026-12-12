@@ -6,9 +6,9 @@ The reader pages are split into four parts. Keep the split when changing them.
 
 Localization is not owned by a route group. It lives in `src/i18n` so other routes reuse the same catalog and helpers:
 
-- `dictionaries/en.json`, `de.json` — copy grouped by page: `{ "landing": { ... }, "ask": { ... } }`. Add a new page group there, not a new setup.
+- `dictionaries/en.json`, `de.json` — copy grouped by page: `{ "landing": { ... }, "ask": { ... }, "source": { ... } }`. Add a new page group there, not a new setup.
 - `catalog.ts` — types derived from `en.json` and the `messages` lookup.
-- `format.ts` — `format()`, `plural()` with `Intl.PluralRules`, and `formatDate()` with `Intl.DateTimeFormat`.
+- `format.ts` — `format()`, `plural()` with `Intl.PluralRules`, and `formatDate()` / `formatLongDate()` with `Intl.DateTimeFormat`.
 - `types.ts` — `Locale`, `isLocale`, `ERROR_CODES` and `ErrorCode`.
 - `use-language.ts` — the client language hook: reads and writes `localStorage`, sets `document.documentElement.lang`, and exposes `chooseLanguage`.
 - `index.ts` — the server-safe public entry for catalogs, types and formatters.
@@ -39,6 +39,24 @@ the controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
 `follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory
 follow-up turns and explicit switch choices without disturbing the
 server-rendered first turn.
+
+## Server-rendered cited source pages
+
+`/source/step/[id]`, `/source/proceeding/[id]` and
+`/source/document/[referenceId]` live under `app/(reader)/source` and share the
+server-rendered `SourceShell` layout and `source.module.css` tokens. Like
+`/ask`, they have no client page controller or reducer: the URL path, validated
+query parameters (`src/reader/source-context.ts`), and read-only database views
+are the page state, and every link, language switch, anchor and pagination
+control works without JavaScript. Only the theme switcher and the shared
+cited-page scroll hint (`app/(reader)/_components/scroll-area.tsx`, shared with
+`/ask`) run in the browser.
+
+Pure projections (`src/reader/source-views.ts`, `src/reader/source-document.ts`)
+localize DIP metadata and dates while keeping official German records
+untranslated with `lang="de"`. `proxy.ts` classifies `GET` and `HEAD` requests
+to those three source routes as public read-only reader routes, separate from
+operator endpoints and model-spending reader routes.
 
 ## Message rules
 

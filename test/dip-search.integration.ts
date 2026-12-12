@@ -449,6 +449,7 @@ test("document text returns the latest variant with page provenance", async () =
     assert.equal(restricted.passage, null);
     assert.deepEqual(restricted.excerpt, {
       status: "metadata-only",
+      reasonCode: "unconfirmed-issuer",
       reason: "Unconfirmed official issuer",
     });
     assert.equal(restricted.document.section, null);
