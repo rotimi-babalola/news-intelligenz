@@ -12,3 +12,5 @@ skills-lock.json
 .ua
 .neon
 opencode.json
+test-results/
+playwright-report/

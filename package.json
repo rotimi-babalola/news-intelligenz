@@ -21,6 +21,7 @@
     "fixtures:ask": "pnpm build:collect && node --env-file-if-exists=.env scripts/freeze-ask-fixtures.mjs",
     "status:collection": "pnpm build:collect && node --env-file-if-exists=.env dist/scripts/collection-status.js",
     "test:integration": "pnpm build:test && pnpm build && node --env-file-if-exists=.env --test --test-concurrency=1 dist/test/*.integration.js",
+    "test:e2e": "pnpm build && playwright test",
     "check": "prisma generate && eslint . && tsc --noEmit -p tsconfig.node.json && tsc --noEmit",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
@@ -61,6 +62,7 @@
   },
   "devDependencies": {
     "@neon/config": "^1.9.4",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^24.13.5",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
