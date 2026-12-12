@@ -1,20 +1,72 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import { format, plural } from "../../../src/i18n";
 import styles from "./ask.module.css";
 import { CopyLink } from "./copy-link";
 import { ArrowLeft } from "../../_components/icons";
 
+export function QuestionContextLoading({
+  messages,
+}: {
+  messages: AskMessages;
+}) {
+  return (
+    <p className={styles.contextLine}>
+      {messages.answerLanguage} ·{" "}
+      <span className={styles.contextSkeleton} aria-hidden="true" />
+      <span className={styles.srOnly}>{messages.loading.context}</span>
+    </p>
+  );
+}
+
+export function QuestionContextSummary({
+  language,
+  messages,
+  matched,
+  shown,
+  showAllHref,
+}: {
+  language: Locale;
+  messages: AskMessages;
+  matched: number;
+  shown: number;
+  showAllHref?: string;
+}) {
+  const count =
+    shown < matched
+      ? format(plural(language, shown, messages.showing), { matched })
+      : plural(language, shown, messages.answering);
+
+  return (
+    <p className={styles.contextLine}>
+      {messages.answerLanguage} · {count}
+      {showAllHref ? (
+        <>
+          {" · "}
+          <Link className={styles.showAll} href={showAllHref}>
+            {format(messages.showAll, { count: matched })}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 type QuestionBlockProps = {
   question: string;
   questionLanguage: Locale;
   language: Locale;
   messages: AskMessages;
-  matched: number;
-  shown: number;
+  matched?: number;
+  shown?: number;
   copyHref?: string;
   // Present when the question matched more proceedings than the reading cap.
   showAllHref?: string;
+  // Custom streamed context slot used by /ask while proceeding selection resolves.
+  contextLine?: ReactNode;
+  // Renders a stable context placeholder while /ask selection is loading.
+  loading?: boolean;
   // The short AI notice under the answer count; the home modal carries the full copy.
   disclaimer?: string;
   // Fixtures render illustrative records; the production page never does.
@@ -28,18 +80,30 @@ export function QuestionBlock({
   questionLanguage,
   language,
   messages,
-  matched,
-  shown,
+  matched = 0,
+  shown = 0,
   copyHref,
   showAllHref,
+  contextLine,
+  loading = false,
   disclaimer,
   example = false,
   exampleNote,
 }: QuestionBlockProps) {
-  const count =
-    shown < matched
-      ? format(plural(language, shown, messages.showing), { matched })
-      : plural(language, shown, messages.answering);
+  const renderedContext =
+    contextLine !== undefined ? (
+      contextLine
+    ) : loading ? (
+      <QuestionContextLoading messages={messages} />
+    ) : shown > 0 ? (
+      <QuestionContextSummary
+        language={language}
+        messages={messages}
+        matched={matched}
+        shown={shown}
+        showAllHref={showAllHref}
+      />
+    ) : null;
 
   return (
     <section className={styles.question} aria-labelledby="question-heading">
@@ -58,19 +122,9 @@ export function QuestionBlock({
       >
         {question}
       </h1>
-      {shown > 0 ? (
+      {renderedContext ? (
         <div className={styles.context}>
-          <p className={styles.contextLine}>
-            {messages.answerLanguage} · {count}
-            {showAllHref ? (
-              <>
-                {" · "}
-                <Link className={styles.showAll} href={showAllHref}>
-                  {format(messages.showAll, { count: matched })}
-                </Link>
-              </>
-            ) : null}
-          </p>
+          {renderedContext}
           {copyHref ? (
             <CopyLink href={copyHref} messages={messages.copy} />
           ) : null}

@@ -4,6 +4,8 @@ import {
   canSearch,
   currentError,
   initialLandingState,
+  isBusy,
+  isNavigating,
   isSearching,
   landingReducer,
   toErrorCode,
@@ -23,6 +25,8 @@ test("the landing starts idle", () => {
   const state = initialLandingState();
   assert.deepEqual(state, { status: "idle", question: "", error: null });
   assert.equal(isSearching(state), false);
+  assert.equal(isNavigating(state), false);
+  assert.equal(isBusy(state), false);
   assert.equal(canSearch(state), false);
   assert.equal(currentError(state), null);
 });
@@ -93,12 +97,48 @@ test("search outcomes are applied only while searching", () => {
   );
 });
 
-test("a resolved search returns to idle before navigation, whichever set it got", () => {
-  assert.deepEqual(landingReducer(searching(), { type: "searchSucceeded" }), {
-    status: "idle",
+test("a resolved search enters navigating so submission stays disabled until /ask takes over", () => {
+  const state = landingReducer(searching(), { type: "searchSucceeded" });
+  assert.deepEqual(state, {
+    status: "navigating",
     question: "Wohnungen",
+  });
+  assert.equal(isSearching(state), false);
+  assert.equal(isNavigating(state), true);
+  assert.equal(isBusy(state), true);
+  assert.equal(canSearch(state), false);
+  assert.equal(currentError(state), null);
+});
+
+test("typing while navigating returns cleanly to idle with the updated question", () => {
+  const navigating = landingReducer(searching(), { type: "searchSucceeded" });
+  const edited = landingReducer(navigating, {
+    type: "questionChanged",
+    value: "Wohnungen in Berlin",
+  });
+  assert.deepEqual(edited, {
+    status: "idle",
+    question: "Wohnungen in Berlin",
     error: null,
   });
+  assert.equal(isBusy(edited), false);
+  assert.equal(canSearch(edited), true);
+});
+
+test("empty submit and search failures are ignored while navigating", () => {
+  const navigating = landingReducer(searching(), { type: "searchSucceeded" });
+  assert.deepEqual(
+    landingReducer(navigating, { type: "submitEmpty" }),
+    navigating,
+  );
+  assert.deepEqual(
+    landingReducer(navigating, { type: "searchStarted" }),
+    navigating,
+  );
+  assert.deepEqual(
+    landingReducer(navigating, { type: "searchFailed", error: "network" }),
+    navigating,
+  );
 });
 
 test("a failed search returns to idle with the error code", () => {

@@ -21,7 +21,8 @@ export function toErrorCode(value: string | undefined): ErrorCode {
 
 export type LandingState =
   | { status: "idle"; question: string; error: ErrorCode | null }
-  | { status: "searching"; question: string };
+  | { status: "searching"; question: string }
+  | { status: "navigating"; question: string };
 
 type LandingAction =
   | { type: "questionChanged"; value: string }
@@ -53,7 +54,7 @@ export function landingReducer(
 
     case "searchSucceeded":
       if (state.status !== "searching") return state;
-      return { status: "idle", question: state.question, error: null };
+      return { status: "navigating", question: state.question };
 
     case "searchFailed":
       if (state.status !== "searching") return state;
@@ -63,6 +64,12 @@ export function landingReducer(
 
 export const isSearching = (state: LandingState) =>
   state.status === "searching";
+
+export const isNavigating = (state: LandingState) =>
+  state.status === "navigating";
+
+export const isBusy = (state: LandingState) =>
+  state.status === "searching" || state.status === "navigating";
 
 export const currentError = (state: LandingState) =>
   state.status === "idle" ? state.error : null;

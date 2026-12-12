@@ -3,6 +3,7 @@ import { AiDisclaimer } from "./ai-disclaimer";
 import { Examples } from "./examples";
 import { QuestionForm } from "./question-form";
 import { ThemeMenu } from "./theme-menu";
+import { isBusy, isNavigating, isSearching } from "./landing-state";
 import type { LandingController } from "./use-landing";
 
 export function LandingView({
@@ -23,7 +24,9 @@ export function LandingView({
   onCompositionEnd,
   onKeyDown,
 }: LandingController) {
-  const searching = state.status === "searching";
+  const busy = isBusy(state);
+  const searching = isSearching(state);
+  const navigating = isNavigating(state);
 
   return (
     <div className={styles.page}>
@@ -79,7 +82,9 @@ export function LandingView({
             <QuestionForm
               messages={messages}
               question={state.question}
+              busy={busy}
               searching={searching}
+              navigating={navigating}
               error={error}
               inputRef={inputRef}
               onQuestionChange={onQuestionChange}

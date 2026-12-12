@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -12,26 +11,18 @@ import {
   type Locale,
 } from "../../../src/i18n";
 import { selectForAnswer } from "../../../src/reader/ask";
-import { groupedAnswer } from "../../../src/reader/grouped";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
 import {
   parseProceedingApiIds,
   type AskSelection,
 } from "../../../src/reader/selection";
-import {
-  decorateDossierView,
-  type SourceLinkContext,
-} from "../../../src/reader/source-context";
-import styles from "./ask.module.css";
-import { AnswerPending } from "./answer-pending";
-import { AnswerSection } from "./answer-section";
-import { AnswerView } from "./answer-view";
+import { AskLoadingSkeleton } from "./ask-skeleton";
+import { AskSelectionContent, QuestionContext } from "./ask-selection-content";
 import { AskView } from "./ask-view";
-import { DossierSection } from "./dossier-section";
-import { toDossierView } from "../../../src/reader/dossier";
+import styles from "./ask.module.css";
 import { FollowUp } from "./follow-up";
-import { QuestionBlock } from "./question-block";
+import { QuestionBlock, QuestionContextLoading } from "./question-block";
 
 export const metadata: Metadata = {
   title: "Klarantwort",
@@ -44,6 +35,38 @@ export const dynamic = "force-dynamic";
 
 function single(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
+}
+
+async function resolveSelection({
+  question,
+  language,
+  ids,
+  all,
+}: {
+  question: string;
+  language: Locale;
+  ids: string[];
+  all: boolean;
+}): Promise<AskSelection> {
+  let prisma: ReturnType<typeof database> | undefined;
+  try {
+    prisma = database();
+    return await selectForAnswer(prisma, {
+      question,
+      language,
+      proceedingApiIds: ids,
+      all,
+    });
+  } catch (cause) {
+    console.error("Ask selection failed", cause);
+    return {
+      kind: "error",
+      code: "search_failed",
+      message: "The question search is unavailable right now. Try again.",
+    };
+  } finally {
+    await prisma?.$disconnect();
+  }
 }
 
 export default async function AskPage({
@@ -84,41 +107,6 @@ export default async function AskPage({
   // A stale pin cannot survive the same URL, so retry its question unpinned.
   const unpinnedHref = href(language, false, []);
 
-  const noticeView = (copy: string, retryHref?: string) => (
-    <AskView
-      language={language}
-      messages={messages}
-      languageHrefs={languageHrefs}
-    >
-      <QuestionBlock
-        question={question}
-        questionLanguage={questionLanguage}
-        language={language}
-        messages={messages}
-        matched={0}
-        shown={0}
-        copyHref={copyHref}
-        disclaimer={catalog[language].disclaimer.summary}
-      />
-      <p className={styles.notice}>
-        {copy}
-        {retryHref ? (
-          <>
-            {" "}
-            <Link className={styles.noticeRetry} href={retryHref}>
-              {messages.retry}
-            </Link>
-          </>
-        ) : null}
-      </p>
-      <FollowUp
-        key={`${language}:${question}`}
-        language={language}
-        messages={messages}
-      />
-    </AskView>
-  );
-
   if (!question) {
     return (
       <AskView language={language} messages={messages}>
@@ -136,76 +124,40 @@ export default async function AskPage({
   // model calls; a document navigation, a client route fetch or curl may.
   if (!mayGenerateAnswer(await headers())) notFound();
 
-  if (question.length > MAX_BRIEF_QUESTION_LENGTH)
-    return noticeView(
-      format(messages.questionTooLong, { max: MAX_BRIEF_QUESTION_LENGTH }),
-    );
-
-  let prisma: ReturnType<typeof database> | undefined;
-  let selection: AskSelection;
-  try {
-    prisma = database();
-    selection = await selectForAnswer(prisma, {
-      question,
-      language,
-      proceedingApiIds: ids,
-      all,
-    });
-  } catch (cause) {
-    console.error("Ask selection failed", cause);
-    selection = {
-      kind: "error",
-      code: "search_failed",
-      message: "The question search is unavailable right now. Try again.",
-    };
-  } finally {
-    await prisma?.$disconnect();
-  }
-
-  if (selection.kind === "error") {
-    const copy = {
-      no_match: messages.noMatch,
-      proceeding_missing: messages.proceedingMissing,
-      proceeding_not_found: messages.proceedingNotFound,
-      search_failed: messages.searchFailed,
-    }[selection.code];
-    const noticeRetryHref =
-      selection.code === "proceeding_not_found" ? unpinnedHref : copyHref;
-    return noticeView(copy, noticeRetryHref);
-  }
-
-  const sourceContext: SourceLinkContext = {
-    language,
-    question,
-    ...(ids.length > 0 ? { proceedingApiIds: ids } : {}),
-    ...(all ? { all: true } : {}),
-  };
-  const dossiers = selection.dossiers.map((dossier) =>
-    decorateDossierView(toDossierView(dossier, language), sourceContext),
-  );
-  const shown = dossiers.length;
-  // "Show all" keeps the pins and lifts the reading cap.
-  const showAllHref =
-    !all && shown < selection.matched
-      ? href(language, false, ids, true)
-      : undefined;
-  const answer = shown ? (
-    <Suspense
-      fallback={<AnswerPending messages={messages} retrying={retrying} />}
-    >
-      <AnswerSection
-        question={question}
+  if (question.length > MAX_BRIEF_QUESTION_LENGTH) {
+    return (
+      <AskView
         language={language}
-        dossiers={selection.dossiers}
-        matched={selection.matched}
         messages={messages}
-        retryHref={retryHref}
-        sourceContext={sourceContext}
-      />
-    </Suspense>
-  ) : (
-    <AnswerView answer={groupedAnswer(language, [], 0)} messages={messages} />
-  );
+        languageHrefs={languageHrefs}
+      >
+        <QuestionBlock
+          question={question}
+          questionLanguage={questionLanguage}
+          language={language}
+          messages={messages}
+          matched={0}
+          shown={0}
+          copyHref={copyHref}
+          disclaimer={catalog[language].disclaimer.summary}
+        />
+        <p className={styles.notice}>
+          {format(messages.questionTooLong, { max: MAX_BRIEF_QUESTION_LENGTH })}
+        </p>
+        <FollowUp
+          key={`${language}:${question}`}
+          language={language}
+          messages={messages}
+        />
+      </AskView>
+    );
+  }
+
+  // Start proceeding selection once and stream both the metadata count and page
+  // body behind keyed Suspense boundaries so language switches and "Show all"
+  // transitions show the skeleton immediately instead of freezing the old view.
+  const selectionKey = `${language}:${question}:${all ? "1" : "0"}:${ids.join(",")}`;
+  const selectionPromise = resolveSelection({ question, language, ids, all });
 
   return (
     <AskView
@@ -219,27 +171,40 @@ export default async function AskPage({
         questionLanguage={questionLanguage}
         language={language}
         messages={messages}
-        matched={selection.matched}
-        shown={shown}
         copyHref={copyHref}
-        showAllHref={showAllHref}
         disclaimer={catalog[language].disclaimer.summary}
+        contextLine={
+          <Suspense
+            key={`ctx:${selectionKey}`}
+            fallback={<QuestionContextLoading messages={messages} />}
+          >
+            <QuestionContext
+              selectionPromise={selectionPromise}
+              language={language}
+              messages={messages}
+              all={all}
+              showAllHref={href(language, false, ids, true)}
+            />
+          </Suspense>
+        }
       />
-      {shown ? (
-        <DossierSection
-          items={dossiers}
+      <Suspense
+        key={`body:${selectionKey}`}
+        fallback={<AskLoadingSkeleton messages={messages} />}
+      >
+        <AskSelectionContent
+          selectionPromise={selectionPromise}
+          question={question}
           language={language}
+          ids={ids}
+          all={all}
+          retrying={retrying}
           messages={messages}
+          retryHref={retryHref}
+          copyHref={copyHref}
+          unpinnedHref={unpinnedHref}
         />
-      ) : null}
-      {answer}
-      <FollowUp
-        key={`${language}:${question}:${dossiers.map((item) => item.apiId).join(",")}`}
-        language={language}
-        messages={messages}
-        pinnedProceedingIds={dossiers.map((item) => item.apiId)}
-        sourceContext={sourceContext}
-      />
+      </Suspense>
     </AskView>
   );
 }
