@@ -1,6 +1,7 @@
 import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import type { LandingMessages } from "../../../src/i18n";
 import styles from "../reader.module.css";
+import { QuestionTransition } from "./question-transition";
 import { StatusAlert } from "./status-alert";
 
 type QuestionFormProps = {
@@ -56,22 +57,24 @@ export function QuestionForm({
         {messages.label}
       </label>
       <div className={styles.askRow}>
-        <input
-          ref={inputRef}
-          className={styles.input}
-          id="question"
-          name="question"
-          type="text"
-          maxLength={1000}
-          autoComplete="off"
-          spellCheck={false}
-          value={question}
-          placeholder={messages.placeholder}
-          onChange={(event) => onQuestionChange(event.target.value)}
-          onKeyDown={onKeyDown}
-          onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
-        />
+        <QuestionTransition>
+          <input
+            ref={inputRef}
+            className={styles.input}
+            id="question"
+            name="question"
+            type="text"
+            maxLength={1000}
+            autoComplete="off"
+            spellCheck={false}
+            value={question}
+            placeholder={messages.placeholder}
+            onChange={(event) => onQuestionChange(event.target.value)}
+            onKeyDown={onKeyDown}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
+          />
+        </QuestionTransition>
         <button className={styles.submit} type="submit" disabled={busy}>
           {buttonLabel}
         </button>

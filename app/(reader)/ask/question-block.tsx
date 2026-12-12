@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import { format, plural } from "../../../src/i18n";
 import styles from "./ask.module.css";
+import { AskFocus } from "./ask-focus";
 import { CopyLink } from "./copy-link";
 import { ArrowLeft } from "../../_components/icons";
+import { QuestionTransition } from "../_components/question-transition";
 
 export function QuestionContextLoading({
   messages,
@@ -114,14 +116,17 @@ export function QuestionBlock({
       {example ? <p className={styles.example}>{messages.example}</p> : null}
       {exampleNote ? <p className={styles.example}>{exampleNote}</p> : null}
       <p className={styles.eyebrow}>{messages.questionLabel}</p>
-      <h1
-        id="question-heading"
-        className={styles.questionTitle}
-        lang={questionLanguage}
-        tabIndex={-1}
-      >
-        {question}
-      </h1>
+      <QuestionTransition>
+        <h1
+          id="question-heading"
+          className={styles.questionTitle}
+          lang={questionLanguage}
+          tabIndex={-1}
+        >
+          {question}
+        </h1>
+      </QuestionTransition>
+      <AskFocus targetId="question-heading" />
       {renderedContext ? (
         <div className={styles.context}>
           {renderedContext}
