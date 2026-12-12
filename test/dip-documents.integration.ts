@@ -489,6 +489,7 @@ test("an on-demand request returns metadata and jumps the queue", async () => {
     assert.equal(requested.reference.documentNumber, "21/1001");
     assert.deepEqual(requested.eligibility, {
       status: "metadata-only",
+      reasonCode: "unconfirmed-issuer",
       reason: "Unconfirmed official issuer",
     });
     await prisma.documentReference.update({

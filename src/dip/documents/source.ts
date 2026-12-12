@@ -1,6 +1,11 @@
 import type { PrismaClient } from "../../generated/prisma/client";
-import { findDocumentPage, listDocumentSections } from "../db/index";
+import {
+  findDocumentPage,
+  findProceedingSummary,
+  listDocumentSections,
+} from "../db/index";
 import { loadDocumentCitation, STALE_REVISION_REASON } from "./citation";
+import { readMetadataText } from "./excerpts";
 import { toSection } from "./sections";
 
 const MISSING_PDF_REASON = "The PDF has not been processed.";
@@ -68,34 +73,59 @@ export async function getSourceDocumentPage(
   if (
     !/^\d+$/.test(referenceId) ||
     (stepApiId !== undefined && !/^\d+$/.test(stepApiId)) ||
-    !Number.isInteger(page) ||
+    !Number.isSafeInteger(page) ||
     page < 1
   )
     return { status: "unknown" as const };
   const citation = await loadDocumentCitation(prisma, referenceId, stepApiId);
   if (citation.status === "unknown") return { status: "unknown" as const };
   const reference = citation.reference;
-  const source = {
+  const proceedingPromise = findProceedingSummary(
+    prisma,
+    reference.proceedingApiId,
+  );
+  const buildSource = (proceedingRow: Awaited<typeof proceedingPromise>) => ({
     referenceId,
     stepApiId: reference.stepApiId,
     proceedingApiId: reference.proceedingApiId,
     documentNumber: reference.documentNumber,
     documentDate: reference.documentDate?.toISOString() ?? null,
     pdfUrl: reference.pdfUrl,
-  };
-  const notProcessed = (reason: string) => ({
-    status: "not-processed" as const,
-    source,
-    reason,
+    institution: reference.step.institution,
+    documentType: reference.step.documentType,
+    drucksachetyp: readMetadataText(reference.metadata, "drucksachetyp"),
+    issuer: readMetadataText(reference.metadata, "herausgeber"),
+    stepLabel: reference.step.stepLabel,
+    stepTitle: reference.step.title,
+    proceeding: proceedingRow
+      ? {
+          title: proceedingRow.title,
+          electoralTerm: proceedingRow.electoralTerm,
+        }
+      : null,
   });
+
   if (citation.status === "metadata-only")
     return {
       status: "metadata-only" as const,
-      source,
+      source: buildSource(await proceedingPromise),
+      reasonCode: citation.eligibility.reasonCode,
       reason: citation.eligibility.reason,
     };
-  if (citation.status === "stale") return notProcessed(STALE_REVISION_REASON);
-  if (citation.status === "missing") return notProcessed(MISSING_PDF_REASON);
+  if (citation.status === "stale")
+    return {
+      status: "not-processed" as const,
+      source: buildSource(await proceedingPromise),
+      reasonCode: "stale" as const,
+      reason: STALE_REVISION_REASON,
+    };
+  if (citation.status === "missing")
+    return {
+      status: "not-processed" as const,
+      source: buildSource(await proceedingPromise),
+      reasonCode: "missing" as const,
+      reason: MISSING_PDF_REASON,
+    };
 
   const variant = citation.variant;
   // A page outside the stored range is answered from the document, never sent
@@ -103,14 +133,16 @@ export async function getSourceDocumentPage(
   if (page > variant.pageCount)
     return {
       status: "page-missing" as const,
-      source,
+      source: buildSource(await proceedingPromise),
       page,
       pageCount: variant.pageCount,
     };
-  const [pageRow, sections] = await Promise.all([
+  const [proceedingRow, pageRow, sections] = await Promise.all([
+    proceedingPromise,
     findDocumentPage(prisma, variant.id, page),
     listDocumentSections(prisma, variant.id),
   ]);
+  const source = buildSource(proceedingRow);
   if (!pageRow)
     return {
       status: "page-missing" as const,

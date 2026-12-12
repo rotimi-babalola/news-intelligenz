@@ -79,14 +79,15 @@ test("eligible pages are bounded, attributed, and read from the latest variant",
   const { prisma, reads } = fixture();
   const result = await getDocumentPages(prisma, "291522", 2, 2);
   assert.equal(result.status, "available");
+  if (result.status !== "available") return;
   assert.deepEqual(reads, ["reference", "variant", "pages", "sections"]);
-  assert.equal(result.source?.pdfUrl, pdfUrl);
-  assert.equal(result.variant?.variantNo, 2);
+  assert.equal(result.source.pdfUrl, pdfUrl);
+  assert.equal(result.variant.variantNo, 2);
   assert.equal(
-    result.eligibility?.source,
+    result.eligibility.source,
     "Deutscher Bundestag/Bundesrat – DIP",
   );
-  assert.equal(result.eligibility?.document, "BT-Drs. 21/1001");
+  assert.equal(result.eligibility.document, "BT-Drs. 21/1001");
   assert.deepEqual(result.sections, [
     {
       label: "A.4",

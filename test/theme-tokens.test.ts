@@ -95,6 +95,7 @@ test("both themes define the same colour tokens", () => {
 test("every colour used by the reader is defined", () => {
   const modules = [
     join(root, "app", "(reader)", "reader.module.css"),
+    join(root, "app", "(reader)", "_components", "scroll-area.module.css"),
     join(root, "app", "(reader)", "ask", "ask.module.css"),
     join(root, "app", "(reader)", "ask", "ask-reading.module.css"),
     join(root, "app", "(reader)", "source", "source.module.css"),

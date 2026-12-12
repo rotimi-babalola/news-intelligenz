@@ -280,6 +280,68 @@
       "openLatestPdf": "Aktuellstes Original-PDF öffnen",
       "scopeHeading": "Zu Parlamentsdaten",
       "scopeBody": "DIP erfasst parlamentarische Vorgänge und verknüpfte Dokumente in Bundestag und Bundesrat. Es bildet nicht sämtliche Regierungsentscheidungen oder Verwaltungspraxis ab."
+    },
+    "document": {
+      "eyebrow": "QUELLE / DOKUMENT",
+      "eyebrowNotProcessed": "QUELLE / DOKUMENT · NICHT VERARBEITET",
+      "eyebrowMetadataOnly": "QUELLE / DOKUMENT · NUR METADATEN",
+      "eyebrowPageMissing": "QUELLE / DOKUMENT · SEITE NICHT GESPEICHERT",
+      "headingFallback": "Dokument {number}",
+      "metaPage": "Seite {page}",
+      "anchorExcerpt": "Zum zitierten Text springen",
+      "anchorStep": "Zugehöriger Verfahrensschritt",
+      "excerptHeading": "Zitierte Seite",
+      "excerptMetaOf": "Seite {page} von {count} · Deutsches Original",
+      "sectionPages": "Seiten {start}–{end}",
+      "excerptMore": "Weiterlesen",
+      "excerptNotice": "Dies ist der gespeicherte extrahierte Seitentext aus dem amtlichen Dokument, nicht das vollständige PDF.",
+      "openPdfPage": "Seite {page} im PDF öffnen",
+      "paginationLabel": "Dokumentseiten",
+      "previousPage": "Vorherige Seite",
+      "nextPage": "Nächste Seite",
+      "pageOf": "Seite {page} von {count}",
+      "relatedStepHeading": "Kontext im Vorgang",
+      "relatedStepBody": "Dieses Dokument ist mit dem folgenden parlamentarischen Verfahrensschritt verknüpft.",
+      "viewStep": "Verfahrensschritt ansehen",
+      "unavailableNotProcessedHeading": "Der Text dieses Dokuments wurde noch nicht verarbeitet",
+      "unavailableStaleHeading": "Die aktualisierte Fassung dieses Dokuments wurde noch nicht verarbeitet",
+      "unavailableMetadataHeading": "Für diese Dokumentreferenz wird kein gespeicherter Text angezeigt",
+      "unavailablePageMissingHeading": "Seite {page} ist nicht gespeichert",
+      "reasons": {
+        "missing": "Das PDF dieses Parlamentsdokuments wurde noch nicht als gespeicherter Seitentext ausgelesen.",
+        "stale": "DIP verweist für dieses Dokument inzwischen auf einen neueren PDF-Link, weshalb älterer Text zurückgehalten wird.",
+        "unconfirmed-issuer": "Nur bestätigte amtliche Dokumente von Bundestag oder Bundesrat werden als Seitentext ausgelesen.",
+        "institution-mismatch": "Herausgeber des Dokuments und Institution des Verfahrensschritts stimmen nicht überein, weshalb der Text zurückgehalten wird.",
+        "unconfirmed-type": "Nur amtliche Drucksachen und Plenarprotokolle werden als Seitentext ausgelesen.",
+        "missing-number": "Der Dokumentreferenz fehlt eine amtliche Dokumentnummer.",
+        "missing-https": "Für diese Dokumentreferenz ist kein bestätigter amtlicher HTTPS-PDF-Link gespeichert."
+      },
+      "pageMissingBody": {
+        "one": "Für dieses Dokument ist nur {count} Seite gespeichert. Für Seite {page} kann kein gespeicherter Seitentext angezeigt werden.",
+        "other": "Für dieses Dokument sind nur {count} Seiten gespeichert. Für Seite {page} kann kein gespeicherter Seitentext angezeigt werden."
+      },
+      "meaningHeading": "Was das für die Quelle bedeutet",
+      "meaningBody": "Fehlender gespeicherter Text bedeutet weder, dass die Antwort falsch ist, noch belegt er die Aussage. Öffnen Sie das Original-PDF, um den Wortlaut direkt zu prüfen.",
+      "meaningBodyNoPdf": "Fehlender gespeicherter Text bedeutet weder, dass die Antwort falsch ist, noch belegt er die Aussage. Prüfen Sie den gespeicherten Datensatz über den verknüpften Verfahrensschritt und den Vorgangsverlauf unten.",
+      "otherWaysHeading": "Weitere Prüfmöglichkeiten",
+      "viewProceeding": "Vorgang und Verlauf ansehen",
+      "detailsHeading": "Angaben zum Dokument",
+      "numberLabel": "Dokumentnummer",
+      "typeLabel": "Dokumentart",
+      "dateLabel": "Datum",
+      "publisherLabel": "Herausgeber",
+      "electoralTermLabel": "Wahlperiode",
+      "pageLabel": "Zitierte PDF-Seite",
+      "textStatusLabel": "Gespeicherter Text",
+      "textStatusAvailable": {
+        "one": "{count} gespeicherte Seite",
+        "other": "{count} gespeicherte Seiten"
+      },
+      "textStatusNotProcessed": "Nicht verarbeitet",
+      "textStatusMetadataOnly": "Nur Metadaten",
+      "textStatusPageMissing": "Seite nicht gespeichert",
+      "relatedProceedingHeading": "Zugehöriger Vorgang",
+      "originalLanguageHeading": "Originalsprache"
     }
   }
 }

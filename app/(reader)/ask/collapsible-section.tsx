@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
 import { ChevronDown, ChevronUp } from "../../_components/icons";
-import { ScrollArea } from "./scroll-area";
+import { ScrollArea } from "../_components/scroll-area";
 
 type CollapsibleSectionProps = {
   id?: string;

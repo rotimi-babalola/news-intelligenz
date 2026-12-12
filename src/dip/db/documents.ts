@@ -29,7 +29,16 @@ export function findDocumentReferenceById(client: Client, referenceId: string) {
   return client.documentReference.findFirst({
     where: { referenceId },
     orderBy: { observedAt: "desc" },
-    include: { step: { select: { institution: true, documentType: true } } },
+    include: {
+      step: {
+        select: {
+          institution: true,
+          documentType: true,
+          stepLabel: true,
+          title: true,
+        },
+      },
+    },
   });
 }
 
@@ -39,7 +48,16 @@ export function findDocumentReferenceForStep(
 ) {
   return client.documentReference.findUnique({
     where: { stepApiId },
-    include: { step: { select: { institution: true, documentType: true } } },
+    include: {
+      step: {
+        select: {
+          institution: true,
+          documentType: true,
+          stepLabel: true,
+          title: true,
+        },
+      },
+    },
   });
 }
 

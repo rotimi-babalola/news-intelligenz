@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import shell from "./ask.module.css";
-import styles from "./ask-reading.module.css";
 import { ChevronDown } from "../../_components/icons";
+import styles from "./scroll-area.module.css";
 
 type ScrollAreaProps = {
   id?: string;
   label: string;
   moreLabel: string;
-  tone?: "card" | "page";
+  tone?: "card" | "page" | "surface";
   hidden?: boolean;
   className?: string;
   children: ReactNode;
@@ -29,6 +28,8 @@ export function ScrollArea({
   children,
 }: ScrollAreaProps) {
   const area = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  // Ephemeral DOM measurement: true while scroll content continues below fold.
   const [more, setMore] = useState(false);
 
   useEffect(() => {
@@ -46,6 +47,7 @@ export function ScrollArea({
     node.addEventListener("scroll", update, { passive: true });
     const observer = new ResizeObserver(update);
     observer.observe(node);
+    if (content.current) observer.observe(content.current);
     return () => {
       node.removeEventListener("scroll", update);
       observer.disconnect();
@@ -74,7 +76,7 @@ export function ScrollArea({
         aria-label={label}
         tabIndex={0}
       >
-        {children}
+        <div ref={content}>{children}</div>
       </div>
       {more ? (
         <>
@@ -85,7 +87,7 @@ export function ScrollArea({
             onClick={revealMore}
           >
             {moreLabel}
-            <ChevronDown className={shell.icon} />
+            <ChevronDown className={styles.icon} />
           </button>
         </>
       ) : null}

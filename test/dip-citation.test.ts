@@ -18,7 +18,12 @@ const reference: DocumentReference = {
   documentDate: null,
   metadata: { herausgeber: "BT", dokumentart: "Drucksache" },
   observedAt: new Date("2026-10-09T00:00:00Z"),
-  step: { institution: "BT", documentType: "Drucksache" },
+  step: {
+    institution: "BT",
+    documentType: "Drucksache",
+    stepLabel: "Antrag",
+    title: "Antrag der Fraktion",
+  },
 };
 const variant: DocumentVariant = {
   id: "content",
