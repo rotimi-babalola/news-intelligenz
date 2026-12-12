@@ -11,6 +11,7 @@
     "placeholder": "Frage eingeben",
     "submit": "Fragen",
     "searchingButton": "Suche läuft",
+    "openingButton": "Wird geöffnet",
     "examplesLabel": "Oder beginnen Sie mit einer dieser Fragen",
     "examples": [
       "Welche Vorhaben sollen die Baukosten für Wohnungen senken?",
@@ -18,6 +19,7 @@
       "Wie nahmen Menschen mit Migrationshintergrund 2024 an Arbeitsförderung teil?"
     ],
     "searching": "Vorgänge werden durchsucht…",
+    "opening": "Antwort wird geöffnet…",
     "retry": "Erneut versuchen",
     "errors": {
       "empty": "Geben Sie zuerst eine Frage ein.",
@@ -132,6 +134,10 @@
       "body": "Die gespeicherten Belege werden geprüft. Sie können den Vorgang bereits einsehen.",
       "retryingHeading": "Erneuter Versuch…",
       "retryingBody": "Aus derselben Frage und den gespeicherten Belegen wird eine neue Antwort erzeugt."
+    },
+    "loading": {
+      "status": "Parlamentarische Vorgänge zu Ihrer Frage werden geladen…",
+      "context": "Passende Vorgänge werden ermittelt…"
     },
     "failed": {
       "section": "02 / IHRE BELEGTE ANTWORT",

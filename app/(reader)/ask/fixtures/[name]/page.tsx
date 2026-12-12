@@ -11,6 +11,7 @@ import {
 import { AnswerFailed } from "../../answer-failed";
 import { AnswerPending } from "../../answer-pending";
 import { AnswerView } from "../../answer-view";
+import { AskLoadingSkeleton } from "../../ask-skeleton";
 import { AskView } from "../../ask-view";
 import { DossierSection } from "../../dossier-section";
 import { FollowUp } from "../../follow-up";
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const states = ["pending", "retrying", "failed", "abstain"] as const;
+const states = ["loading", "pending", "retrying", "failed", "abstain"] as const;
 type FixtureState = (typeof states)[number];
 
 function isState(value: string | undefined): value is FixtureState {
@@ -56,6 +57,7 @@ export default async function FixturePage({
     fixture.sections,
     fixture.matched,
   );
+  const loading = state === "loading";
   const abstain = state === "abstain";
   const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;
   const sourceContext: SourceLinkContext = {
@@ -80,42 +82,49 @@ export default async function FixturePage({
         language={fixture.language}
         messages={messages}
         matched={fixture.matched}
-        shown={abstain ? 0 : fixture.dossiers.length}
+        shown={abstain || loading ? 0 : fixture.dossiers.length}
         copyHref={copyHref}
+        loading={loading}
         example
         exampleNote={fixture.note}
       />
-      {abstain ? null : (
-        <DossierSection
-          items={dossiers}
-          language={fixture.language}
-          messages={messages}
-        />
-      )}
-      {state === "pending" ? (
-        <AnswerPending messages={messages} />
-      ) : state === "retrying" ? (
-        <AnswerPending messages={messages} retrying />
-      ) : state === "failed" ? (
-        <AnswerFailed messages={messages} retryHref={copyHref} />
-      ) : abstain ? (
-        <AnswerView
-          answer={groupedAnswer(fixture.language, [], 0)}
-          messages={messages}
-        />
+      {loading ? (
+        <AskLoadingSkeleton messages={messages} />
       ) : (
-        <AnswerView
-          answer={decoratedAnswer}
-          messages={messages}
-          retryHref={copyHref}
-        />
+        <>
+          {abstain ? null : (
+            <DossierSection
+              items={dossiers}
+              language={fixture.language}
+              messages={messages}
+            />
+          )}
+          {state === "pending" ? (
+            <AnswerPending messages={messages} />
+          ) : state === "retrying" ? (
+            <AnswerPending messages={messages} retrying />
+          ) : state === "failed" ? (
+            <AnswerFailed messages={messages} retryHref={copyHref} />
+          ) : abstain ? (
+            <AnswerView
+              answer={groupedAnswer(fixture.language, [], 0)}
+              messages={messages}
+            />
+          ) : (
+            <AnswerView
+              answer={decoratedAnswer}
+              messages={messages}
+              retryHref={copyHref}
+            />
+          )}
+          <FollowUp
+            key={`${fixture.language}:${fixture.question}`}
+            language={fixture.language}
+            messages={messages}
+            sourceContext={sourceContext}
+          />
+        </>
       )}
-      <FollowUp
-        key={`${fixture.language}:${fixture.question}`}
-        language={fixture.language}
-        messages={messages}
-        sourceContext={sourceContext}
-      />
     </AskView>
   );
 }

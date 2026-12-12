@@ -6,7 +6,9 @@ import { StatusAlert } from "./status-alert";
 type QuestionFormProps = {
   messages: LandingMessages;
   question: string;
+  busy: boolean;
   searching: boolean;
+  navigating: boolean;
   error: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
@@ -20,7 +22,9 @@ type QuestionFormProps = {
 export function QuestionForm({
   messages,
   question,
+  busy,
   searching,
+  navigating,
   error,
   inputRef,
   onQuestionChange,
@@ -30,11 +34,22 @@ export function QuestionForm({
   onCompositionEnd,
   onKeyDown,
 }: QuestionFormProps) {
+  const buttonLabel = navigating
+    ? messages.openingButton
+    : searching
+      ? messages.searchingButton
+      : messages.submit;
+  const statusCopy = navigating
+    ? messages.opening
+    : searching
+      ? messages.searching
+      : "";
+
   return (
     <form
       className={styles.form}
       noValidate
-      aria-busy={searching}
+      aria-busy={busy}
       onSubmit={onSubmit}
     >
       <label className={styles.label} htmlFor="question">
@@ -57,20 +72,20 @@ export function QuestionForm({
           onCompositionStart={onCompositionStart}
           onCompositionEnd={onCompositionEnd}
         />
-        <button className={styles.submit} type="submit" disabled={searching}>
-          {searching ? messages.searchingButton : messages.submit}
+        <button className={styles.submit} type="submit" disabled={busy}>
+          {buttonLabel}
         </button>
       </div>
 
       <p className={styles.status} role="status" aria-live="polite">
-        {searching ? messages.searching : ""}
+        {statusCopy}
       </p>
       {error ? (
         <StatusAlert
           message={error}
           retryLabel={messages.retry}
           onRetry={onRetry}
-          disabled={searching}
+          disabled={busy}
         />
       ) : null}
     </form>
