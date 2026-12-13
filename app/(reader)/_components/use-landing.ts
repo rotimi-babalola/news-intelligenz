@@ -19,6 +19,11 @@ import { useLanguage } from "../../../src/i18n/use-language";
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
 import {
+  readStoredLandingDraft,
+  readSyncLandingDraft,
+  saveLandingDraft,
+} from "./landing-draft";
+import {
   canSearch,
   currentError,
   initialLandingState,
@@ -53,7 +58,9 @@ export function useLanding(): LandingController {
   const router = useRouter();
   const { language, chooseLanguage } = useLanguage();
   const { theme, chooseTheme } = useTheme();
-  const [state, dispatch] = useReducer(landingReducer, initialLandingState());
+  const [state, dispatch] = useReducer(landingReducer, undefined, () =>
+    initialLandingState(readSyncLandingDraft()),
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const composingRef = useRef(false);
@@ -63,6 +70,10 @@ export function useLanding(): LandingController {
 
   useEffect(() => {
     router.prefetch("/ask");
+    if (!readSyncLandingDraft()) {
+      const stored = readStoredLandingDraft();
+      if (stored) dispatch({ type: "draftRestored", value: stored });
+    }
     return () => abortRef.current?.abort();
   }, [router]);
 
@@ -74,7 +85,9 @@ export function useLanding(): LandingController {
     question: string,
     requestLanguage: Locale,
   ) => {
-    const params = new URLSearchParams({ q: question.trim() });
+    const trimmed = question.trim();
+    saveLandingDraft(trimmed);
+    const params = new URLSearchParams({ q: trimmed });
     for (const apiId of proceedingApiIds) params.append("p", apiId);
     params.set("l", requestLanguage);
     router.push(`/ask?${params.toString()}`);

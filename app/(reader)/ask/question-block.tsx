@@ -5,6 +5,7 @@ import { format, plural } from "../../../src/i18n";
 import styles from "./ask.module.css";
 import { AskFocus } from "./ask-focus";
 import { CopyLink } from "./copy-link";
+import { HomeLink } from "./home-link";
 import { ArrowLeft } from "../../_components/icons";
 import { QuestionTransition } from "../_components/question-transition";
 
@@ -109,10 +110,10 @@ export function QuestionBlock({
 
   return (
     <section className={styles.question} aria-labelledby="question-heading">
-      <Link className={styles.back} href="/">
+      <HomeLink className={styles.back}>
         <ArrowLeft className={styles.icon} />
         {messages.back}
-      </Link>
+      </HomeLink>
       {example ? <p className={styles.example}>{messages.example}</p> : null}
       {exampleNote ? <p className={styles.example}>{exampleNote}</p> : null}
       <p className={styles.eyebrow}>{messages.questionLabel}</p>
