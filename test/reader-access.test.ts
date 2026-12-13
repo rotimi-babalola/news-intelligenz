@@ -52,6 +52,7 @@ test("buildAccessRedirectPath preserves safe /ask targets and omits redundant ne
 test("readAccessMode and requiresReaderInvite govern local vs deployed hosts and block X-Forwarded-Host spoofing", () => {
   assert.equal(readAccessMode({}), "auto");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "invite" }), "invite");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: "disabled" }), "disabled");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "bogus" }), "auto");
 
   assert.equal(

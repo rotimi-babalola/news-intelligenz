@@ -6,7 +6,7 @@ import { plural, type AskMessages, type Locale } from "../../../src/i18n";
 import type { SourceLinkContext } from "../../../src/reader/source-context";
 import styles from "./ask.module.css";
 import { FollowUpForm } from "./follow-up-form";
-import { buildSwitchHref } from "./follow-up-state";
+import { buildSwitchHref, isCalmFollowUpNotice } from "./follow-up-state";
 import { FollowUpTurn } from "./follow-up-turn";
 import { SwitchPrompt } from "./switch-prompt";
 import { UnpinnedFollowUp } from "./unpinned-follow-up";
@@ -47,6 +47,8 @@ function PinnedFollowUpThread({
   const error = state.activity.status === "idle" ? state.activity.error : null;
   const canRetry =
     state.activity.status === "idle" && state.activity.failed !== undefined;
+  const calmError = error !== null && isCalmFollowUpNotice(error);
+  const showRetryButton = canRetry && !calmError && error !== "unauthorized";
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,13 +125,16 @@ function PinnedFollowUpThread({
       ) : null}
 
       {error ? (
-        <div className={styles.followUpAlert} role="alert">
+        <div
+          className={styles.followUpAlert}
+          role={calmError ? "status" : "alert"}
+        >
           <p>{messages.followUp.errors[error]}</p>
           {error === "unauthorized" ? (
             <Link className={styles.followUpRetry} href="/access">
               {messages.followUp.accessLink}
             </Link>
-          ) : canRetry ? (
+          ) : showRetryButton ? (
             <button
               type="button"
               className={styles.followUpRetry}

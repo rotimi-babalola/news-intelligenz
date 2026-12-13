@@ -2,6 +2,12 @@ import { z } from "zod";
 import { database } from "../../../src/db";
 import { verifyReaderInviteCode } from "../../../src/reader/access";
 import {
+  clearFailedUnlock,
+  isUnlockThrottled,
+  recordFailedUnlock,
+  unlockClientKey,
+} from "../../../src/reader/access-throttle";
+import {
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,
   isSameOriginRequest,
@@ -33,6 +39,20 @@ function redirectToAccess(next: string, error?: string, clearCookie?: string) {
   });
   if (clearCookie) headers.set("set-cookie", clearCookie);
   return new Response(null, { status: 303, headers });
+}
+
+function rateLimitedUnlockResponse(jsonMode: boolean, next: string) {
+  return jsonMode
+    ? Response.json(
+        {
+          error: {
+            code: "rate_limited",
+            message: "Too many attempts. Try again in a minute.",
+          },
+        },
+        { status: 429 },
+      )
+    : redirectToAccess(next, "rate_limited");
 }
 
 export async function POST(request: Request) {
@@ -94,7 +114,13 @@ export async function POST(request: Request) {
   }
 
   const next = sanitizeAccessNext(rawNext);
+  const clientKey = unlockClientKey(request.headers);
+  if (isUnlockThrottled(clientKey)) {
+    return rateLimitedUnlockResponse(jsonMode, next);
+  }
+
   if (!rawCode) {
+    recordFailedUnlock(clientKey);
     return jsonMode
       ? Response.json(
           {
@@ -113,6 +139,10 @@ export async function POST(request: Request) {
     prisma = database();
     const verified = await verifyReaderInviteCode(prisma, rawCode);
     if (!verified.valid) {
+      const throttled = recordFailedUnlock(clientKey);
+      if (throttled) {
+        return rateLimitedUnlockResponse(jsonMode, next);
+      }
       return jsonMode
         ? Response.json(
             {
@@ -125,6 +155,8 @@ export async function POST(request: Request) {
           )
         : redirectToAccess(next, "invalid");
     }
+
+    clearFailedUnlock(clientKey);
 
     const cookie = buildInviteCookieHeader(verified.token, secure);
     if (jsonMode) {

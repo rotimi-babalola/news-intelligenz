@@ -30,6 +30,8 @@
       "invalid_request": "Enter a question of up to 1,000 characters.",
       "forbidden": "Search is only available from this page.",
       "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
+      "rate_limited": "You have reached the preview question limit for now. Please try again later.",
+      "service_paused": "Klarantwort is temporarily paused for this preview. Cited /source pages remain available.",
       "proceeding_missing": "The proceeding record for this timeline is missing.",
       "search_failed": "The search failed. Try again."
     },
@@ -189,6 +191,8 @@
         "invalid_request": "Enter a question of up to 1,000 characters.",
         "forbidden": "Follow-ups are only available from this page.",
         "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
+        "rate_limited": "You have reached the preview question limit for now. Please try again later.",
+        "service_paused": "Klarantwort is temporarily paused for this preview. Cited /source pages remain available.",
         "proceeding_missing": "The pinned proceeding record is missing; no follow-up answer can be offered.",
         "proceeding_not_found": "The pinned proceeding could not be found. Try asking a new question.",
         "search_failed": "The search is unavailable right now. Try again.",
@@ -206,6 +210,8 @@
     "backToTop": "Back to top",
     "skipToAnswer": "Skip to the cited answer",
     "searchFailed": "The question search is unavailable right now. Try again.",
+    "rateLimited": "This preview has reached its question limit for now. Your linked /source pages remain available; please try again later.",
+    "servicePaused": "Klarantwort is temporarily paused for this preview. Cited /source pages remain available.",
     "questionTooLong": "That question is too long. Keep it under {max} characters."
   },
   "disclaimer": {
@@ -376,6 +382,7 @@
     "errors": {
       "empty": "Enter your invite code first.",
       "invalid": "That invite code is not valid. Check the code or ask the organiser for a new one.",
+      "rate_limited": "Too many invalid attempts. Please wait a minute and try again.",
       "unavailable": "Invite verification is unavailable right now. Try again."
     },
     "footer": "Answers grounded in official DIP records."

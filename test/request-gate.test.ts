@@ -284,3 +284,36 @@ test("read-only reader pages reject non-GET/HEAD methods with 405", () => {
     }
   }
 });
+
+test("READER_ACCESS_MODE=disabled pauses reader APIs with 503 while leaving /source routes online", async (t) => {
+  const previous = process.env.READER_ACCESS_MODE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.READER_ACCESS_MODE;
+    else process.env.READER_ACCESS_MODE = previous;
+  });
+  process.env.READER_ACCESS_MODE = "disabled";
+
+  for (const apiRoute of ["/api/select", "/api/ask", "/api/ask/follow-up"]) {
+    const response = proxy(
+      makeProxyRequest(apiRoute, {
+        host: "reader.example.org",
+        method: "POST",
+      }),
+    );
+    assert.equal(response.status, 503, apiRoute);
+    const body = (await response.json()) as { error: { code: string } };
+    assert.equal(body.error.code, "service_paused");
+  }
+
+  // Page routes pass through to render their calm localized paused notice.
+  const home = proxy(makeProxyRequest("/", { host: "reader.example.org" }));
+  assert.notEqual(home.status, 302);
+  assert.notEqual(home.status, 403);
+
+  // Public source routes remain unaffected.
+  const source = proxy(
+    makeProxyRequest("/source/step/701888", { host: "reader.example.org" }),
+  );
+  assert.notEqual(source.status, 503);
+  assert.notEqual(source.status, 403);
+});

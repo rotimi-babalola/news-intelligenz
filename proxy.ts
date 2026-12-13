@@ -4,6 +4,7 @@ import {
   buildAccessRedirectUrl,
   hasInviteCookieShape,
   isLocalRequest,
+  readAccessMode,
   requiresReaderInvite,
 } from "./src/reader/access-policy";
 
@@ -103,9 +104,28 @@ export function proxy(request: NextRequest) {
     );
   }
 
+  const mode = readAccessMode();
+
+  if (access === "reader-app" && mode === "disabled") {
+    if (pathname.startsWith("/api/")) {
+      return applySecurityHeaders(
+        NextResponse.json(
+          {
+            error: {
+              code: "service_paused",
+              message: "Klarantwort is temporarily paused.",
+            },
+          },
+          { status: 503 },
+        ),
+      );
+    }
+    return applySecurityHeaders(NextResponse.next());
+  }
+
   if (
     access === "reader-app" &&
-    requiresReaderInvite(request.headers) &&
+    requiresReaderInvite(request.headers, mode) &&
     !hasInviteCookieShape(request.headers)
   ) {
     if (pathname.startsWith("/api/")) {

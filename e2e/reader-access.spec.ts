@@ -192,4 +192,86 @@ test.describe.serial("private invite /access unlock flow", () => {
       expect(response.status()).toBe(200);
     }
   });
+
+  test("reaching an invite's daily limit renders a calm localized notice on /ask with zero model spend", async ({
+    page,
+  }) => {
+    const invite = await server.issueInvite("One-question tester", 1);
+
+    await page.goto(`${server.baseUrl}/access`);
+    await page.getByLabel("Invite code", { exact: true }).fill(invite.token);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(`${server.baseUrl}/`);
+
+    // First question consumes the single daily slot.
+    await page.goto(`${server.baseUrl}/ask?q=Housing+costs&l=en`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Housing costs" }),
+    ).toBeVisible();
+
+    // Second question is refused cleanly with the localized limit-reached notice on /ask.
+    await page.goto(`${server.baseUrl}/ask?q=Grid+charges&l=en`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Grid charges" }),
+    ).toBeVisible();
+    await expect(page.locator('#ask-notice[role="status"]')).toContainText(
+      "This preview has reached its question limit for now.",
+    );
+
+    // Submitting on / also refuses before any embedding call and shows calm EN/DE status copy.
+    await page.goto(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await page.getByLabel("Your question").fill("Electricity grid charges?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    await expect(
+      page.getByText("You have reached the preview question limit for now."),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "DE", exact: true }).click();
+    await expect(
+      page.getByText(
+        "Das Fragenlimit für diese Vorschau ist vorerst erreicht.",
+      ),
+    ).toBeVisible();
+  });
+});
+
+test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /source routes stay HTTP 200", async ({
+  page,
+}) => {
+  const pausedServer = await startInviteServer({
+    READER_ACCESS_MODE: "disabled",
+  });
+  try {
+    await page.goto(`${pausedServer.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await expect(
+      page.getByText("Klarantwort is temporarily paused for this preview."),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ask" })).toBeDisabled();
+
+    await page.goto(`${pausedServer.baseUrl}/ask?q=Housing+costs&l=en`);
+    await expect(page.locator('#ask-notice[role="status"]')).toContainText(
+      "Klarantwort is temporarily paused for this preview.",
+    );
+
+    const apiResponse = await page.request.post(
+      `${pausedServer.baseUrl}/api/select`,
+      {
+        headers: {
+          origin: pausedServer.baseUrl,
+          "content-type": "application/json",
+        },
+        data: { question: "Housing costs?" },
+      },
+    );
+    expect(apiResponse.status()).toBe(503);
+
+    const sourceResponse = await page.request.get(
+      `${pausedServer.baseUrl}/source/step/701888`,
+    );
+    expect(sourceResponse.status()).toBe(200);
+  } finally {
+    await pausedServer.stop();
+  }
 });

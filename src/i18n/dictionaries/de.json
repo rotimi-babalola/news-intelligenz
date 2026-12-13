@@ -30,6 +30,8 @@
       "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
       "forbidden": "Die Suche ist nur auf dieser Seite verfügbar.",
       "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
+      "rate_limited": "Das Fragenlimit für diese Vorschau ist vorerst erreicht. Bitte versuchen Sie es später erneut.",
+      "service_paused": "Klarantwort ist für diese Vorschau vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
       "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
     },
@@ -189,6 +191,8 @@
         "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
         "forbidden": "Nachfragen sind nur auf dieser Seite verfügbar.",
         "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
+        "rate_limited": "Das Fragenlimit für diese Vorschau ist vorerst erreicht. Bitte versuchen Sie es später erneut.",
+        "service_paused": "Klarantwort ist für diese Vorschau vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
         "proceeding_missing": "Der festgelegte Vorgang fehlt; es kann keine Antwort angeboten werden.",
         "proceeding_not_found": "Der festgelegte Vorgang wurde nicht gefunden. Stellen Sie eine neue Frage.",
         "search_failed": "Die Suche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
@@ -206,6 +210,8 @@
     "backToTop": "Nach oben",
     "skipToAnswer": "Zur belegten Antwort springen",
     "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
+    "rateLimited": "Das Fragenlimit für diese Vorschau ist vorerst erreicht. Verlinkte /source-Seiten bleiben verfügbar; bitte versuchen Sie es später erneut.",
+    "servicePaused": "Klarantwort ist für diese Vorschau vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
     "questionTooLong": "Die Frage ist zu lang. Verwenden Sie höchstens {max} Zeichen."
   },
   "disclaimer": {
@@ -376,6 +382,7 @@
     "errors": {
       "empty": "Geben Sie zuerst Ihren Einladungscode ein.",
       "invalid": "Dieser Einladungscode ist nicht gültig. Prüfen Sie den Code oder fragen Sie nach einem neuen.",
+      "rate_limited": "Zu viele ungültige Versuche. Bitte warten Sie eine Minute und versuchen Sie es erneut.",
       "unavailable": "Die Code-Prüfung ist gerade nicht erreichbar. Versuchen Sie es erneut."
     },
     "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."

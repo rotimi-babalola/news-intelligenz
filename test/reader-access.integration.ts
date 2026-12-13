@@ -146,6 +146,12 @@ test("reader invites are hashed, listable without secrets, individually revocabl
       kind: "authorized",
       next: "/ask?q=grid+charges&l=en",
     });
+    // Valid unlock must not consume question or burst quota.
+    const afterUnlock = await prisma.readerInvite.findUniqueOrThrow({
+      where: { id: second.id },
+    });
+    assert.equal(afterUnlock.questionsToday, 0);
+    assert.equal(afterUnlock.requestsInWindow, 0);
 
     // Form POST with unsafe external next redirects safely to "/".
     const formUnlock = await accessPost(
@@ -235,6 +241,214 @@ test("reader invites are hashed, listable without secrets, individually revocabl
     assert.equal(signedOut.status, 200);
     assert.ok(
       (signedOut.headers.get("set-cookie") ?? "").includes("Max-Age=0"),
+    );
+
+    // Failed unlock attempts throttle with 429 on /api/access while valid unlocks do not consume quota.
+    const throttleIp = "203.0.113.42";
+    for (let attempt = 1; attempt <= 9; attempt++) {
+      const bad = await accessPost(
+        new Request("https://klarantwort.onrender.com/api/access", {
+          method: "POST",
+          headers: {
+            host: "klarantwort.onrender.com",
+            origin: "https://klarantwort.onrender.com",
+            "x-forwarded-for": throttleIp,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ code: "bad-code" }),
+        }),
+      );
+      assert.equal(bad.status, 401, `attempt ${attempt}`);
+    }
+    const throttled = await accessPost(
+      new Request("https://klarantwort.onrender.com/api/access", {
+        method: "POST",
+        headers: {
+          host: "klarantwort.onrender.com",
+          origin: "https://klarantwort.onrender.com",
+          "x-forwarded-for": throttleIp,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ code: "bad-code" }),
+      }),
+    );
+    assert.equal(throttled.status, 429);
+    const throttledBody = (await throttled.json()) as {
+      error: { code: string };
+    };
+    assert.equal(throttledBody.error.code, "rate_limited");
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("reader quotas enforce burst limits, per-invite daily overrides, global caps, UTC rollover, concurrency, and kill switch", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    const alice = await issueReaderInvite(prisma, "Alice", { dailyLimit: 2 });
+    const bob = await issueReaderInvite(prisma, "Bob");
+    const aliceHeaders = new Headers({
+      host: "preview.example.org",
+      cookie: `${READER_INVITE_COOKIE}=${alice.token}`,
+    });
+    const bobHeaders = new Headers({
+      host: "preview.example.org",
+      cookie: `${READER_INVITE_COOKIE}=${bob.token}`,
+    });
+
+    const day1 = new Date("2026-12-13T10:00:00.000Z");
+    const env = {
+      READER_BURST_LIMIT_PER_MINUTE: "3",
+      READER_DEFAULT_DAILY_LIMIT: "5",
+      READER_GLOBAL_DAILY_LIMIT: "4",
+    };
+
+    // Kill switch refuses immediately without incrementing any counter.
+    const paused = await authorizeReaderSession(prisma, aliceHeaders, {
+      consume: "question",
+      mode: "disabled",
+      now: day1,
+      env,
+    });
+    assert.deepEqual(paused, { status: "service_paused" });
+
+    // Burst cap (3/min) applies to /api/select bursts while daily quota remains,
+    // and resets cleanly after 60s.
+    for (let i = 0; i < 3; i++) {
+      assert.equal(
+        (
+          await authorizeReaderSession(prisma, aliceHeaders, {
+            consume: "burst",
+            mode: "auto",
+            now: day1,
+            env,
+          })
+        ).status,
+        "allowed",
+      );
+    }
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, aliceHeaders, {
+        consume: "burst",
+        mode: "auto",
+        now: day1,
+        env,
+      }),
+      { status: "rate_limited", scope: "invite_burst" },
+    );
+    const afterBurstWindow = new Date(day1.getTime() + 60_001);
+
+    // Per-invite custom daily cap (Alice = 2) allows 2 questions, then refuses
+    // both further questions AND /api/select burst calls so zero embedding spend leaks.
+    assert.equal(
+      (
+        await authorizeReaderSession(prisma, aliceHeaders, {
+          consume: "question",
+          mode: "auto",
+          now: afterBurstWindow,
+          env,
+        })
+      ).status,
+      "allowed",
+    );
+    assert.equal(
+      (
+        await authorizeReaderSession(prisma, aliceHeaders, {
+          consume: "question",
+          mode: "auto",
+          now: afterBurstWindow,
+          env,
+        })
+      ).status,
+      "allowed",
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, aliceHeaders, {
+        consume: "question",
+        mode: "auto",
+        now: afterBurstWindow,
+        env,
+      }),
+      { status: "rate_limited", scope: "invite_daily" },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, aliceHeaders, {
+        consume: "burst",
+        mode: "auto",
+        now: new Date(afterBurstWindow.getTime() + 60_001),
+        env,
+      }),
+      { status: "rate_limited", scope: "invite_daily" },
+    );
+
+    // Default daily cap fallback (Bob has dailyLimit = null -> uses READER_DEFAULT_DAILY_LIMIT)
+    // plus atomic concurrency at global daily limit boundary:
+    // Alice already used 2 of 4 global slots; Bob fires 6 concurrent questions
+    // with high burst cap -> strictly 2 succeed and 4 get global_daily, with
+    // Bob's invite counter rolled back on rejected attempts (questionsToday === 2).
+    const concurrentEnv = {
+      READER_BURST_LIMIT_PER_MINUTE: "20",
+      READER_DEFAULT_DAILY_LIMIT: "10",
+      READER_GLOBAL_DAILY_LIMIT: "4",
+    };
+    const raceResults = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        authorizeReaderSession(prisma, bobHeaders, {
+          consume: "question",
+          mode: "auto",
+          now: afterBurstWindow,
+          env: concurrentEnv,
+        }),
+      ),
+    );
+    const allowedCount = raceResults.filter(
+      (result) => result.status === "allowed",
+    ).length;
+    const globalLimitedCount = raceResults.filter(
+      (result) =>
+        result.status === "rate_limited" && result.scope === "global_daily",
+    ).length;
+    assert.equal(allowedCount, 2);
+    assert.equal(globalLimitedCount, 4);
+
+    // Default cap also enforces per-invite limit when global cap is higher.
+    const defaultCapEnv = {
+      READER_BURST_LIMIT_PER_MINUTE: "20",
+      READER_DEFAULT_DAILY_LIMIT: "2",
+      READER_GLOBAL_DAILY_LIMIT: "50",
+    };
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, bobHeaders, {
+        consume: "question",
+        mode: "auto",
+        now: afterBurstWindow,
+        env: defaultCapEnv,
+      }),
+      { status: "rate_limited", scope: "invite_daily" },
+    );
+
+    const usageRow = await prisma.readerUsageDay.findUniqueOrThrow({
+      where: { day: "2026-12-13" },
+    });
+    assert.equal(usageRow.questionsCount, 4);
+
+    const bobRow = await prisma.readerInvite.findUniqueOrThrow({
+      where: { id: bob.id },
+    });
+    assert.equal(bobRow.questionsToday, 2);
+
+    // UTC-day rollover resets both per-invite and global daily counters.
+    const day2 = new Date("2026-12-14T00:00:05.000Z");
+    assert.equal(
+      (
+        await authorizeReaderSession(prisma, aliceHeaders, {
+          consume: "question",
+          mode: "auto",
+          now: day2,
+          env: concurrentEnv,
+        })
+      ).status,
+      "allowed",
     );
   } finally {
     await prisma.$disconnect();

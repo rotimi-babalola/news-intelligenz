@@ -12,6 +12,8 @@ export const FOLLOW_UP_API_ERROR_CODES = [
   "invalid_request",
   "forbidden",
   "unauthorized",
+  "rate_limited",
+  "service_paused",
   "proceeding_missing",
   "proceeding_not_found",
   "search_failed",

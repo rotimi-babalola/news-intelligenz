@@ -111,10 +111,64 @@ export default async function AskPage({
   const unpinnedHref = href(language, false, []);
 
   const requestHeaders = await headers();
-  const access = await checkReaderPageAccess(requestHeaders);
+  const willSpend =
+    Boolean(question) &&
+    question.length <= MAX_BRIEF_QUESTION_LENGTH &&
+    mayGenerateAnswer(requestHeaders);
+  const access = await checkReaderPageAccess(requestHeaders, {
+    consume: willSpend ? "question" : "none",
+  });
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";
     redirect(buildAccessRedirectPath("/ask", currentSearch));
+  }
+  if (access.status === "service_paused") {
+    return (
+      <AskView
+        language={language}
+        messages={messages}
+        languageHrefs={question ? languageHrefs : undefined}
+      >
+        <p
+          id="ask-notice"
+          tabIndex={-1}
+          role="status"
+          className={styles.notice}
+        >
+          {messages.servicePaused}
+        </p>
+        <AskFocus targetId="ask-notice" />
+      </AskView>
+    );
+  }
+  if (access.status === "rate_limited") {
+    return (
+      <AskView
+        language={language}
+        messages={messages}
+        languageHrefs={languageHrefs}
+      >
+        <QuestionBlock
+          question={question}
+          questionLanguage={questionLanguage}
+          language={language}
+          messages={messages}
+          matched={0}
+          shown={0}
+          copyHref={copyHref}
+          disclaimer={catalog[language].disclaimer.summary}
+        />
+        <p
+          id="ask-notice"
+          tabIndex={-1}
+          role="status"
+          className={styles.notice}
+        >
+          {messages.rateLimited}
+        </p>
+        <AskFocus targetId="ask-notice" />
+      </AskView>
+    );
   }
 
   if (!question) {

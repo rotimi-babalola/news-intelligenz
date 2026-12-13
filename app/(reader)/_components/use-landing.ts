@@ -44,6 +44,8 @@ export type LandingController = {
   theme: Theme;
   error: string | null;
   errorAction?: AlertAction;
+  errorRole: "alert" | "status";
+  errorShowRetry: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -167,6 +169,9 @@ export function useLanding(): LandingController {
   const copy = catalog[language].landing;
   const errorCode = currentError(state);
 
+  const isCalmNotice =
+    errorCode === "rate_limited" || errorCode === "service_paused";
+
   return {
     state,
     language,
@@ -178,6 +183,8 @@ export function useLanding(): LandingController {
       errorCode === "unauthorized"
         ? { href: "/access", label: copy.accessLink }
         : undefined,
+    errorRole: isCalmNotice ? "status" : "alert",
+    errorShowRetry: !isCalmNotice,
     inputRef,
     onQuestionChange: changeQuestion,
     onSubmit: (event) => {

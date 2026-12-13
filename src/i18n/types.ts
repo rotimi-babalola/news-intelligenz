@@ -15,6 +15,8 @@ export const ERROR_CODES = [
   "invalid_request",
   "forbidden",
   "unauthorized",
+  "rate_limited",
+  "service_paused",
   "proceeding_missing",
   "search_failed",
 ] as const;

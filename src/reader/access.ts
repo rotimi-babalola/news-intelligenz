@@ -12,7 +12,27 @@ import {
 } from "./access-policy";
 
 const DEFAULT_DAILY_LIMIT = 30;
-const MAX_DAILY_LIMIT = 10_000;
+const DEFAULT_GLOBAL_DAILY_LIMIT = 150;
+const DEFAULT_BURST_LIMIT_PER_MINUTE = 10;
+const MAX_LIMIT = 10_000;
+const BURST_WINDOW_MS = 60_000;
+
+type ReaderQuotaConsume = "none" | "burst" | "question";
+type ReaderRateLimitScope = "invite_burst" | "invite_daily" | "global_daily";
+
+export type ReaderAccessDecision =
+  | { status: "allowed"; inviteId: string | null }
+  | { status: "unauthorized" }
+  | { status: "rate_limited"; scope: ReaderRateLimitScope }
+  | { status: "service_paused" };
+
+class QuotaRefusalError extends Error {
+  constructor(
+    readonly decision: Exclude<ReaderAccessDecision, { status: "allowed" }>,
+  ) {
+    super(decision.status);
+  }
+}
 
 function hashInviteToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -22,14 +42,39 @@ function utcDayString(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
+function positiveEnvInt(
+  value: string | undefined,
+  fallback: number,
+  max = MAX_LIMIT,
+): number {
+  if (!value || !/^\d+$/.test(value.trim())) return fallback;
+  const parsed = Number.parseInt(value.trim(), 10);
+  if (Number.isInteger(parsed) && parsed >= 1 && parsed <= max) return parsed;
+  return fallback;
+}
+
 function defaultDailyLimit(
   env: Record<string, string | undefined> = process.env,
 ): number {
-  const parsed = Number.parseInt(env.READER_DEFAULT_DAILY_LIMIT ?? "", 10);
-  if (Number.isInteger(parsed) && parsed >= 1 && parsed <= MAX_DAILY_LIMIT) {
-    return parsed;
-  }
-  return DEFAULT_DAILY_LIMIT;
+  return positiveEnvInt(env.READER_DEFAULT_DAILY_LIMIT, DEFAULT_DAILY_LIMIT);
+}
+
+function globalDailyLimit(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return positiveEnvInt(
+    env.READER_GLOBAL_DAILY_LIMIT,
+    DEFAULT_GLOBAL_DAILY_LIMIT,
+  );
+}
+
+function burstLimitPerMinute(
+  env: Record<string, string | undefined> = process.env,
+): number {
+  return positiveEnvInt(
+    env.READER_BURST_LIMIT_PER_MINUTE,
+    DEFAULT_BURST_LIMIT_PER_MINUTE,
+  );
 }
 
 export async function issueReaderInvite(
@@ -44,12 +89,10 @@ export async function issueReaderInvite(
   const { dailyLimit } = options;
   if (
     dailyLimit !== undefined &&
-    (!Number.isInteger(dailyLimit) ||
-      dailyLimit < 1 ||
-      dailyLimit > MAX_DAILY_LIMIT)
+    (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > MAX_LIMIT)
   ) {
     throw new Error(
-      `Daily limit must be an integer between 1 and ${MAX_DAILY_LIMIT}`,
+      `Daily limit must be an integer between 1 and ${MAX_LIMIT}`,
     );
   }
 
@@ -118,31 +161,59 @@ export async function revokeReaderInvite(
 export async function verifyReaderInviteCode(
   prisma: PrismaClient,
   rawCode: string | null | undefined,
-): Promise<{ valid: true; id: string; token: string } | { valid: false }> {
+): Promise<
+  | { valid: true; id: string; token: string; dailyLimit: number | null }
+  | { valid: false }
+> {
   const trimmed = rawCode?.trim() ?? "";
   if (!isValidInviteTokenFormat(trimmed)) return { valid: false };
   const record = await prisma.readerInvite.findUnique({
     where: { verifier: hashInviteToken(trimmed) },
-    select: { id: true, revokedAt: true },
+    select: { id: true, revokedAt: true, dailyLimit: true },
   });
   if (!record || record.revokedAt) return { valid: false };
-  return { valid: true, id: record.id, token: trimmed };
+  return {
+    valid: true,
+    id: record.id,
+    token: trimmed,
+    dailyLimit: record.dailyLimit,
+  };
 }
 
-type ReaderSessionResult =
-  { status: "allowed"; inviteId: string | null } | { status: "unauthorized" };
+async function throwIfRevokedOrRateLimited(
+  tx: Pick<PrismaClient, "readerInvite">,
+  inviteId: string,
+  scope: "invite_burst" | "invite_daily",
+): Promise<never> {
+  const current = await tx.readerInvite.findUnique({
+    where: { id: inviteId },
+    select: { revokedAt: true },
+  });
+  throw new QuotaRefusalError(
+    !current || current.revokedAt
+      ? { status: "unauthorized" }
+      : { status: "rate_limited", scope },
+  );
+}
 
 export async function authorizeReaderSession(
   prisma: PrismaClient,
   headers: HeaderReader,
   {
+    consume = "none",
     mode = readAccessMode(),
     now = new Date(),
+    env = process.env,
   }: {
+    consume?: ReaderQuotaConsume;
     mode?: ReaderAccessMode;
     now?: Date;
+    env?: Record<string, string | undefined>;
   } = {},
-): Promise<ReaderSessionResult> {
+): Promise<ReaderAccessDecision> {
+  if (mode === "disabled") {
+    return { status: "service_paused" };
+  }
   if (!requiresReaderInvite(headers, mode)) {
     return { status: "allowed", inviteId: null };
   }
@@ -150,19 +221,132 @@ export async function authorizeReaderSession(
   const verified = await verifyReaderInviteCode(prisma, token);
   if (!verified.valid) return { status: "unauthorized" };
 
-  await prisma.readerInvite.updateMany({
-    where: { id: verified.id, revokedAt: null },
-    data: { lastUsedAt: now },
+  if (consume === "none") {
+    await prisma.readerInvite.updateMany({
+      where: { id: verified.id, revokedAt: null },
+      data: { lastUsedAt: now },
+    });
+    return { status: "allowed", inviteId: verified.id };
+  }
+
+  const today = utcDayString(now);
+  const cutoff = new Date(now.getTime() - BURST_WINDOW_MS);
+  const burstCap = burstLimitPerMinute(env);
+  const inviteCap = verified.dailyLimit ?? defaultDailyLimit(env);
+  const globalCap = globalDailyLimit(env);
+
+  await prisma.readerUsageDay.createMany({
+    data: [{ day: today, questionsCount: 0 }],
+    skipDuplicates: true,
   });
-  return { status: "allowed", inviteId: verified.id };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.readerInvite.updateMany({
+        where: {
+          id: verified.id,
+          revokedAt: null,
+          OR: [{ windowStartedAt: { lte: cutoff } }, { requestsInWindow: 0 }],
+        },
+        data: { windowStartedAt: now, requestsInWindow: 0 },
+      });
+
+      const burstAdmitted = await tx.readerInvite.updateMany({
+        where: {
+          id: verified.id,
+          revokedAt: null,
+          requestsInWindow: { lt: burstCap },
+        },
+        data: { requestsInWindow: { increment: 1 }, lastUsedAt: now },
+      });
+      if (burstAdmitted.count === 0) {
+        await throwIfRevokedOrRateLimited(tx, verified.id, "invite_burst");
+      }
+
+      await tx.readerInvite.updateMany({
+        where: {
+          id: verified.id,
+          revokedAt: null,
+          usageDay: { not: today },
+        },
+        data: { usageDay: today, questionsToday: 0 },
+      });
+
+      if (consume === "burst") {
+        // Refuses embedding calls on /api/select once daily caps are exhausted
+        // without consuming a question slot before /ask actually runs.
+        const [inviteRow, usageRow] = await Promise.all([
+          tx.readerInvite.findUnique({
+            where: { id: verified.id },
+            select: { revokedAt: true, usageDay: true, questionsToday: true },
+          }),
+          tx.readerUsageDay.findUnique({
+            where: { day: today },
+            select: { questionsCount: true },
+          }),
+        ]);
+        if (!inviteRow || inviteRow.revokedAt) {
+          throw new QuotaRefusalError({ status: "unauthorized" });
+        }
+        if (
+          inviteRow.usageDay === today &&
+          inviteRow.questionsToday >= inviteCap
+        ) {
+          throw new QuotaRefusalError({
+            status: "rate_limited",
+            scope: "invite_daily",
+          });
+        }
+        if ((usageRow?.questionsCount ?? 0) >= globalCap) {
+          throw new QuotaRefusalError({
+            status: "rate_limited",
+            scope: "global_daily",
+          });
+        }
+        return;
+      }
+
+      const inviteAdmitted = await tx.readerInvite.updateMany({
+        where: {
+          id: verified.id,
+          revokedAt: null,
+          usageDay: today,
+          questionsToday: { lt: inviteCap },
+        },
+        data: { questionsToday: { increment: 1 } },
+      });
+      if (inviteAdmitted.count === 0) {
+        await throwIfRevokedOrRateLimited(tx, verified.id, "invite_daily");
+      }
+
+      const globalAdmitted = await tx.readerUsageDay.updateMany({
+        where: { day: today, questionsCount: { lt: globalCap } },
+        data: { questionsCount: { increment: 1 } },
+      });
+      if (globalAdmitted.count === 0) {
+        throw new QuotaRefusalError({
+          status: "rate_limited",
+          scope: "global_daily",
+        });
+      }
+    });
+    return { status: "allowed", inviteId: verified.id };
+  } catch (cause) {
+    if (cause instanceof QuotaRefusalError) return cause.decision;
+    throw cause;
+  }
 }
 
 // Server-page helper that short-circuits on localhost without opening a pool
-// and validates active invite sessions against PostgreSQL when invite mode is on.
+// and validates active invite sessions and optional quota against PostgreSQL.
 export async function checkReaderPageAccess(
   headers: HeaderReader,
-): Promise<ReaderSessionResult> {
+  options: { consume?: ReaderQuotaConsume } = {},
+): Promise<ReaderAccessDecision> {
   const mode = readAccessMode();
+  if (mode === "disabled") {
+    return { status: "service_paused" };
+  }
   if (!requiresReaderInvite(headers, mode)) {
     return { status: "allowed", inviteId: null };
   }
@@ -172,7 +356,10 @@ export async function checkReaderPageAccess(
   }
   const prisma = database();
   try {
-    return await authorizeReaderSession(prisma, headers, { mode });
+    return await authorizeReaderSession(prisma, headers, {
+      mode,
+      consume: options.consume ?? "none",
+    });
   } finally {
     await prisma.$disconnect();
   }

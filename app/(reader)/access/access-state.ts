@@ -1,4 +1,5 @@
-export type AccessErrorCode = "empty" | "invalid" | "unavailable";
+export type AccessErrorCode =
+  "empty" | "invalid" | "rate_limited" | "unavailable";
 
 export type AccessState =
   | { status: "idle"; code: string; error: AccessErrorCode | null }
@@ -15,12 +16,19 @@ type AccessAction =
 export function parseInitialAccessError(
   value: string | undefined,
 ): AccessErrorCode | null {
-  if (value === "invalid" || value === "unavailable") return value;
+  if (
+    value === "invalid" ||
+    value === "rate_limited" ||
+    value === "unavailable"
+  ) {
+    return value;
+  }
   return null;
 }
 
 export function toAccessErrorCode(code: string | undefined): AccessErrorCode {
   if (code === "invalid_invite") return "invalid";
+  if (code === "rate_limited") return "rate_limited";
   return "unavailable";
 }
 

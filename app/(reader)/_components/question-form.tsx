@@ -12,6 +12,9 @@ type QuestionFormProps = {
   navigating: boolean;
   error: string | null;
   errorAction?: AlertAction;
+  errorRole: "alert" | "status";
+  errorShowRetry: boolean;
+  paused: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -29,6 +32,9 @@ export function QuestionForm({
   navigating,
   error,
   errorAction,
+  errorRole,
+  errorShowRetry,
+  paused,
   inputRef,
   onQuestionChange,
   onSubmit,
@@ -71,13 +77,18 @@ export function QuestionForm({
             spellCheck={false}
             value={question}
             placeholder={messages.placeholder}
+            disabled={paused}
             onChange={(event) => onQuestionChange(event.target.value)}
             onKeyDown={onKeyDown}
             onCompositionStart={onCompositionStart}
             onCompositionEnd={onCompositionEnd}
           />
         </QuestionTransition>
-        <button className={styles.submit} type="submit" disabled={busy}>
+        <button
+          className={styles.submit}
+          type="submit"
+          disabled={busy || paused}
+        >
           {buttonLabel}
         </button>
       </div>
@@ -85,13 +96,24 @@ export function QuestionForm({
       <p className={styles.status} role="status" aria-live="polite">
         {statusCopy}
       </p>
-      {error ? (
+      {paused ? (
+        <StatusAlert
+          message={messages.errors.service_paused}
+          retryLabel={messages.retry}
+          onRetry={onRetry}
+          disabled
+          showRetry={false}
+          role="status"
+        />
+      ) : error ? (
         <StatusAlert
           message={error}
           retryLabel={messages.retry}
           onRetry={onRetry}
           disabled={busy}
           action={errorAction}
+          showRetry={errorShowRetry}
+          role={errorRole}
         />
       ) : null}
     </form>

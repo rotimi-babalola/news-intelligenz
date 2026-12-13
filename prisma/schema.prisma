@@ -470,3 +470,12 @@ model ReaderInvite {
 
   @@map("reader_invites")
 }
+
+// Atomic global UTC-day counter across all private-preview reader invites.
+model ReaderUsageDay {
+  day            String   @id @db.Text
+  questionsCount Int      @default(0) @map("questions_count")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("reader_usage_days")
+}

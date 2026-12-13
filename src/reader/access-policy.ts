@@ -4,7 +4,7 @@ export const READER_INVITE_COOKIE = "klarantwort_invite";
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-export type ReaderAccessMode = "auto" | "invite";
+export type ReaderAccessMode = "auto" | "invite" | "disabled";
 
 export type HeaderReader = {
   get(name: string): string | null;
@@ -39,14 +39,15 @@ export function readAccessMode(
   env: Record<string, string | undefined> = process.env,
 ): ReaderAccessMode {
   const raw = env.READER_ACCESS_MODE?.trim().toLowerCase();
-  return raw === "invite" ? "invite" : "auto";
+  if (raw === "invite" || raw === "disabled" || raw === "auto") return raw;
+  return "auto";
 }
 
 export function requiresReaderInvite(
   headers: HeaderReader,
   mode: ReaderAccessMode = readAccessMode(),
 ): boolean {
-  if (mode === "invite") return true;
+  if (mode === "invite" || mode === "disabled") return true;
   return !isLocalRequest(headers);
 }
 

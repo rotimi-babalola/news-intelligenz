@@ -215,6 +215,10 @@ export function shouldShowReloadNotice({
   return navKey !== null && navKey === currentKey;
 }
 
+export function isCalmFollowUpNotice(error: FollowUpErrorCode): boolean {
+  return error === "rate_limited" || error === "service_paused";
+}
+
 export function buildSwitchHref({
   question,
   candidateApiId,

@@ -5,11 +5,6 @@ import {
   MULTI_PROCEEDING_LIMIT,
 } from "../../../src/dip/constants";
 import { authorizeReaderSession } from "../../../src/reader/access";
-import {
-  hasInviteCookieShape,
-  isSameOriginRequest,
-  requiresReaderInvite,
-} from "../../../src/reader/access-policy";
 import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import {
@@ -17,6 +12,10 @@ import {
   PROCEEDING_API_ID_PATTERN,
   type AskErrorCode,
 } from "../../../src/reader/selection";
+import {
+  preflightReaderApiRequest,
+  readerAccessRefusalResponse,
+} from "../reader-access-response";
 
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
@@ -29,25 +28,15 @@ const bodySchema = z.object({
     .optional(),
 });
 
-type ErrorCode =
-  | "forbidden"
-  | "unauthorized"
-  | "invalid_request"
-  | "generation_failed"
-  | AskErrorCode;
+type ErrorCode = "invalid_request" | "generation_failed" | AskErrorCode;
 
 function failure(code: ErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request))
-    return failure("forbidden", "Same-origin request required.", 403);
-  if (
-    requiresReaderInvite(request.headers) &&
-    !hasInviteCookieShape(request.headers)
-  )
-    return failure("unauthorized", "An active invite is required.", 401);
+  const preflight = preflightReaderApiRequest(request);
+  if (preflight) return preflight;
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -70,10 +59,12 @@ export async function POST(request: Request) {
   try {
     const client = database();
     prisma = client;
-    const session = await authorizeReaderSession(client, request.headers);
-    if (session.status === "unauthorized") {
-      return failure("unauthorized", "An active invite is required.", 401);
-    }
+    const session = await authorizeReaderSession(client, request.headers, {
+      consume: "question",
+    });
+    const refusal = readerAccessRefusalResponse(session);
+    if (refusal) return refusal;
+
     const selection = await selectForAnswer(client, {
       question,
       language,
