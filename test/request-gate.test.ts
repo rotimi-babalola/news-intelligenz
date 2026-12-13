@@ -2,19 +2,29 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NextRequest } from "next/server.js";
 import { classifyRoute, proxy } from "../proxy.js";
+import { READER_INVITE_COOKIE } from "../src/reader/access-policy.js";
 import { mayGenerateAnswer } from "../src/reader/request-gate.js";
 
 const headers = (values: Record<string, string>) => ({
   get: (name: string) => values[name] ?? null,
 });
 
+const VALID_TOKEN = "a".repeat(43);
+
 function makeProxyRequest(
   path: string,
-  { host, method = "GET" }: { host: string; method?: string },
+  {
+    host,
+    method = "GET",
+    cookie,
+  }: { host: string; method?: string; cookie?: string },
 ) {
   return new NextRequest(`http://${host}${path}`, {
     method,
-    headers: { host },
+    headers: {
+      host,
+      ...(cookie ? { cookie } : {}),
+    },
   });
 }
 
@@ -33,7 +43,7 @@ test("a subresource load may not generate", () => {
     assert.equal(mayGenerateAnswer(headers({ "sec-fetch-dest": dest })), false);
 });
 
-test("cited source routes resolve publicly for GET and HEAD without a local host or admin session", () => {
+test("cited source routes resolve publicly for GET and HEAD without an invite or admin session", () => {
   const routes = [
     "/source/step/701888",
     "/source/proceeding/339848",
@@ -44,18 +54,21 @@ test("cited source routes resolve publicly for GET and HEAD without a local host
       for (const route of routes) {
         const response = proxy(makeProxyRequest(route, { host, method }));
         assert.notEqual(response.status, 403, `${method} ${route} on ${host}`);
+        assert.notEqual(response.status, 302, `${method} ${route} on ${host}`);
         assert.ok(
           response.headers.get("content-security-policy"),
           `missing CSP on ${route}`,
         );
         assert.equal(response.headers.get("x-content-type-options"), "nosniff");
         assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+        assert.equal(response.headers.get("referrer-policy"), "same-origin");
       }
     }
   }
 });
 
-test("route classification cleanly separates public sources, reader app, and operator routes", () => {
+test("route classification cleanly separates public sources, reader access, reader app, and operator routes", () => {
   assert.equal(
     classifyRoute("/source/step/701888", "GET"),
     "public-reader-source",
@@ -71,10 +84,15 @@ test("route classification cleanly separates public sources, reader app, and ope
   assert.equal(classifyRoute("/source/step/701888", "POST"), "operator-only");
   assert.equal(classifyRoute("/source/step/abc", "GET"), "operator-only");
 
+  assert.equal(classifyRoute("/access", "GET"), "reader-access");
+  assert.equal(classifyRoute("/access", "HEAD"), "reader-access");
+  assert.equal(classifyRoute("/api/access", "POST"), "reader-access");
+  assert.equal(classifyRoute("/api/access", "DELETE"), "reader-access");
+  assert.equal(classifyRoute("/api/access", "GET"), "operator-only");
+
   for (const path of [
     "/",
     "/ask",
-    "/ask/fixtures/supported",
     "/api/ask",
     "/api/ask/follow-up",
     "/api/select",
@@ -82,7 +100,13 @@ test("route classification cleanly separates public sources, reader app, and ope
     assert.equal(classifyRoute(path, "GET"), "reader-app", path);
   }
 
-  for (const path of ["/api/collect", "/api/drain", "/admin", "/prototype/x"]) {
+  for (const path of [
+    "/api/collect",
+    "/api/drain",
+    "/admin",
+    "/prototype/x",
+    "/ask/fixtures/supported",
+  ]) {
     assert.equal(classifyRoute(path, "GET"), "operator-only", path);
   }
 });
@@ -109,7 +133,7 @@ test("non-numeric source paths and non-read methods stay blocked outside localho
   }
 });
 
-test("operator and admin routes stay blocked outside localhost", () => {
+test("operator, admin, and fixture routes stay 403 outside localhost even with a valid reader invite cookie", () => {
   const operatorRoutes = [
     "/api/collect",
     "/api/collect-dip",
@@ -121,31 +145,142 @@ test("operator and admin routes stay blocked outside localhost", () => {
     "/api/search-dip",
     "/api/review-search-candidate",
     "/prototype/ask-answer",
+    "/ask/fixtures/supported",
     "/admin",
   ];
   for (const route of operatorRoutes) {
     const response = proxy(
-      makeProxyRequest(route, { host: "reader.example.org" }),
+      makeProxyRequest(route, {
+        host: "reader.example.org",
+        cookie: `${READER_INVITE_COOKIE}=${VALID_TOKEN}`,
+      }),
     );
     assert.equal(response.status, 403, `GET ${route} should be blocked`);
   }
 });
 
-test("model-spending reader routes keep their pre-#134 localhost gate", () => {
-  const readerAppRoutes = [
-    "/",
-    "/ask?q=test",
-    "/ask/fixtures/supported",
-    "/api/ask",
-    "/api/ask/follow-up",
-    "/api/select",
-  ];
-  for (const route of readerAppRoutes) {
-    const blocked = proxy(
-      makeProxyRequest(route, { host: "reader.example.org" }),
+test("reader access routes are reachable on non-local hosts without an invite cookie", () => {
+  for (const [route, method] of [
+    ["/access", "GET"],
+    ["/access", "HEAD"],
+    ["/api/access", "POST"],
+    ["/api/access", "DELETE"],
+  ] as const) {
+    const response = proxy(
+      makeProxyRequest(route, { host: "reader.example.org", method }),
     );
-    assert.equal(blocked.status, 403, `${route} on non-local host`);
+    assert.notEqual(response.status, 403, `${method} ${route}`);
+    assert.notEqual(response.status, 401, `${method} ${route}`);
+    assert.notEqual(response.status, 302, `${method} ${route}`);
+  }
+});
+
+test("reader app routes redirect unauthenticated page requests to /access and return 401 on API routes outside localhost", async () => {
+  const home = proxy(makeProxyRequest("/", { host: "reader.example.org" }));
+  assert.equal(home.status, 302);
+  assert.equal(
+    home.headers.get("location"),
+    "http://reader.example.org/access",
+  );
+  assert.equal(home.headers.get("x-robots-tag"), "noindex, nofollow");
+
+  // Spoofing X-Forwarded-Host to localhost cannot bypass the non-local gate.
+  const spoofed = proxy(
+    new NextRequest("http://reader.example.org/", {
+      headers: {
+        host: "reader.example.org",
+        "x-forwarded-host": "localhost:3000",
+      },
+    }),
+  );
+  assert.equal(spoofed.status, 302);
+  assert.equal(new URL(spoofed.headers.get("location")!).pathname, "/access");
+
+  // Reverse-proxied HTTPS request redirects to the public HTTPS origin.
+  const proxiedAsk = proxy(
+    new NextRequest("http://0.0.0.0:10000/ask?q=grid+charges&l=en", {
+      headers: {
+        host: "0.0.0.0:10000",
+        "x-forwarded-host": "klarantwort.onrender.com",
+        "x-forwarded-proto": "https",
+      },
+    }),
+  );
+  assert.equal(proxiedAsk.status, 302);
+  assert.equal(
+    proxiedAsk.headers.get("location"),
+    "https://klarantwort.onrender.com/access?next=%2Fask%3Fq%3Dgrid%2Bcharges%26l%3Den",
+  );
+
+  const ask = proxy(
+    makeProxyRequest("/ask?q=grid+charges&l=en", {
+      host: "reader.example.org",
+    }),
+  );
+  assert.equal(ask.status, 302);
+  assert.equal(
+    ask.headers.get("location"),
+    "http://reader.example.org/access?next=%2Fask%3Fq%3Dgrid%2Bcharges%26l%3Den",
+  );
+
+  for (const apiRoute of ["/api/ask", "/api/ask/follow-up", "/api/select"]) {
+    const denied = proxy(
+      makeProxyRequest(apiRoute, {
+        host: "reader.example.org",
+        method: "POST",
+      }),
+    );
+    assert.equal(denied.status, 401, apiRoute);
+    const body = (await denied.json()) as { error: { code: string } };
+    assert.equal(body.error.code, "unauthorized");
+  }
+
+  // With a syntactically valid cookie, the proxy lets reader routes reach server DB verification.
+  for (const route of ["/", "/ask?q=test", "/api/select"]) {
+    const allowed = proxy(
+      makeProxyRequest(route, {
+        host: "reader.example.org",
+        cookie: `${READER_INVITE_COOKIE}=${VALID_TOKEN}`,
+      }),
+    );
+    assert.notEqual(allowed.status, 302, route);
+    assert.notEqual(allowed.status, 401, route);
+    assert.notEqual(allowed.status, 403, route);
+  }
+
+  // Loopback auto mode remains open without an invite cookie.
+  for (const route of ["/", "/ask?q=test", "/api/select"]) {
     const local = proxy(makeProxyRequest(route, { host: "127.0.0.1:3000" }));
-    assert.notEqual(local.status, 403, `${route} on 127.0.0.1`);
+    assert.notEqual(local.status, 302, route);
+    assert.notEqual(local.status, 401, route);
+    assert.notEqual(local.status, 403, route);
+  }
+});
+
+test("READER_ACCESS_MODE=invite enforces the invite gate on localhost too", (t) => {
+  const previous = process.env.READER_ACCESS_MODE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.READER_ACCESS_MODE;
+    else process.env.READER_ACCESS_MODE = previous;
+  });
+  process.env.READER_ACCESS_MODE = "invite";
+
+  const home = proxy(makeProxyRequest("/", { host: "127.0.0.1:3000" }));
+  assert.equal(home.status, 302);
+  assert.equal(home.headers.get("location"), "http://127.0.0.1:3000/access");
+
+  const api = proxy(
+    makeProxyRequest("/api/select", { host: "127.0.0.1:3000", method: "POST" }),
+  );
+  assert.equal(api.status, 401);
+});
+
+test("read-only reader pages reject non-GET/HEAD methods with 405", () => {
+  for (const host of ["127.0.0.1:3000", "reader.example.org"]) {
+    for (const path of ["/", "/ask"]) {
+      const response = proxy(makeProxyRequest(path, { host, method: "POST" }));
+      assert.equal(response.status, 405, `POST ${path} on ${host}`);
+      assert.equal(response.headers.get("allow"), "GET, HEAD");
+    }
   }
 });

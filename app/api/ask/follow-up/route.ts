@@ -4,6 +4,12 @@ import {
   MAX_BRIEF_QUESTION_LENGTH,
   PROCEEDING_SELECTION_LIMIT,
 } from "../../../../src/dip/constants";
+import { authorizeReaderSession } from "../../../../src/reader/access";
+import {
+  hasInviteCookieShape,
+  isSameOriginRequest,
+  requiresReaderInvite,
+} from "../../../../src/reader/access-policy";
 import {
   answerProceedings,
   selectForFollowUp,
@@ -13,7 +19,6 @@ import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
 } from "../../../../src/reader/selection";
-import { isLocalPageRequest } from "../../local-page";
 
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
@@ -29,13 +34,21 @@ const bodySchema = z.object({
   forcePinned: z.boolean().optional(),
 });
 
-function failure(code: FollowUpApiErrorCode, message: string, status: number) {
+type RouteErrorCode = FollowUpApiErrorCode | "unauthorized";
+
+function failure(code: RouteErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 
 export async function POST(request: Request) {
-  if (!isLocalPageRequest(request))
-    return failure("forbidden", "Local page request required.", 403);
+  if (!isSameOriginRequest(request))
+    return failure("forbidden", "Same-origin request required.", 403);
+  if (
+    requiresReaderInvite(request.headers) &&
+    !hasInviteCookieShape(request.headers)
+  )
+    return failure("unauthorized", "An active invite is required.", 401);
+
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return failure(
@@ -50,6 +63,10 @@ export async function POST(request: Request) {
   try {
     const client = database();
     prisma = client;
+    const session = await authorizeReaderSession(client, request.headers);
+    if (session.status === "unauthorized") {
+      return failure("unauthorized", "An active invite is required.", 401);
+    }
     const decision = await selectForFollowUp(client, {
       question,
       language,

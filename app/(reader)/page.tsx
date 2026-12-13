@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { checkReaderPageAccess } from "../../src/reader/access";
 import { Landing } from "./_components/landing";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Klarantwort",
@@ -7,6 +12,8 @@ export const metadata: Metadata = {
     "Ask about German parliamentary activity in German or English. Every answer cites the official DIP record.",
 };
 
-export default function Home() {
+export default async function Home() {
+  const access = await checkReaderPageAccess(await headers());
+  if (access.status === "unauthorized") redirect("/access");
   return <Landing />;
 }

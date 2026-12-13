@@ -451,3 +451,22 @@ model McpInviteToken {
 
   @@map("mcp_invite_tokens")
 }
+
+// Separate from McpInviteToken so human preview invites and agent MCP tokens
+// never cross-authorize. Plaintext codes are shown once at issuance; only
+// SHA-256 verifiers are stored.
+model ReaderInvite {
+  id               String    @id @default(uuid()) @db.Uuid
+  label            String    @db.Text
+  verifier         String    @unique @db.Text
+  dailyLimit       Int?      @map("daily_limit")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastUsedAt       DateTime? @map("last_used_at") @db.Timestamptz(6)
+  windowStartedAt  DateTime  @default(now()) @map("window_started_at") @db.Timestamptz(6)
+  requestsInWindow Int       @default(0) @map("requests_in_window")
+  usageDay         String    @default("1970-01-01") @map("usage_day") @db.Text
+  questionsToday   Int       @default(0) @map("questions_today")
+
+  @@map("reader_invites")
+}

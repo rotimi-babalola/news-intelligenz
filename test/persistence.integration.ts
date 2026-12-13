@@ -130,10 +130,23 @@ test("PostgreSQL retains candidates and distinct discoveries; replay is idempote
       assert.equal((await fetch(`${server.url}/`)).status, 200);
       assert.equal((await fetch(`${server.url}/missing`)).status, 404);
       assert.equal((await fetch(server.url, { method: "POST" })).status, 405);
-      const denied = await new Promise<number | undefined>(
+      const redirected = await new Promise<number | undefined>(
         (resolve, reject) => {
           get(
             `${server.url}/`,
+            { headers: { Host: "attacker.example" } },
+            (response) => {
+              response.resume();
+              resolve(response.statusCode);
+            },
+          ).on("error", reject);
+        },
+      );
+      assert.equal(redirected, 302);
+      const denied = await new Promise<number | undefined>(
+        (resolve, reject) => {
+          get(
+            `${server.url}/api/collect`,
             { headers: { Host: "attacker.example" } },
             (response) => {
               response.resume();

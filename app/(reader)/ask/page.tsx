@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { database } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
@@ -10,6 +10,8 @@ import {
   messages as catalog,
   type Locale,
 } from "../../../src/i18n";
+import { checkReaderPageAccess } from "../../../src/reader/access";
+import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
@@ -108,6 +110,13 @@ export default async function AskPage({
   // A stale pin cannot survive the same URL, so retry its question unpinned.
   const unpinnedHref = href(language, false, []);
 
+  const requestHeaders = await headers();
+  const access = await checkReaderPageAccess(requestHeaders);
+  if (access.status === "unauthorized") {
+    const currentSearch = question ? href(language).slice("/ask".length) : "";
+    redirect(buildAccessRedirectPath("/ask", currentSearch));
+  }
+
   if (!question) {
     return (
       <AskView language={language} messages={messages}>
@@ -126,7 +135,7 @@ export default async function AskPage({
 
   // A subresource load (an <img> or <iframe> on another page) must not spend
   // model calls; a document navigation, a client route fetch or curl may.
-  if (!mayGenerateAnswer(await headers())) notFound();
+  if (!mayGenerateAnswer(requestHeaders)) notFound();
 
   if (question.length > MAX_BRIEF_QUESTION_LENGTH) {
     return (
