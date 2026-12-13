@@ -22,6 +22,7 @@ import {
   canSearch,
   currentError,
   initialLandingState,
+  isNavigating,
   isSearching,
   landingReducer,
   toErrorCode,
@@ -61,8 +62,9 @@ export function useLanding(): LandingController {
   languageRef.current = language;
 
   useEffect(() => {
+    router.prefetch("/ask");
     return () => abortRef.current?.abort();
-  }, []);
+  }, [router]);
 
   // The landing resolves the capped set so /ask starts with the same records a
   // cold /ask would resolve. Zero proceedings still navigates: /ask abstains
@@ -123,6 +125,7 @@ export function useLanding(): LandingController {
   }
 
   const startSearch = () => {
+    if (isNavigating(state)) return;
     if (isSearching(state)) {
       void search(state.question.trim());
       return;
