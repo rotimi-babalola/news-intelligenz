@@ -503,6 +503,8 @@
 }
 
 .followUpRetry {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   min-height: 38px;
   padding: 0 14px;
@@ -513,6 +515,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 

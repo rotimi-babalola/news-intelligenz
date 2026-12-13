@@ -34,9 +34,7 @@ const bodySchema = z.object({
   forcePinned: z.boolean().optional(),
 });
 
-type RouteErrorCode = FollowUpApiErrorCode | "unauthorized";
-
-function failure(code: RouteErrorCode, message: string, status: number) {
+function failure(code: FollowUpApiErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 

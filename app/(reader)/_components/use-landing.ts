@@ -18,6 +18,7 @@ import {
 import { useLanguage } from "../../../src/i18n/use-language";
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
+import type { AlertAction } from "./status-alert";
 import {
   readStoredLandingDraft,
   readSyncLandingDraft,
@@ -42,6 +43,7 @@ export type LandingController = {
   disclaimer: DisclaimerMessages;
   theme: Theme;
   error: string | null;
+  errorAction?: AlertAction;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -172,6 +174,10 @@ export function useLanding(): LandingController {
     disclaimer: catalog[language].disclaimer,
     theme,
     error: errorCode ? copy.errors[errorCode] : null,
+    errorAction:
+      errorCode === "unauthorized"
+        ? { href: "/access", label: copy.accessLink }
+        : undefined,
     inputRef,
     onQuestionChange: changeQuestion,
     onSubmit: (event) => {

@@ -177,3 +177,21 @@ export async function checkReaderPageAccess(
     await prisma.$disconnect();
   }
 }
+
+// Checks whether the request already holds an active invite cookie without
+// opening a database connection when no cookie is present (e.g. health checks).
+export async function hasActiveReaderSession(
+  headers: HeaderReader,
+): Promise<boolean> {
+  const token = parseCookieValue(headers.get("cookie"), READER_INVITE_COOKIE);
+  if (!isValidInviteTokenFormat(token)) return false;
+  const prisma = database();
+  try {
+    const verified = await verifyReaderInviteCode(prisma, token);
+    return verified.valid;
+  } catch {
+    return false;
+  } finally {
+    await prisma.$disconnect();
+  }
+}

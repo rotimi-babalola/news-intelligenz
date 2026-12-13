@@ -264,7 +264,10 @@
   font-size: 14px;
 }
 
-.retry {
+.retry,
+.retryLink {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   padding: 0 var(--ka-space-md);
   border: 1px solid var(--ka-error);
@@ -274,7 +277,25 @@
   font-family: var(--font-inter), var(--ka-font-body);
   font-size: 14px;
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.signOutButton {
+  min-height: 44px;
+  padding: 0 var(--ka-space-md);
+  border: 1px solid var(--ka-hairline);
+  border-radius: var(--ka-radius-pill);
+  background: transparent;
+  color: var(--ka-ink);
+  font-family: var(--font-inter), var(--ka-font-body);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.signOutButton:hover {
+  background: var(--ka-stone);
 }
 
 .retry:active {

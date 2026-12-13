@@ -1,5 +1,6 @@
 export {
   messages,
+  type AccessMessages,
   type AskMessages,
   type DisclaimerMessages,
   type LandingMessages,
