@@ -19,8 +19,8 @@ function buildLanguageHref(
 }
 
 // Client route-level loading boundary: reads the destination URL immediately on
-// navigation so the question heading and skeleton mount in the same commit as
-// leaving the landing page.
+// navigation so the shared-element question heading and skeleton mount in the
+// same commit as leaving the landing page.
 export default function AskLoading() {
   const searchParams = useSearchParams();
   const question = searchParams.get("q")?.trim() ?? "";
