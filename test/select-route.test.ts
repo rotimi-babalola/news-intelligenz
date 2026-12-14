@@ -34,6 +34,23 @@ test("select rejects foreign origins and non-JSON requests before searching", as
   assert.equal(await code(wrongType), "forbidden");
 });
 
+test("select accepts reverse-proxied HTTPS same-origin requests past CSRF", async () => {
+  const proxied = new Request("http://0.0.0.0:10000/api/select", {
+    method: "POST",
+    headers: {
+      host: "0.0.0.0:10000",
+      "x-forwarded-host": "klarantwort.onrender.com",
+      "x-forwarded-proto": "https",
+      origin: "https://klarantwort.onrender.com",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ question: "Housing costs?" }),
+  });
+  const response = await POST(proxied);
+  assert.equal(response.status, 401);
+  assert.equal(await code(response), "unauthorized");
+});
+
 test("select rejects a question over 1,000 characters", async () => {
   const response = await POST(
     request("http://localhost:3000", { question: "a".repeat(1001) }),
