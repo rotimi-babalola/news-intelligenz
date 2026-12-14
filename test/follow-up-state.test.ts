@@ -424,25 +424,31 @@ test("reloadCleared flag sets and clears cleanly, reload detection ignores URL f
   );
 });
 
-test("parseFollowUpResponse and followUpReducer preserve typed unauthorized API errors", () => {
-  assert.deepEqual(
-    parseFollowUpResponse(false, {
-      error: { code: "unauthorized", message: "An active invite is required." },
-    }),
-    { kind: "error", error: "unauthorized" },
-  );
+test("parseFollowUpResponse and followUpReducer preserve typed unauthorized, rate_limited, and service_paused errors", () => {
+  for (const code of [
+    "unauthorized",
+    "rate_limited",
+    "service_paused",
+  ] as const) {
+    assert.deepEqual(
+      parseFollowUpResponse(false, {
+        error: { code, message: "Refused" },
+      }),
+      { kind: "error", error: code },
+    );
 
-  let state = followUpReducer(initialFollowUpState(), {
-    type: "draftChanged",
-    value: "What changed in the committee?",
-  });
-  state = followUpReducer(state, { type: "submitRequested", requestId: 1 });
-  state = followUpReducer(state, {
-    type: "requestFailed",
-    requestId: 1,
-    error: "unauthorized",
-  });
-  assert.equal(state.activity.status, "idle");
-  assert.equal(state.activity.error, "unauthorized");
-  assert.equal(state.draft, "What changed in the committee?");
+    let state = followUpReducer(initialFollowUpState(), {
+      type: "draftChanged",
+      value: "What changed in the committee?",
+    });
+    state = followUpReducer(state, { type: "submitRequested", requestId: 1 });
+    state = followUpReducer(state, {
+      type: "requestFailed",
+      requestId: 1,
+      error: code,
+    });
+    assert.equal(state.activity.status, "idle");
+    assert.equal(state.activity.error, code);
+    assert.equal(state.draft, "What changed in the committee?");
+  }
 });

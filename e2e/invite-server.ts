@@ -1,11 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
-import path from "node:path";
+import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { issueReaderInvite, revokeReaderInvite } from "../src/reader/access";
+import { provisionSchema } from "../test/provision-schema";
 
 const root = process.cwd();
+const MAX_LOG_CHARS = 8_192;
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -22,25 +25,26 @@ async function freePort(): Promise<number> {
   });
 }
 
-async function applyMigrations(directUrl: string, schema: string) {
-  const cleanUrl = new URL(directUrl);
-  cleanUrl.searchParams.delete("schema");
-  const client = new pg.Client({ connectionString: cleanUrl.toString() });
+function captureOutputTail(child: ChildProcess) {
+  let tail = "";
+  const append = (chunk: Buffer | string) => {
+    tail += chunk.toString();
+    if (tail.length > MAX_LOG_CHARS) {
+      tail = tail.slice(tail.length - MAX_LOG_CHARS);
+    }
+  };
+  child.stdout?.on("data", append);
+  child.stderr?.on("data", append);
+  return () => tail.trim();
+}
+
+async function seedPublicSourceFixtures(directUrl: string, schema: string) {
+  const client = new pg.Client({ connectionString: directUrl });
   await client.connect();
   try {
-    await client.query(`CREATE SCHEMA ${client.escapeIdentifier(schema)}`);
     await client.query(
       `SET search_path TO ${client.escapeIdentifier(schema)}, public`,
     );
-    const dir = path.join(root, "prisma", "migrations");
-    const names = (await readdir(dir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    for (const name of names) {
-      const sql = await readFile(path.join(dir, name, "migration.sql"), "utf8");
-      await client.query(sql);
-    }
     // Seed one minimal proceeding, step, and document reference so E2E tests
     // can prove /source/* routes render HTTP 200 publicly without an invite.
     await client.query(
@@ -60,7 +64,11 @@ async function applyMigrations(directUrl: string, schema: string) {
   }
 }
 
-async function waitForAccessReady(baseUrl: string, child: ChildProcess) {
+async function waitForAccessReady(
+  baseUrl: string,
+  child: ChildProcess,
+  readLogs: () => string,
+) {
   const deadline = Date.now() + 30_000;
   let exited = false;
   child.once("exit", () => {
@@ -68,8 +76,9 @@ async function waitForAccessReady(baseUrl: string, child: ChildProcess) {
   });
   while (Date.now() < deadline) {
     if (exited) {
+      const logs = readLogs();
       throw new Error(
-        "Invite-mode Next.js server exited before becoming ready",
+        `Invite-mode Next.js server exited before becoming ready${logs ? `:\n${logs}` : ""}`,
       );
     }
     try {
@@ -80,7 +89,10 @@ async function waitForAccessReady(baseUrl: string, child: ChildProcess) {
     }
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error("Timed out waiting for invite-mode Next.js server");
+  const logs = readLogs();
+  throw new Error(
+    `Timed out waiting for invite-mode Next.js server${logs ? `:\n${logs}` : ""}`,
+  );
 }
 
 export type InviteE2eServer = {
@@ -107,7 +119,8 @@ export async function startInviteServer(
   const cleanBaseUrl = base.toString();
 
   const schema = `e2e_${randomUUID().replaceAll("-", "")}`;
-  await applyMigrations(cleanBaseUrl, schema);
+  await provisionSchema(cleanBaseUrl, schema, { createSchema: true });
+  await seedPublicSourceFixtures(cleanBaseUrl, schema);
 
   const schemaUrl = new URL(cleanBaseUrl);
   schemaUrl.searchParams.set("schema", schema);
@@ -135,14 +148,18 @@ export async function startInviteServer(
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  const readLogs = captureOutputTail(child);
 
   const pool = new pg.Pool({ connectionString: cleanBaseUrl });
-  const qualified = `"${schema}"."reader_invites"`;
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: cleanBaseUrl }, { schema }),
+  });
 
   try {
-    await waitForAccessReady(baseUrl, child);
+    await waitForAccessReady(baseUrl, child, readLogs);
   } catch (cause) {
     child.kill("SIGTERM");
+    await prisma.$disconnect();
     await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await pool.end();
     throw cause;
@@ -151,20 +168,11 @@ export async function startInviteServer(
   return {
     baseUrl,
     async issueInvite(label: string, dailyLimit?: number) {
-      const id = randomUUID();
-      const token = randomBytes(32).toString("base64url");
-      const verifier = createHash("sha256").update(token).digest("hex");
-      await pool.query(
-        `INSERT INTO ${qualified} ("id", "label", "verifier", "daily_limit") VALUES ($1, $2, $3, $4)`,
-        [id, label, verifier, dailyLimit ?? null],
-      );
-      return { id, token };
+      const invite = await issueReaderInvite(prisma, label, { dailyLimit });
+      return { id: invite.id, token: invite.token };
     },
     async revokeInvite(id: string) {
-      await pool.query(
-        `UPDATE ${qualified} SET "revoked_at" = NOW() WHERE "id" = $1`,
-        [id],
-      );
+      await revokeReaderInvite(prisma, id);
     },
     async stop() {
       child.kill("SIGTERM");
@@ -175,6 +183,7 @@ export async function startInviteServer(
           resolve();
         });
       });
+      await prisma.$disconnect();
       await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await pool.end();
     },

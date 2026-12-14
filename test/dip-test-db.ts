@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
 import { after } from "node:test";
-import path from "node:path";
 import pg from "pg";
+import { provisionSchema } from "./provision-schema.js";
 
-const root = process.cwd();
+export { provisionSchema };
+
 const schemas: { baseUrl: string; name: string }[] = [];
 
 after(async () => {
@@ -17,39 +17,6 @@ after(async () => {
     }
   }
 });
-
-// Replaying the migration files over one connection avoids spawning Prisma's
-// schema engine for every schema, which dominated the integration suite.
-let migrations: Promise<string[]> | undefined;
-function migrationScripts() {
-  return (migrations ??= (async () => {
-    const dir = path.join(root, "prisma/migrations");
-    const names = (await readdir(dir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    return Promise.all(
-      names.map((name) =>
-        readFile(path.join(dir, name, "migration.sql"), "utf8"),
-      ),
-    );
-  })());
-}
-
-export async function provisionSchema(directUrl: string, schema: string) {
-  const url = new URL(directUrl);
-  url.searchParams.delete("schema");
-  const client = new pg.Client({ connectionString: url.toString() });
-  await client.connect();
-  try {
-    await client.query(
-      `SET search_path TO ${client.escapeIdentifier(schema)}, public`,
-    );
-    for (const sql of await migrationScripts()) await client.query(sql);
-  } finally {
-    await client.end();
-  }
-}
 
 // Each caller gets a fresh schema with all migrations applied; callers never
 // share state, and rerunning a suite leaves no residue behind.

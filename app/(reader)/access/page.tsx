@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { isLocale, type Locale } from "../../../src/i18n";
 import { hasActiveReaderSession } from "../../../src/reader/access";
-import { sanitizeAccessNext } from "../../../src/reader/access-policy";
+import {
+  readAccessMode,
+  sanitizeAccessNext,
+} from "../../../src/reader/access-policy";
 import { AccessGate } from "./access-gate";
 import { parseInitialAccessError } from "./access-state";
 
@@ -34,14 +37,18 @@ export default async function AccessPage({
     ? requestedLocale
     : "en";
 
-  const hasActiveSession = await hasActiveReaderSession(await headers());
+  const paused = readAccessMode() === "disabled";
+  const hasActiveSession = paused
+    ? false
+    : await hasActiveReaderSession(await headers());
 
   return (
     <AccessGate
       nextPath={nextPath}
-      initialError={initialError}
+      initialError={paused ? "service_paused" : initialError}
       initialLocale={initialLocale}
       hasActiveSession={hasActiveSession}
+      paused={paused}
     />
   );
 }

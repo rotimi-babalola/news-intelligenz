@@ -4,6 +4,7 @@ import {
   buildAccessRedirectPath,
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,
+  isLocalRequest,
   isSameOriginRequest,
   isSecureRequest,
   parseCookieValue,
@@ -12,6 +13,10 @@ import {
   requiresReaderInvite,
   sanitizeAccessNext,
 } from "../src/reader/access-policy.js";
+import {
+  createUnlockThrottle,
+  unlockClientKey,
+} from "../src/reader/access-throttle.js";
 
 test("sanitizeAccessNext permits only safe relative landing and /ask paths", () => {
   assert.equal(sanitizeAccessNext(undefined), "/");
@@ -52,6 +57,7 @@ test("buildAccessRedirectPath preserves safe /ask targets and omits redundant ne
 test("readAccessMode and requiresReaderInvite govern local vs deployed hosts and block X-Forwarded-Host spoofing", () => {
   assert.equal(readAccessMode({}), "auto");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "invite" }), "invite");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: "disabled" }), "disabled");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "bogus" }), "auto");
 
   assert.equal(
@@ -85,6 +91,13 @@ test("readAccessMode and requiresReaderInvite govern local vs deployed hosts and
     requiresReaderInvite(new Headers({ host: "localhost:3000" }), "invite"),
     true,
   );
+  // Missing Host header fails closed rather than inheriting local privileges.
+  assert.equal(isLocalRequest(new Headers()), false);
+  assert.equal(
+    isLocalRequest(new Headers({ "x-forwarded-host": "preview.example.org" })),
+    false,
+  );
+  assert.equal(requiresReaderInvite(new Headers(), "auto"), true);
 });
 
 test("cookie helpers round-trip tokens and toggle Secure from request protocol", () => {
@@ -205,6 +218,78 @@ test("isSameOriginRequest accepts localhost and reverse-proxied HTTPS origins an
   );
   assert.equal(
     isSameOriginRequest(foreignForm, { allowFormContentType: true }),
+    false,
+  );
+});
+
+test("unlock throttle isolates per-client limits, preserves active keys under FIFO eviction, and scopes global flood protection to DB misses", () => {
+  assert.equal(
+    unlockClientKey(
+      new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" }),
+    ),
+    "203.0.113.9",
+  );
+  assert.equal(
+    unlockClientKey(new Headers({ "x-real-ip": "203.0.113.7" })),
+    "203.0.113.7",
+  );
+  assert.equal(unlockClientKey(new Headers()), "local");
+
+  const throttle = createUnlockThrottle({
+    windowMs: 60_000,
+    maxPerClient: 2,
+    maxGlobalDbMisses: 3,
+    maxKeys: 3,
+  });
+
+  // Format-invalid failures throttle the offending client without tripping
+  // the global DB-miss ceiling for other legitimate readers.
+  assert.equal(
+    throttle.recordFailure("ip-a", { nowMs: 1_000, dbChecked: false }),
+    false,
+  );
+  assert.equal(
+    throttle.recordFailure("ip-a", { nowMs: 1_001, dbChecked: false }),
+    true,
+  );
+  assert.equal(throttle.isThrottled("ip-a", { nowMs: 1_002 }), true);
+  assert.equal(
+    throttle.isThrottled("ip-b", { nowMs: 1_002, checkGlobal: true }),
+    false,
+  );
+
+  // Clearing a client resets only that client, and window expiry lifts throttle.
+  throttle.clear("ip-a");
+  assert.equal(throttle.isThrottled("ip-a", { nowMs: 1_003 }), false);
+
+  // FIFO eviction drops the oldest entry rather than wiping all throttled keys.
+  throttle.recordFailure("oldest", { nowMs: 2_000, dbChecked: false });
+  throttle.recordFailure("attacker", { nowMs: 2_001, dbChecked: false });
+  throttle.recordFailure("attacker", { nowMs: 2_002, dbChecked: false });
+  throttle.recordFailure("third", { nowMs: 2_003, dbChecked: false });
+  throttle.recordFailure("fourth", { nowMs: 2_004, dbChecked: false });
+  assert.equal(throttle.isThrottled("attacker", { nowMs: 2_005 }), true);
+
+  // Global DB-miss ceiling engages only when dbChecked misses reach the cap
+  // and clears once the window expires.
+  assert.equal(
+    throttle.recordFailure("g1", { nowMs: 10_000, dbChecked: true }),
+    false,
+  );
+  assert.equal(
+    throttle.recordFailure("g2", { nowMs: 10_001, dbChecked: true }),
+    false,
+  );
+  assert.equal(
+    throttle.recordFailure("g3", { nowMs: 10_002, dbChecked: true }),
+    true,
+  );
+  assert.equal(
+    throttle.isThrottled("fresh-ip", { nowMs: 10_003, checkGlobal: true }),
+    true,
+  );
+  assert.equal(
+    throttle.isThrottled("fresh-ip", { nowMs: 70_000, checkGlobal: true }),
     false,
   );
 });

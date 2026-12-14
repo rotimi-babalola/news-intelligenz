@@ -12,20 +12,19 @@ export function LandingView({
   messages,
   disclaimer,
   theme,
-  error,
-  errorAction,
+  notice,
   showSignOut,
+  paused,
   inputRef,
   onQuestionChange,
   onSubmit,
-  onRetry,
   onExample,
   onLanguageChange,
   onThemeChange,
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
-}: LandingController & { showSignOut: boolean }) {
+}: LandingController & { showSignOut: boolean; paused: boolean }) {
   const busy = isBusy(state);
   const searching = isSearching(state);
   const navigating = isNavigating(state);
@@ -95,12 +94,11 @@ export function LandingView({
               busy={busy}
               searching={searching}
               navigating={navigating}
-              error={error}
-              errorAction={errorAction}
+              notice={notice}
+              paused={paused}
               inputRef={inputRef}
               onQuestionChange={onQuestionChange}
               onSubmit={onSubmit}
-              onRetry={onRetry}
               onCompositionStart={onCompositionStart}
               onCompositionEnd={onCompositionEnd}
               onKeyDown={onKeyDown}

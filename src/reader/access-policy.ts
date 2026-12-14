@@ -1,14 +1,46 @@
 const LOCAL_HOST = /^localhost(?::\d+)?$|^127\.0\.0\.1(?::\d+)?$/;
+const INTERNAL_BIND_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/;
+const SAFE_HOST = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
 
 export const READER_INVITE_COOKIE = "klarantwort_invite";
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-export type ReaderAccessMode = "auto" | "invite";
+export type ReaderAccessMode = "auto" | "invite" | "disabled";
+
+export type ReaderAccessErrorCode =
+  "forbidden" | "unauthorized" | "rate_limited" | "service_paused";
+
+export type PreDbAccessResult =
+  | { status: "allowed"; inviteId: null }
+  | { status: "service_paused" }
+  | { status: "unauthorized" }
+  | { status: "verify_cookie"; token: string };
 
 export type HeaderReader = {
   get(name: string): string | null;
 };
+
+const ACCESS_ERROR_RESPONSES: Record<
+  ReaderAccessErrorCode,
+  { status: number; message: string }
+> = {
+  forbidden: { status: 403, message: "Same-origin request required." },
+  unauthorized: { status: 401, message: "An active invite is required." },
+  rate_limited: {
+    status: 429,
+    message: "The preview question limit has been reached for now.",
+  },
+  service_paused: {
+    status: 503,
+    message: "Klarantwort is temporarily paused.",
+  },
+};
+
+export function readerAccessErrorJson(code: ReaderAccessErrorCode) {
+  const { status, message } = ACCESS_ERROR_RESPONSES[code];
+  return { body: { error: { code, message } }, status };
+}
 
 function firstHeaderValue(value: string | null | undefined): string {
   return value?.split(",")[0]?.trim() ?? "";
@@ -25,12 +57,12 @@ function effectiveRequestHost(headers: HeaderReader): string {
   );
 }
 
-// A request is local only when Host is loopback and X-Forwarded-Host (if set)
-// is also loopback, so neither header can be spoofed to gain local privileges.
+// A request is local only when Host is explicitly loopback and X-Forwarded-Host
+// (if set) is also loopback, failing closed whenever Host is absent so neither
+// missing nor spoofed headers can grant local operator privileges.
 export function isLocalRequest(headers: HeaderReader): boolean {
   const host = firstHeaderValue(headers.get("host"));
-  if (!host) return true;
-  if (!isLocalHost(host)) return false;
+  if (!host || !isLocalHost(host)) return false;
   const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
   return !forwarded || isLocalHost(forwarded);
 }
@@ -39,15 +71,29 @@ export function readAccessMode(
   env: Record<string, string | undefined> = process.env,
 ): ReaderAccessMode {
   const raw = env.READER_ACCESS_MODE?.trim().toLowerCase();
-  return raw === "invite" ? "invite" : "auto";
+  if (raw === "invite" || raw === "disabled" || raw === "auto") return raw;
+  return "auto";
 }
 
 export function requiresReaderInvite(
   headers: HeaderReader,
   mode: ReaderAccessMode = readAccessMode(),
 ): boolean {
-  if (mode === "invite") return true;
+  if (mode === "invite" || mode === "disabled") return true;
   return !isLocalRequest(headers);
+}
+
+export function evaluatePreDbAccess(
+  headers: HeaderReader,
+  mode: ReaderAccessMode = readAccessMode(),
+): PreDbAccessResult {
+  if (mode === "disabled") return { status: "service_paused" };
+  if (!requiresReaderInvite(headers, mode)) {
+    return { status: "allowed", inviteId: null };
+  }
+  const token = parseCookieValue(headers.get("cookie"), READER_INVITE_COOKIE);
+  if (!isValidInviteTokenFormat(token)) return { status: "unauthorized" };
+  return { status: "verify_cookie", token };
 }
 
 export function sanitizeAccessNext(value: string | null | undefined): string {
@@ -78,16 +124,46 @@ export function buildAccessRedirectPath(pathname: string, search = ""): string {
   return `/access?next=${encodeURIComponent(safe)}`;
 }
 
+// Next.js proxy middleware requires an absolute URL for redirects. Prefer an
+// explicit READER_PUBLIC_ORIGIN if configured, otherwise trust Host when it is
+// already a public hostname (ignoring spoofed X-Forwarded-Host) and only fall
+// back to a syntax-validated X-Forwarded-Host when Host is an internal bind
+// address like 0.0.0.0:10000 behind a reverse proxy.
 export function buildAccessRedirectUrl(
   pathname: string,
   search: string,
   requestUrl: string,
   headers: HeaderReader,
+  env: Record<string, string | undefined> = process.env,
 ): URL {
   const path = buildAccessRedirectPath(pathname, search);
-  const host = effectiveRequestHost(headers) || new URL(requestUrl).host;
+  const configuredOrigin = env.READER_PUBLIC_ORIGIN?.trim();
+  if (configuredOrigin) {
+    try {
+      const origin = new URL(configuredOrigin).origin;
+      return new URL(path, origin);
+    } catch {
+      // Fall through to validated request host.
+    }
+  }
+
+  const host = firstHeaderValue(headers.get("host"));
+  const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
+  const candidate =
+    host && !INTERNAL_BIND_HOST.test(host)
+      ? host
+      : forwarded && SAFE_HOST.test(forwarded)
+        ? forwarded
+        : host;
   const scheme = isSecureRequest(requestUrl, headers) ? "https" : "http";
-  return new URL(path, `${scheme}://${host}`);
+  if (candidate && SAFE_HOST.test(candidate)) {
+    try {
+      return new URL(path, `${scheme}://${candidate}`);
+    } catch {
+      // Fall through to requestUrl origin.
+    }
+  }
+  return new URL(path, requestUrl);
 }
 
 export function parseCookieValue(
@@ -108,12 +184,6 @@ export function isValidInviteTokenFormat(
   token: string | null | undefined,
 ): token is string {
   return Boolean(token && INVITE_TOKEN_PATTERN.test(token));
-}
-
-export function hasInviteCookieShape(headers: HeaderReader): boolean {
-  return isValidInviteTokenFormat(
-    parseCookieValue(headers.get("cookie"), READER_INVITE_COOKIE),
-  );
 }
 
 export function isSecureRequest(
@@ -161,22 +231,10 @@ export function isSameOriginRequest(
   const origin = request.headers.get("origin");
   if (!host || !origin) return false;
 
-  const forwardedProto = firstHeaderValue(
-    request.headers.get("x-forwarded-proto"),
-  ).toLowerCase();
-  const urlProto = request.url.startsWith("https://")
+  const scheme = isSecureRequest(request.url, request.headers)
     ? "https"
-    : request.url.startsWith("http://")
-      ? "http"
-      : "";
-  const scheme =
-    forwardedProto === "https" || forwardedProto === "http"
-      ? forwardedProto
-      : urlProto;
-  const originMatches = scheme
-    ? origin === `${scheme}://${host}`
-    : origin === `http://${host}` || origin === `https://${host}`;
-  if (!originMatches) return false;
+    : "http";
+  if (origin !== `${scheme}://${host}`) return false;
 
   if (request.method === "DELETE") return true;
 

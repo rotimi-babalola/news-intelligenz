@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   buildAccessRedirectUrl,
-  hasInviteCookieShape,
+  evaluatePreDbAccess,
   isLocalRequest,
-  requiresReaderInvite,
+  readerAccessErrorJson,
 } from "./src/reader/access-policy";
 
 const PUBLIC_READER_SOURCE_PATH =
@@ -103,31 +103,28 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  if (
-    access === "reader-app" &&
-    requiresReaderInvite(request.headers) &&
-    !hasInviteCookieShape(request.headers)
-  ) {
-    if (pathname.startsWith("/api/")) {
-      return applySecurityHeaders(
-        NextResponse.json(
-          {
-            error: {
-              code: "unauthorized",
-              message: "An active invite is required.",
-            },
-          },
-          { status: 401 },
-        ),
-      );
+  if (access === "reader-app") {
+    const pre = evaluatePreDbAccess(request.headers);
+    if (pre.status === "service_paused") {
+      if (pathname.startsWith("/api/")) {
+        const { body, status } = readerAccessErrorJson("service_paused");
+        return applySecurityHeaders(NextResponse.json(body, { status }));
+      }
+      return applySecurityHeaders(NextResponse.next());
     }
-    const location = buildAccessRedirectUrl(
-      pathname,
-      search,
-      request.url,
-      request.headers,
-    );
-    return applySecurityHeaders(NextResponse.redirect(location, 302));
+    if (pre.status === "unauthorized") {
+      if (pathname.startsWith("/api/")) {
+        const { body, status } = readerAccessErrorJson("unauthorized");
+        return applySecurityHeaders(NextResponse.json(body, { status }));
+      }
+      const location = buildAccessRedirectUrl(
+        pathname,
+        search,
+        request.url,
+        request.headers,
+      );
+      return applySecurityHeaders(NextResponse.redirect(location, 302));
+    }
   }
 
   return applySecurityHeaders(NextResponse.next());

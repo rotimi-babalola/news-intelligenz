@@ -10,6 +10,8 @@ const serverErrorCodes = new Set<ErrorCode>([
   "invalid_request",
   "forbidden",
   "unauthorized",
+  "rate_limited",
+  "service_paused",
   "proceeding_missing",
   "search_failed",
 ]);

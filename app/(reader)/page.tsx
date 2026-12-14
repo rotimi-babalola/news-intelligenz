@@ -15,5 +15,12 @@ export const metadata: Metadata = {
 export default async function Home() {
   const access = await checkReaderPageAccess(await headers());
   if (access.status === "unauthorized") redirect("/access");
-  return <Landing showSignOut={access.inviteId !== null} />;
+  if (access.status === "service_paused") {
+    return <Landing paused />;
+  }
+  return (
+    <Landing
+      showSignOut={access.status === "allowed" && access.inviteId !== null}
+    />
+  );
 }

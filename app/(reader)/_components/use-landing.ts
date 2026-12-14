@@ -18,7 +18,7 @@ import {
 import { useLanguage } from "../../../src/i18n/use-language";
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
-import type { AlertAction } from "./status-alert";
+import type { StatusNotice } from "./status-alert";
 import {
   readStoredLandingDraft,
   readSyncLandingDraft,
@@ -28,6 +28,7 @@ import {
   canSearch,
   currentError,
   initialLandingState,
+  isBusy,
   isNavigating,
   isSearching,
   landingReducer,
@@ -42,12 +43,10 @@ export type LandingController = {
   messages: LandingMessages;
   disclaimer: DisclaimerMessages;
   theme: Theme;
-  error: string | null;
-  errorAction?: AlertAction;
+  notice: StatusNotice | null;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onRetry: () => void;
   onExample: (value: string) => void;
   onLanguageChange: (language: Locale) => void;
   onThemeChange: (theme: Theme) => void;
@@ -56,7 +55,9 @@ export type LandingController = {
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-export function useLanding(): LandingController {
+export function useLanding({
+  paused = false,
+}: { paused?: boolean } = {}): LandingController {
   const router = useRouter();
   const { language, chooseLanguage } = useLanguage();
   const { theme, chooseTheme } = useTheme();
@@ -166,6 +167,31 @@ export function useLanding(): LandingController {
 
   const copy = catalog[language].landing;
   const errorCode = currentError(state);
+  const busy = isBusy(state);
+
+  let notice: StatusNotice | null = null;
+  if (paused) {
+    notice = { message: copy.errors.service_paused, role: "status" };
+  } else if (errorCode === "rate_limited" || errorCode === "service_paused") {
+    notice = { message: copy.errors[errorCode], role: "status" };
+  } else if (errorCode === "unauthorized") {
+    notice = {
+      message: copy.errors.unauthorized,
+      role: "alert",
+      action: { kind: "link", href: "/access", label: copy.accessLink },
+    };
+  } else if (errorCode) {
+    notice = {
+      message: copy.errors[errorCode],
+      role: "alert",
+      action: {
+        kind: "retry",
+        label: copy.retry,
+        onRetry: startSearch,
+        disabled: busy,
+      },
+    };
+  }
 
   return {
     state,
@@ -173,19 +199,14 @@ export function useLanding(): LandingController {
     messages: copy,
     disclaimer: catalog[language].disclaimer,
     theme,
-    error: errorCode ? copy.errors[errorCode] : null,
-    errorAction:
-      errorCode === "unauthorized"
-        ? { href: "/access", label: copy.accessLink }
-        : undefined,
+    notice,
     inputRef,
     onQuestionChange: changeQuestion,
     onSubmit: (event) => {
       event.preventDefault();
-      if (composingRef.current) return;
+      if (composingRef.current || paused) return;
       startSearch();
     },
-    onRetry: startSearch,
     onExample: chooseExample,
     onLanguageChange: chooseLanguage,
     onThemeChange: chooseTheme,

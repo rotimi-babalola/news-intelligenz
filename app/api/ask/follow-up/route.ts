@@ -6,11 +6,6 @@ import {
 } from "../../../../src/dip/constants";
 import { authorizeReaderSession } from "../../../../src/reader/access";
 import {
-  hasInviteCookieShape,
-  isSameOriginRequest,
-  requiresReaderInvite,
-} from "../../../../src/reader/access-policy";
-import {
   answerProceedings,
   selectForFollowUp,
 } from "../../../../src/reader/ask";
@@ -19,6 +14,10 @@ import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
 } from "../../../../src/reader/selection";
+import {
+  preflightReaderApiRequest,
+  readerAccessRefusalResponse,
+} from "../../reader-access-response";
 
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
@@ -39,13 +38,8 @@ function failure(code: FollowUpApiErrorCode, message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request))
-    return failure("forbidden", "Same-origin request required.", 403);
-  if (
-    requiresReaderInvite(request.headers) &&
-    !hasInviteCookieShape(request.headers)
-  )
-    return failure("unauthorized", "An active invite is required.", 401);
+  const preflight = preflightReaderApiRequest(request);
+  if (preflight) return preflight;
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -61,10 +55,16 @@ export async function POST(request: Request) {
   try {
     const client = database();
     prisma = client;
-    const session = await authorizeReaderSession(client, request.headers);
-    if (session.status === "unauthorized") {
-      return failure("unauthorized", "An active invite is required.", 401);
-    }
+    // When forcePinned is unset, selectForFollowUp may return a switch prompt
+    // without generating a brief; admit with "burst" first (still refusing
+    // embeddings once daily caps are exhausted) and consume a daily question
+    // slot only once generation is actually proceeding.
+    const preDecision = await authorizeReaderSession(client, request.headers, {
+      consume: forcePinned ? "question" : "burst",
+    });
+    const preRefusal = readerAccessRefusalResponse(preDecision);
+    if (preRefusal) return preRefusal;
+
     const decision = await selectForFollowUp(client, {
       question,
       language,
@@ -82,6 +82,16 @@ export async function POST(request: Request) {
         kind: "switch",
         candidate: decision.candidate,
       });
+
+    if (!forcePinned) {
+      const spendDecision = await authorizeReaderSession(
+        client,
+        request.headers,
+        { consume: "question", countBurst: false },
+      );
+      const spendRefusal = readerAccessRefusalResponse(spendDecision);
+      if (spendRefusal) return spendRefusal;
+    }
 
     const answer = await answerProceedings(client, {
       question,

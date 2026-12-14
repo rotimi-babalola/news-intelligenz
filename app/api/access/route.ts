@@ -6,13 +6,28 @@ import {
   buildInviteCookieHeader,
   isSameOriginRequest,
   isSecureRequest,
+  isValidInviteTokenFormat,
+  readAccessMode,
   sanitizeAccessNext,
 } from "../../../src/reader/access-policy";
+import {
+  clearFailedUnlock,
+  isUnlockThrottled,
+  recordFailedUnlock,
+  unlockClientKey,
+} from "../../../src/reader/access-throttle";
+import { readerAccessErrorResponse } from "../reader-access-response";
 
 const jsonBodySchema = z.object({
-  code: z.string().trim().min(1).max(200),
+  code: z.string().max(200).optional(),
   next: z.string().max(2000).optional(),
 });
+
+type UnlockFailureKind =
+  "invalid" | "rate_limited" | "service_paused" | "unavailable";
+
+type ParsedAccessIntent =
+  { kind: "signout" } | { kind: "unlock"; code: string; next: string };
 
 function isJsonRequest(request: Request): boolean {
   return (
@@ -35,57 +50,108 @@ function redirectToAccess(next: string, error?: string, clearCookie?: string) {
   return new Response(null, { status: 303, headers });
 }
 
-export async function POST(request: Request) {
-  if (!isSameOriginRequest(request, { allowFormContentType: true })) {
-    return Response.json(
-      {
-        error: {
-          code: "forbidden",
-          message: "Same-origin request required.",
-        },
-      },
-      { status: 403 },
-    );
+function respondUnlockFailure(
+  jsonMode: boolean,
+  kind: UnlockFailureKind,
+  next: string,
+): Response {
+  if (!jsonMode) {
+    // When paused, /access renders the calm paused notice directly from mode.
+    return redirectToAccess(next, kind === "service_paused" ? undefined : kind);
   }
-
-  const secure = isSecureRequest(request.url, request.headers);
-  const jsonMode = isJsonRequest(request);
-
-  let rawCode = "";
-  let rawNext: string | undefined;
-  let intent: string | undefined;
-
-  if (jsonMode) {
-    const parsed = jsonBodySchema.safeParse(
-      await request.json().catch(() => null),
-    );
-    if (!parsed.success) {
+  switch (kind) {
+    case "service_paused":
+      return readerAccessErrorResponse("service_paused");
+    case "rate_limited":
+      return Response.json(
+        {
+          error: {
+            code: "rate_limited",
+            message: "Too many attempts. Try again in a minute.",
+          },
+        },
+        { status: 429 },
+      );
+    case "unavailable":
+      return Response.json(
+        {
+          error: {
+            code: "access_unavailable",
+            message: "Invite verification is unavailable right now.",
+          },
+        },
+        { status: 500 },
+      );
+    case "invalid":
       return Response.json(
         {
           error: {
             code: "invalid_invite",
-            message: "Enter a valid invite code.",
+            message: "That invite code is not valid.",
           },
         },
-        { status: 400 },
+        { status: 401 },
       );
-    }
-    rawCode = parsed.data.code;
-    rawNext = parsed.data.next;
-  } else {
-    const formData = await request.formData().catch(() => null);
-    if (!formData) {
-      return redirectToAccess("/", "invalid");
-    }
-    const intentValue = formData.get("intent");
-    intent = typeof intentValue === "string" ? intentValue : undefined;
-    const codeValue = formData.get("code");
-    const nextValue = formData.get("next");
-    rawCode = typeof codeValue === "string" ? codeValue.trim() : "";
-    rawNext = typeof nextValue === "string" ? nextValue : undefined;
+  }
+}
+
+function respondAuthorized(
+  jsonMode: boolean,
+  next: string,
+  cookie: string,
+): Response {
+  if (jsonMode) {
+    return Response.json(
+      { kind: "authorized", next },
+      { status: 200, headers: { "set-cookie": cookie } },
+    );
+  }
+  return new Response(null, {
+    status: 303,
+    headers: { location: next, "set-cookie": cookie },
+  });
+}
+
+async function parseAccessIntent(
+  request: Request,
+  jsonMode: boolean,
+): Promise<ParsedAccessIntent | null> {
+  if (jsonMode) {
+    const parsed = jsonBodySchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) return null;
+    return {
+      kind: "unlock",
+      code: parsed.data.code?.trim() ?? "",
+      next: sanitizeAccessNext(parsed.data.next),
+    };
   }
 
-  if (intent === "signout") {
+  const formData = await request.formData().catch(() => null);
+  if (!formData) return null;
+  if (formData.get("intent") === "signout") return { kind: "signout" };
+  const codeValue = formData.get("code");
+  const nextValue = formData.get("next");
+  return {
+    kind: "unlock",
+    code: typeof codeValue === "string" ? codeValue.trim() : "",
+    next: sanitizeAccessNext(
+      typeof nextValue === "string" ? nextValue : undefined,
+    ),
+  };
+}
+
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request, { allowFormContentType: true })) {
+    return readerAccessErrorResponse("forbidden");
+  }
+
+  const secure = isSecureRequest(request.url, request.headers);
+  const jsonMode = isJsonRequest(request);
+  const parsed = await parseAccessIntent(request, jsonMode);
+
+  if (parsed?.kind === "signout") {
     return redirectToAccess(
       "/",
       undefined,
@@ -93,82 +159,57 @@ export async function POST(request: Request) {
     );
   }
 
-  const next = sanitizeAccessNext(rawNext);
-  if (!rawCode) {
-    return jsonMode
-      ? Response.json(
-          {
-            error: {
-              code: "invalid_invite",
-              message: "Enter a valid invite code.",
-            },
-          },
-          { status: 401 },
-        )
-      : redirectToAccess(next, "invalid");
+  const next = parsed?.next ?? "/";
+  if (readAccessMode() === "disabled") {
+    return respondUnlockFailure(jsonMode, "service_paused", next);
+  }
+
+  const clientKey = unlockClientKey(request.headers);
+  const code = parsed?.code ?? "";
+  const validFormat = isValidInviteTokenFormat(code);
+  if (isUnlockThrottled(clientKey, { checkGlobal: validFormat })) {
+    return respondUnlockFailure(jsonMode, "rate_limited", next);
+  }
+
+  if (!validFormat) {
+    const throttled = recordFailedUnlock(clientKey, { dbChecked: false });
+    return respondUnlockFailure(
+      jsonMode,
+      throttled ? "rate_limited" : "invalid",
+      next,
+    );
   }
 
   let prisma: ReturnType<typeof database> | undefined;
   try {
     prisma = database();
-    const verified = await verifyReaderInviteCode(prisma, rawCode);
+    const verified = await verifyReaderInviteCode(prisma, code);
     if (!verified.valid) {
-      return jsonMode
-        ? Response.json(
-            {
-              error: {
-                code: "invalid_invite",
-                message: "That invite code is not valid.",
-              },
-            },
-            { status: 401 },
-          )
-        : redirectToAccess(next, "invalid");
-    }
-
-    const cookie = buildInviteCookieHeader(verified.token, secure);
-    if (jsonMode) {
-      return Response.json(
-        { kind: "authorized", next },
-        { status: 200, headers: { "set-cookie": cookie } },
+      const throttled = recordFailedUnlock(clientKey, { dbChecked: true });
+      return respondUnlockFailure(
+        jsonMode,
+        throttled ? "rate_limited" : "invalid",
+        next,
       );
     }
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: next,
-        "set-cookie": cookie,
-      },
-    });
+
+    clearFailedUnlock(clientKey);
+    return respondAuthorized(
+      jsonMode,
+      next,
+      buildInviteCookieHeader(verified.token, secure),
+    );
   } catch (cause) {
     console.error("Reader access verification failed", cause);
-    return jsonMode
-      ? Response.json(
-          {
-            error: {
-              code: "access_unavailable",
-              message: "Invite verification is unavailable right now.",
-            },
-          },
-          { status: 500 },
-        )
-      : redirectToAccess(next, "unavailable");
+    return respondUnlockFailure(jsonMode, "unavailable", next);
   } finally {
     await prisma?.$disconnect();
   }
 }
 
 export async function DELETE(request: Request) {
-  if (!isSameOriginRequest(request, { allowFormContentType: true })) {
-    return Response.json(
-      {
-        error: {
-          code: "forbidden",
-          message: "Same-origin request required.",
-        },
-      },
-      { status: 403 },
-    );
+  if (!isSameOriginRequest(request)) {
+    return readerAccessErrorResponse("forbidden");
   }
   const cookie = buildClearInviteCookieHeader(
     isSecureRequest(request.url, request.headers),

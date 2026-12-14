@@ -272,15 +272,21 @@ test("landing draft helpers degrade safely when storage access throws", () => {
   assert.equal(readStoredLandingDraft(blocked), "");
 });
 
-test("landing maps unauthorized API error to a typed error state", () => {
-  assert.equal(toErrorCode("unauthorized"), "unauthorized");
-  const failed = landingReducer(searching(), {
-    type: "searchFailed",
-    error: "unauthorized",
-  });
-  assert.deepEqual(failed, {
-    status: "idle",
-    question: "Wohnungen",
-    error: "unauthorized",
-  });
+test("landing maps unauthorized, rate_limited, and service_paused API errors to typed states", () => {
+  for (const code of [
+    "unauthorized",
+    "rate_limited",
+    "service_paused",
+  ] as const) {
+    assert.equal(toErrorCode(code), code);
+    const failed = landingReducer(searching(), {
+      type: "searchFailed",
+      error: code,
+    });
+    assert.deepEqual(failed, {
+      status: "idle",
+      question: "Wohnungen",
+      error: code,
+    });
+  }
 });
