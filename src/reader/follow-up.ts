@@ -11,6 +11,7 @@ import { resolvePinnedDossiers, type AskErrorCode } from "./selection";
 export const FOLLOW_UP_API_ERROR_CODES = [
   "invalid_request",
   "forbidden",
+  "unauthorized",
   "proceeding_missing",
   "proceeding_not_found",
   "search_failed",

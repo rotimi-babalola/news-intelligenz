@@ -9,6 +9,7 @@ const serverErrorCodes = new Set<ErrorCode>([
   "no_match",
   "invalid_request",
   "forbidden",
+  "unauthorized",
   "proceeding_missing",
   "search_failed",
 ]);

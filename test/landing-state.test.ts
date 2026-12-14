@@ -271,3 +271,16 @@ test("landing draft helpers degrade safely when storage access throws", () => {
   clearLandingDraft(null);
   assert.equal(readStoredLandingDraft(blocked), "");
 });
+
+test("landing maps unauthorized API error to a typed error state", () => {
+  assert.equal(toErrorCode("unauthorized"), "unauthorized");
+  const failed = landingReducer(searching(), {
+    type: "searchFailed",
+    error: "unauthorized",
+  });
+  assert.deepEqual(failed, {
+    status: "idle",
+    question: "Wohnungen",
+    error: "unauthorized",
+  });
+});

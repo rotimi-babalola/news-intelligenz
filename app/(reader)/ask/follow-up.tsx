@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { FormEvent } from "react";
 import { plural, type AskMessages, type Locale } from "../../../src/i18n";
 import type { SourceLinkContext } from "../../../src/reader/source-context";
@@ -124,7 +125,11 @@ function PinnedFollowUpThread({
       {error ? (
         <div className={styles.followUpAlert} role="alert">
           <p>{messages.followUp.errors[error]}</p>
-          {canRetry ? (
+          {error === "unauthorized" ? (
+            <Link className={styles.followUpRetry} href="/access">
+              {messages.followUp.accessLink}
+            </Link>
+          ) : canRetry ? (
             <button
               type="button"
               className={styles.followUpRetry}

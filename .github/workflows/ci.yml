@@ -102,8 +102,22 @@ jobs:
   e2e:
     name: Browser E2E (Playwright Chromium)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17-trixie
+        env:
+          POSTGRES_USER: news
+          POSTGRES_PASSWORD: local-news-only
+          POSTGRES_DB: news
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U news -d news"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
-      DATABASE_URL: postgresql://news:local-news-only@127.0.0.1:55432/news
+      DATABASE_URL: postgresql://news:local-news-only@127.0.0.1:5432/news
     steps:
       - uses: actions/checkout@v4
 

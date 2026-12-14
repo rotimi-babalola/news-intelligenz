@@ -21,12 +21,15 @@
     "searching": "Vorgänge werden durchsucht…",
     "opening": "Antwort wird geöffnet…",
     "retry": "Erneut versuchen",
+    "accessLink": "Einladungscode eingeben",
+    "signOut": "Abmelden",
     "errors": {
       "empty": "Geben Sie zuerst eine Frage ein.",
       "network": "Die Suche ist gerade nicht erreichbar. Versuchen Sie es erneut.",
       "no_match": "Kein Vorgang passt zu dieser Frage. Versuchen Sie andere Wörter.",
       "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
-      "forbidden": "Die Suche ist nur auf dieser lokalen Seite verfügbar.",
+      "forbidden": "Die Suche ist nur auf dieser Seite verfügbar.",
+      "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
       "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
     },
@@ -179,11 +182,13 @@
         "one": "Im festgelegten Vorgang geprüft, weil Sie nicht zu „{title}“ gewechselt sind.",
         "other": "In den festgelegten Vorgängen geprüft, weil Sie nicht zu „{title}“ gewechselt sind."
       },
+      "accessLink": "Einladungscode eingeben",
       "errors": {
         "empty": "Geben Sie zuerst eine Nachfrage ein.",
         "network": "Die Nachfrage konnte gerade nicht gesendet werden. Versuchen Sie es erneut.",
         "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
-        "forbidden": "Nachfragen sind nur auf dieser lokalen Seite verfügbar.",
+        "forbidden": "Nachfragen sind nur auf dieser Seite verfügbar.",
+        "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
         "proceeding_missing": "Der festgelegte Vorgang fehlt; es kann keine Antwort angeboten werden.",
         "proceeding_not_found": "Der festgelegte Vorgang wurde nicht gefunden. Stellen Sie eine neue Frage.",
         "search_failed": "Die Suche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
@@ -349,5 +354,30 @@
       "relatedProceedingHeading": "Zugehöriger Vorgang",
       "originalLanguageHeading": "Originalsprache"
     }
+  },
+  "access": {
+    "languageLabel": "Sprache",
+    "themeLabel": "Farbschema",
+    "themeSystem": "System",
+    "themeLight": "Hell",
+    "themeDark": "Dunkel",
+    "eyebrow": "PRIVATE VORSCHAU",
+    "title": "Geben Sie Ihren Einladungscode ein, um Klarantwort zu nutzen.",
+    "lede": "Klarantwort wird privat mit eingeladenen Leserinnen und Lesern für Rückmeldungen geteilt. Geben Sie den erhaltenen Code ein, um fortzufahren.",
+    "codeLabel": "Einladungscode",
+    "codePlaceholder": "Einladungscode einfügen",
+    "submit": "Weiter",
+    "submitting": "Einladung wird geprüft…",
+    "signedInNotice": "Auf diesem Gerät ist derzeit eine aktive Einladungssitzung gespeichert.",
+    "continueToApp": "Klarantwort öffnen",
+    "signOut": "Abmelden",
+    "signingOut": "Abmeldung läuft…",
+    "publicSourcesNote": "Verlinkte amtliche Parlamentsquellen unter /source bleiben ohne Einladungscode öffentlich lesbar.",
+    "errors": {
+      "empty": "Geben Sie zuerst Ihren Einladungscode ein.",
+      "invalid": "Dieser Einladungscode ist nicht gültig. Prüfen Sie den Code oder fragen Sie nach einem neuen.",
+      "unavailable": "Die Code-Prüfung ist gerade nicht erreichbar. Versuchen Sie es erneut."
+    },
+    "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."
   }
 }

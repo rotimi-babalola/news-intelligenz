@@ -423,3 +423,26 @@ test("reloadCleared flag sets and clears cleanly, reload detection ignores URL f
     "/ask?q=What+funding+do+universities+receive%3F&l=en&p=340641",
   );
 });
+
+test("parseFollowUpResponse and followUpReducer preserve typed unauthorized API errors", () => {
+  assert.deepEqual(
+    parseFollowUpResponse(false, {
+      error: { code: "unauthorized", message: "An active invite is required." },
+    }),
+    { kind: "error", error: "unauthorized" },
+  );
+
+  let state = followUpReducer(initialFollowUpState(), {
+    type: "draftChanged",
+    value: "What changed in the committee?",
+  });
+  state = followUpReducer(state, { type: "submitRequested", requestId: 1 });
+  state = followUpReducer(state, {
+    type: "requestFailed",
+    requestId: 1,
+    error: "unauthorized",
+  });
+  assert.equal(state.activity.status, "idle");
+  assert.equal(state.activity.error, "unauthorized");
+  assert.equal(state.draft, "What changed in the committee?");
+});

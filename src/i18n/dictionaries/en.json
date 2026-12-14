@@ -21,12 +21,15 @@
     "searching": "Searching proceedings…",
     "opening": "Opening your answer…",
     "retry": "Try again",
+    "accessLink": "Enter invite code",
+    "signOut": "Sign out",
     "errors": {
       "empty": "Enter a question first.",
       "network": "The search is unavailable right now. Try again.",
       "no_match": "No proceeding matched this question. Try different words.",
       "invalid_request": "Enter a question of up to 1,000 characters.",
-      "forbidden": "Search is only available from this local page.",
+      "forbidden": "Search is only available from this page.",
+      "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
       "proceeding_missing": "The proceeding record for this timeline is missing.",
       "search_failed": "The search failed. Try again."
     },
@@ -179,11 +182,13 @@
         "one": "Checked the pinned proceeding because you chose to stay on it instead of switching to “{title}”.",
         "other": "Checked the pinned proceedings because you chose to stay on them instead of switching to “{title}”."
       },
+      "accessLink": "Enter invite code",
       "errors": {
         "empty": "Enter a follow-up question first.",
         "network": "The follow-up could not be sent right now. Try again.",
         "invalid_request": "Enter a question of up to 1,000 characters.",
-        "forbidden": "Follow-ups are only available from this local page.",
+        "forbidden": "Follow-ups are only available from this page.",
+        "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
         "proceeding_missing": "The pinned proceeding record is missing; no follow-up answer can be offered.",
         "proceeding_not_found": "The pinned proceeding could not be found. Try asking a new question.",
         "search_failed": "The search is unavailable right now. Try again.",
@@ -349,5 +354,30 @@
       "relatedProceedingHeading": "Related proceeding",
       "originalLanguageHeading": "Original language"
     }
+  },
+  "access": {
+    "languageLabel": "Language",
+    "themeLabel": "Colour theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "eyebrow": "PRIVATE PREVIEW",
+    "title": "Enter your invite code to ask Klarantwort.",
+    "lede": "Klarantwort is shared privately with invited readers for feedback. Enter the code you received to continue.",
+    "codeLabel": "Invite code",
+    "codePlaceholder": "Paste your invite code",
+    "submit": "Continue",
+    "submitting": "Checking invite…",
+    "signedInNotice": "An active invite session is currently stored on this device.",
+    "continueToApp": "Open Klarantwort",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "publicSourcesNote": "Cited official parliamentary records on /source links remain publicly readable without an invite code.",
+    "errors": {
+      "empty": "Enter your invite code first.",
+      "invalid": "That invite code is not valid. Check the code or ask the organiser for a new one.",
+      "unavailable": "Invite verification is unavailable right now. Try again."
+    },
+    "footer": "Answers grounded in official DIP records."
   }
 }

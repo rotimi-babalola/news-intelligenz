@@ -1,0 +1,128 @@
+.hero {
+  min-height: calc(100svh - var(--ka-nav-h) - var(--ka-space-2xl));
+  display: grid;
+  align-content: center;
+  padding-block: var(--ka-space-xl) var(--ka-space-2xl);
+}
+
+.card {
+  max-width: 720px;
+}
+
+.eyebrow {
+  margin-bottom: var(--ka-space-sm);
+  color: var(--ka-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.title {
+  max-width: 18ch;
+  margin-bottom: var(--ka-space-md);
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: clamp(32px, 4.4vw, 56px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.lede {
+  max-width: 56ch;
+  margin-bottom: var(--ka-space-lg);
+  color: var(--ka-muted);
+  font-size: clamp(16px, 1.4vw, 19px);
+  line-height: 1.5;
+}
+
+.form {
+  max-width: 640px;
+}
+
+.error {
+  margin-top: var(--ka-space-xs);
+  color: var(--ka-error);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sessionBox {
+  margin-bottom: var(--ka-space-lg);
+  padding: var(--ka-space-md);
+  border: 1px solid var(--ka-hairline);
+  border-radius: var(--ka-radius-md);
+  background: var(--ka-surface);
+}
+
+.sessionText {
+  margin-bottom: var(--ka-space-sm);
+  color: var(--ka-ink);
+  font-size: 15px;
+}
+
+.sessionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ka-space-sm);
+  align-items: center;
+}
+
+.secondaryLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--ka-space-lg);
+  border-radius: var(--ka-radius-pill);
+  background: var(--ka-primary);
+  color: var(--ka-on-dark);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.signOutButton {
+  min-height: 44px;
+  padding: 0 var(--ka-space-lg);
+  border: 1px solid var(--ka-hairline);
+  border-radius: var(--ka-radius-pill);
+  background: transparent;
+  color: var(--ka-ink);
+  font-family: var(--font-inter), var(--ka-font-body);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.signOutButton:hover {
+  background: var(--ka-stone);
+}
+
+.note {
+  margin-top: var(--ka-space-xl);
+  padding-top: var(--ka-space-md);
+  border-top: 1px solid var(--ka-hairline);
+  color: var(--ka-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (max-width: 30rem) {
+  .hero {
+    min-height: auto;
+    padding-block: var(--ka-space-lg) var(--ka-space-xl);
+  }
+
+  .sessionActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .secondaryLink,
+  .signOutButton {
+    justify-content: center;
+    width: 100%;
+  }
+}

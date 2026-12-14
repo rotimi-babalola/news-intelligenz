@@ -13,6 +13,8 @@ export function LandingView({
   disclaimer,
   theme,
   error,
+  errorAction,
+  showSignOut,
   inputRef,
   onQuestionChange,
   onSubmit,
@@ -23,7 +25,7 @@ export function LandingView({
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
-}: LandingController) {
+}: LandingController & { showSignOut: boolean }) {
   const busy = isBusy(state);
   const searching = isSearching(state);
   const navigating = isNavigating(state);
@@ -67,6 +69,14 @@ export function LandingView({
               }}
               onChange={onThemeChange}
             />
+            {showSignOut ? (
+              <form method="POST" action="/api/access">
+                <input type="hidden" name="intent" value="signout" />
+                <button className={styles.signOutButton} type="submit">
+                  {messages.signOut}
+                </button>
+              </form>
+            ) : null}
           </div>
         </div>
       </header>
@@ -86,6 +96,7 @@ export function LandingView({
               searching={searching}
               navigating={navigating}
               error={error}
+              errorAction={errorAction}
               inputRef={inputRef}
               onQuestionChange={onQuestionChange}
               onSubmit={onSubmit}

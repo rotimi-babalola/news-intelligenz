@@ -2,7 +2,7 @@ import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import type { LandingMessages } from "../../../src/i18n";
 import styles from "../reader.module.css";
 import { QuestionTransition } from "./question-transition";
-import { StatusAlert } from "./status-alert";
+import { StatusAlert, type AlertAction } from "./status-alert";
 
 type QuestionFormProps = {
   messages: LandingMessages;
@@ -11,6 +11,7 @@ type QuestionFormProps = {
   searching: boolean;
   navigating: boolean;
   error: string | null;
+  errorAction?: AlertAction;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -27,6 +28,7 @@ export function QuestionForm({
   searching,
   navigating,
   error,
+  errorAction,
   inputRef,
   onQuestionChange,
   onSubmit,
@@ -89,6 +91,7 @@ export function QuestionForm({
           retryLabel={messages.retry}
           onRetry={onRetry}
           disabled={busy}
+          action={errorAction}
         />
       ) : null}
     </form>
