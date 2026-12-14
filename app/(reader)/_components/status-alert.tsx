@@ -1,45 +1,33 @@
 import Link from "next/link";
 import styles from "../reader.module.css";
 
-export type AlertAction = {
-  href: string;
-  label: string;
-};
+export type AlertAction =
+  | { kind: "link"; href: string; label: string }
+  | { kind: "retry"; label: string; onRetry: () => void; disabled: boolean };
 
-type StatusAlertProps = {
+export type StatusNotice = {
   message: string;
-  retryLabel: string;
-  onRetry: () => void;
-  disabled: boolean;
+  role: "alert" | "status";
   action?: AlertAction;
-  showRetry?: boolean;
-  role?: "alert" | "status";
 };
 
-export function StatusAlert({
-  message,
-  retryLabel,
-  onRetry,
-  disabled,
-  action,
-  showRetry = true,
-  role = "alert",
-}: StatusAlertProps) {
+export function StatusAlert({ notice }: { notice: StatusNotice }) {
+  const { message, role, action } = notice;
   return (
     <div className={styles.error} role={role}>
       <span>{message}</span>
-      {action ? (
+      {action?.kind === "link" ? (
         <Link className={styles.retryLink} href={action.href}>
           {action.label}
         </Link>
-      ) : showRetry ? (
+      ) : action?.kind === "retry" ? (
         <button
           className={styles.retry}
           type="button"
-          onClick={onRetry}
-          disabled={disabled}
+          onClick={action.onRetry}
+          disabled={action.disabled}
         >
-          {retryLabel}
+          {action.label}
         </button>
       ) : null}
     </div>

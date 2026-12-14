@@ -8,10 +8,12 @@ export function AccessView({
   state,
   nextPath,
   hasActiveSession,
+  paused,
   language,
   messages,
   theme,
   error,
+  errorRole,
   inputRef,
   onCodeChange,
   onSubmit,
@@ -79,7 +81,7 @@ export function AccessView({
               </h1>
               <p className={styles.lede}>{messages.lede}</p>
 
-              {hasActiveSession ? (
+              {hasActiveSession && !paused ? (
                 <div className={styles.sessionBox} role="status">
                   <p className={styles.sessionText}>
                     {messages.signedInNotice}
@@ -129,14 +131,17 @@ export function AccessView({
                     spellCheck={false}
                     value={state.code}
                     placeholder={messages.codePlaceholder}
-                    aria-invalid={error ? "true" : undefined}
+                    disabled={paused}
+                    aria-invalid={
+                      error && errorRole === "alert" ? "true" : undefined
+                    }
                     aria-describedby={error ? "access-error" : undefined}
                     onChange={(event) => onCodeChange(event.target.value)}
                   />
                   <button
                     className={readerStyles.submit}
                     type="submit"
-                    disabled={busy}
+                    disabled={busy || paused}
                   >
                     {submitting ? messages.submitting : messages.submit}
                   </button>
@@ -150,7 +155,11 @@ export function AccessView({
                   {statusCopy}
                 </p>
                 {error ? (
-                  <p id="access-error" className={styles.error} role="alert">
+                  <p
+                    id="access-error"
+                    className={styles.error}
+                    role={errorRole}
+                  >
                     {error}
                   </p>
                 ) : null}

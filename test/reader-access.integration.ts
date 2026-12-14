@@ -79,7 +79,9 @@ test("reader invites are hashed, listable without secrets, individually revocabl
     );
     assert.equal(localForced.status, "unauthorized");
 
-    // Revocation takes effect immediately without affecting other invites.
+    // Revocation takes effect immediately without affecting other invites,
+    // and malformed UUIDs return false cleanly instead of throwing Postgres errors.
+    assert.equal(await revokeReaderInvite(prisma, "not-a-uuid"), false);
     assert.equal(await revokeReaderInvite(prisma, first.id), true);
     assert.equal(await revokeReaderInvite(prisma, first.id), false);
 
@@ -277,6 +279,48 @@ test("reader invites are hashed, listable without secrets, individually revocabl
       error: { code: string };
     };
     assert.equal(throttledBody.error.code, "rate_limited");
+
+    // Kill switch (READER_ACCESS_MODE=disabled) refuses POST /api/access with
+    // 503 (JSON) and 303 /access (form) without setting a session cookie.
+    const previousMode = process.env.READER_ACCESS_MODE;
+    try {
+      process.env.READER_ACCESS_MODE = "disabled";
+      const pausedJson = await accessPost(
+        new Request("https://klarantwort.onrender.com/api/access", {
+          method: "POST",
+          headers: {
+            host: "klarantwort.onrender.com",
+            origin: "https://klarantwort.onrender.com",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ code: second.token }),
+        }),
+      );
+      assert.equal(pausedJson.status, 503);
+      assert.equal(pausedJson.headers.get("set-cookie"), null);
+      const pausedBody = (await pausedJson.json()) as {
+        error: { code: string };
+      };
+      assert.equal(pausedBody.error.code, "service_paused");
+
+      const pausedForm = await accessPost(
+        new Request("https://klarantwort.onrender.com/api/access", {
+          method: "POST",
+          headers: {
+            host: "klarantwort.onrender.com",
+            origin: "https://klarantwort.onrender.com",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ code: second.token }),
+        }),
+      );
+      assert.equal(pausedForm.status, 303);
+      assert.equal(pausedForm.headers.get("location"), "/access");
+      assert.equal(pausedForm.headers.get("set-cookie"), null);
+    } finally {
+      if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;
+      else process.env.READER_ACCESS_MODE = previousMode;
+    }
   } finally {
     await prisma.$disconnect();
   }
@@ -437,7 +481,8 @@ test("reader quotas enforce burst limits, per-invite daily overrides, global cap
     });
     assert.equal(bobRow.questionsToday, 2);
 
-    // UTC-day rollover resets both per-invite and global daily counters.
+    // UTC-day rollover resets both per-invite and global daily counters, while
+    // backward clock skew across midnight never resets the newer day to zero.
     const day2 = new Date("2026-12-14T00:00:05.000Z");
     assert.equal(
       (
@@ -449,6 +494,36 @@ test("reader quotas enforce burst limits, per-invite daily overrides, global cap
         })
       ).status,
       "allowed",
+    );
+    // Two-step follow-up admission (`countBurst: false`) consumes the remaining
+    // daily slot without double-counting the burst counter.
+    assert.equal(
+      (
+        await authorizeReaderSession(prisma, aliceHeaders, {
+          consume: "question",
+          countBurst: false,
+          mode: "auto",
+          now: day2,
+          env: concurrentEnv,
+        })
+      ).status,
+      "allowed",
+    );
+    const aliceDay2 = await prisma.readerInvite.findUniqueOrThrow({
+      where: { id: alice.id },
+    });
+    assert.equal(aliceDay2.questionsToday, 2);
+    assert.equal(aliceDay2.requestsInWindow, 1);
+
+    // An earlier timestamp (clock skew back to day1) must NOT reset day2's cap.
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, aliceHeaders, {
+        consume: "question",
+        mode: "auto",
+        now: new Date("2026-12-13T23:59:59.000Z"),
+        env: concurrentEnv,
+      }),
+      { status: "rate_limited", scope: "invite_daily" },
     );
   } finally {
     await prisma.$disconnect();

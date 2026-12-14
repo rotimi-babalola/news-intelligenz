@@ -2,7 +2,7 @@ import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import type { LandingMessages } from "../../../src/i18n";
 import styles from "../reader.module.css";
 import { QuestionTransition } from "./question-transition";
-import { StatusAlert, type AlertAction } from "./status-alert";
+import { StatusAlert, type StatusNotice } from "./status-alert";
 
 type QuestionFormProps = {
   messages: LandingMessages;
@@ -10,15 +10,11 @@ type QuestionFormProps = {
   busy: boolean;
   searching: boolean;
   navigating: boolean;
-  error: string | null;
-  errorAction?: AlertAction;
-  errorRole: "alert" | "status";
-  errorShowRetry: boolean;
+  notice: StatusNotice | null;
   paused: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  onRetry: () => void;
   onCompositionStart: () => void;
   onCompositionEnd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -30,15 +26,11 @@ export function QuestionForm({
   busy,
   searching,
   navigating,
-  error,
-  errorAction,
-  errorRole,
-  errorShowRetry,
+  notice,
   paused,
   inputRef,
   onQuestionChange,
   onSubmit,
-  onRetry,
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
@@ -96,26 +88,7 @@ export function QuestionForm({
       <p className={styles.status} role="status" aria-live="polite">
         {statusCopy}
       </p>
-      {paused ? (
-        <StatusAlert
-          message={messages.errors.service_paused}
-          retryLabel={messages.retry}
-          onRetry={onRetry}
-          disabled
-          showRetry={false}
-          role="status"
-        />
-      ) : error ? (
-        <StatusAlert
-          message={error}
-          retryLabel={messages.retry}
-          onRetry={onRetry}
-          disabled={busy}
-          action={errorAction}
-          showRetry={errorShowRetry}
-          role={errorRole}
-        />
-      ) : null}
+      {notice ? <StatusAlert notice={notice} /> : null}
     </form>
   );
 }

@@ -10,11 +10,13 @@ export function AccessGate({
   initialError,
   initialLocale,
   hasActiveSession,
+  paused = false,
 }: {
   nextPath: string;
   initialError: AccessErrorCode | null;
   initialLocale: Locale;
   hasActiveSession: boolean;
+  paused?: boolean;
 }) {
   return (
     <AccessView
@@ -23,6 +25,7 @@ export function AccessGate({
         initialError,
         initialLocale,
         hasActiveSession,
+        paused,
       })}
     />
   );

@@ -2,20 +2,129 @@ import type { HeaderReader } from "./access-policy";
 
 const THROTTLE_WINDOW_MS = 60_000;
 const MAX_FAILED_UNLOCKS_PER_CLIENT = 10;
-const MAX_FAILED_UNLOCKS_GLOBAL = 30;
+const MAX_DB_MISSES_GLOBAL = 120;
 const MAX_THROTTLE_KEYS = 2_000;
 
 type CounterWindow = { windowStartMs: number; count: number };
 
-const clientWindows = new Map<string, CounterWindow>();
-let globalWindow: CounterWindow = { windowStartMs: 0, count: 0 };
+export type UnlockThrottleLimits = {
+  windowMs?: number;
+  maxPerClient?: number;
+  maxGlobalDbMisses?: number;
+  maxKeys?: number;
+};
 
-function isWindowExpired(window: CounterWindow, nowMs: number): boolean {
-  return nowMs - window.windowStartMs >= THROTTLE_WINDOW_MS;
+export type UnlockThrottle = {
+  isThrottled(
+    clientKey: string,
+    options?: { nowMs?: number; checkGlobal?: boolean },
+  ): boolean;
+  recordFailure(
+    clientKey: string,
+    options?: { nowMs?: number; dbChecked?: boolean },
+  ): boolean;
+  clear(clientKey: string): void;
+};
+
+function isWindowExpired(
+  window: CounterWindow,
+  nowMs: number,
+  windowMs: number,
+): boolean {
+  return nowMs - window.windowStartMs >= windowMs;
 }
 
+export function createUnlockThrottle(
+  limits: UnlockThrottleLimits = {},
+): UnlockThrottle {
+  const windowMs = limits.windowMs ?? THROTTLE_WINDOW_MS;
+  const maxPerClient = limits.maxPerClient ?? MAX_FAILED_UNLOCKS_PER_CLIENT;
+  const maxGlobalDbMisses = limits.maxGlobalDbMisses ?? MAX_DB_MISSES_GLOBAL;
+  const maxKeys = limits.maxKeys ?? MAX_THROTTLE_KEYS;
+
+  const clientWindows = new Map<string, CounterWindow>();
+  let globalDbMissWindow: CounterWindow = { windowStartMs: 0, count: 0 };
+
+  function evictIfNeeded(nowMs: number) {
+    if (clientWindows.size < maxKeys) return;
+    for (const [key, entry] of clientWindows) {
+      if (isWindowExpired(entry, nowMs, windowMs)) clientWindows.delete(key);
+    }
+    // Evict only the oldest entry (FIFO) so an attacker flooding distinct keys
+    // cannot wipe all active per-client rate limits at once.
+    while (clientWindows.size >= maxKeys) {
+      const oldest = clientWindows.keys().next().value;
+      if (oldest === undefined) break;
+      clientWindows.delete(oldest);
+    }
+  }
+
+  return {
+    isThrottled(
+      clientKey: string,
+      {
+        nowMs = Date.now(),
+        checkGlobal = false,
+      }: { nowMs?: number; checkGlobal?: boolean } = {},
+    ): boolean {
+      const entry = clientWindows.get(clientKey);
+      if (entry) {
+        if (isWindowExpired(entry, nowMs, windowMs)) {
+          clientWindows.delete(clientKey);
+        } else if (entry.count >= maxPerClient) {
+          return true;
+        }
+      }
+      if (
+        checkGlobal &&
+        !isWindowExpired(globalDbMissWindow, nowMs, windowMs) &&
+        globalDbMissWindow.count >= maxGlobalDbMisses
+      ) {
+        return true;
+      }
+      return false;
+    },
+
+    recordFailure(
+      clientKey: string,
+      {
+        nowMs = Date.now(),
+        dbChecked = false,
+      }: { nowMs?: number; dbChecked?: boolean } = {},
+    ): boolean {
+      if (dbChecked) {
+        if (isWindowExpired(globalDbMissWindow, nowMs, windowMs)) {
+          globalDbMissWindow = { windowStartMs: nowMs, count: 1 };
+        } else {
+          globalDbMissWindow.count += 1;
+        }
+      }
+
+      const existing = clientWindows.get(clientKey);
+      if (!existing || isWindowExpired(existing, nowMs, windowMs)) {
+        if (existing) clientWindows.delete(clientKey);
+        evictIfNeeded(nowMs);
+        clientWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
+      } else {
+        existing.count += 1;
+      }
+
+      return (
+        (clientWindows.get(clientKey)?.count ?? 0) >= maxPerClient ||
+        (dbChecked && globalDbMissWindow.count >= maxGlobalDbMisses)
+      );
+    },
+
+    clear(clientKey: string): void {
+      clientWindows.delete(clientKey);
+    },
+  };
+}
+
+const defaultThrottle = createUnlockThrottle();
+
 // Use the rightmost X-Forwarded-For entry (appended by the trusted reverse proxy)
-// rather than the client-spoofable leftmost value, backed by a global ceiling.
+// rather than the client-spoofable leftmost value.
 export function unlockClientKey(headers: HeaderReader): string {
   const forwarded = headers
     .get("x-forwarded-for")
@@ -29,53 +138,18 @@ export function unlockClientKey(headers: HeaderReader): string {
 
 export function isUnlockThrottled(
   clientKey: string,
-  nowMs = Date.now(),
+  options?: { nowMs?: number; checkGlobal?: boolean },
 ): boolean {
-  if (
-    !isWindowExpired(globalWindow, nowMs) &&
-    globalWindow.count >= MAX_FAILED_UNLOCKS_GLOBAL
-  ) {
-    return true;
-  }
-  const entry = clientWindows.get(clientKey);
-  if (!entry) return false;
-  if (isWindowExpired(entry, nowMs)) {
-    clientWindows.delete(clientKey);
-    return false;
-  }
-  return entry.count >= MAX_FAILED_UNLOCKS_PER_CLIENT;
+  return defaultThrottle.isThrottled(clientKey, options);
 }
 
 export function recordFailedUnlock(
   clientKey: string,
-  nowMs = Date.now(),
+  options?: { nowMs?: number; dbChecked?: boolean },
 ): boolean {
-  if (isWindowExpired(globalWindow, nowMs)) {
-    globalWindow = { windowStartMs: nowMs, count: 1 };
-  } else {
-    globalWindow.count += 1;
-  }
-
-  if (clientWindows.size >= MAX_THROTTLE_KEYS) {
-    for (const [key, entry] of clientWindows) {
-      if (isWindowExpired(entry, nowMs)) clientWindows.delete(key);
-    }
-    if (clientWindows.size >= MAX_THROTTLE_KEYS) clientWindows.clear();
-  }
-
-  const entry = clientWindows.get(clientKey);
-  if (!entry || isWindowExpired(entry, nowMs)) {
-    clientWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
-  } else {
-    entry.count += 1;
-  }
-
-  return (
-    globalWindow.count >= MAX_FAILED_UNLOCKS_GLOBAL ||
-    (clientWindows.get(clientKey)?.count ?? 0) >= MAX_FAILED_UNLOCKS_PER_CLIENT
-  );
+  return defaultThrottle.recordFailure(clientKey, options);
 }
 
 export function clearFailedUnlock(clientKey: string): void {
-  clientWindows.delete(clientKey);
+  defaultThrottle.clear(clientKey);
 }

@@ -55,11 +55,15 @@ export async function POST(request: Request) {
   try {
     const client = database();
     prisma = client;
-    const session = await authorizeReaderSession(client, request.headers, {
-      consume: "question",
+    // When forcePinned is unset, selectForFollowUp may return a switch prompt
+    // without generating a brief; admit with "burst" first (still refusing
+    // embeddings once daily caps are exhausted) and consume a daily question
+    // slot only once generation is actually proceeding.
+    const preDecision = await authorizeReaderSession(client, request.headers, {
+      consume: forcePinned ? "question" : "burst",
     });
-    const refusal = readerAccessRefusalResponse(session);
-    if (refusal) return refusal;
+    const preRefusal = readerAccessRefusalResponse(preDecision);
+    if (preRefusal) return preRefusal;
 
     const decision = await selectForFollowUp(client, {
       question,
@@ -78,6 +82,16 @@ export async function POST(request: Request) {
         kind: "switch",
         candidate: decision.candidate,
       });
+
+    if (!forcePinned) {
+      const spendDecision = await authorizeReaderSession(
+        client,
+        request.headers,
+        { consume: "question", countBurst: false },
+      );
+      const spendRefusal = readerAccessRefusalResponse(spendDecision);
+      if (spendRefusal) return spendRefusal;
+    }
 
     const answer = await answerProceedings(client, {
       question,

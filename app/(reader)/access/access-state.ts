@@ -1,5 +1,5 @@
 export type AccessErrorCode =
-  "empty" | "invalid" | "rate_limited" | "unavailable";
+  "empty" | "invalid" | "rate_limited" | "service_paused" | "unavailable";
 
 export type AccessState =
   | { status: "idle"; code: string; error: AccessErrorCode | null }
@@ -29,6 +29,7 @@ export function parseInitialAccessError(
 export function toAccessErrorCode(code: string | undefined): AccessErrorCode {
   if (code === "invalid_invite") return "invalid";
   if (code === "rate_limited") return "rate_limited";
+  if (code === "service_paused") return "service_paused";
   return "unavailable";
 }
 

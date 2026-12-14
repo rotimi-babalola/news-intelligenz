@@ -383,6 +383,7 @@
       "empty": "Enter your invite code first.",
       "invalid": "That invite code is not valid. Check the code or ask the organiser for a new one.",
       "rate_limited": "Too many invalid attempts. Please wait a minute and try again.",
+      "service_paused": "Klarantwort is temporarily paused for this preview. Cited /source pages remain available.",
       "unavailable": "Invite verification is unavailable right now. Try again."
     },
     "footer": "Answers grounded in official DIP records."

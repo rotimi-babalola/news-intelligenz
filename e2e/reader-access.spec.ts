@@ -255,6 +255,24 @@ test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /source routes 
       "Klarantwort is temporarily paused for this preview.",
     );
 
+    await page.goto(`${pausedServer.baseUrl}/access`);
+    await expect(page.locator('#access-error[role="status"]')).toContainText(
+      "Klarantwort is temporarily paused for this preview.",
+    );
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+
+    const accessApiResponse = await page.request.post(
+      `${pausedServer.baseUrl}/api/access`,
+      {
+        headers: {
+          origin: pausedServer.baseUrl,
+          "content-type": "application/json",
+        },
+        data: { code: "a".repeat(43) },
+      },
+    );
+    expect(accessApiResponse.status()).toBe(503);
+
     const apiResponse = await page.request.post(
       `${pausedServer.baseUrl}/api/select`,
       {

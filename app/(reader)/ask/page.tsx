@@ -10,8 +10,14 @@ import {
   messages as catalog,
   type Locale,
 } from "../../../src/i18n";
-import { checkReaderPageAccess } from "../../../src/reader/access";
-import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
+import {
+  checkReaderPageAccess,
+  type ReaderAccessDecision,
+} from "../../../src/reader/access";
+import {
+  buildAccessRedirectPath,
+  evaluatePreDbAccess,
+} from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
@@ -45,15 +51,17 @@ async function resolveSelection({
   language,
   ids,
   all,
+  prisma: sharedPrisma,
 }: {
   question: string;
   language: Locale;
   ids: string[];
   all: boolean;
+  prisma?: ReturnType<typeof database>;
 }): Promise<AskSelection> {
-  let prisma: ReturnType<typeof database> | undefined;
+  let prisma = sharedPrisma;
   try {
-    prisma = database();
+    prisma ??= database();
     return await selectForAnswer(prisma, {
       question,
       language,
@@ -115,9 +123,28 @@ export default async function AskPage({
     Boolean(question) &&
     question.length <= MAX_BRIEF_QUESTION_LENGTH &&
     mayGenerateAnswer(requestHeaders);
-  const access = await checkReaderPageAccess(requestHeaders, {
-    consume: willSpend ? "question" : "none",
-  });
+
+  const pre = evaluatePreDbAccess(requestHeaders);
+  let sharedPrisma: ReturnType<typeof database> | undefined;
+  let access: ReaderAccessDecision;
+  if (pre.status === "verify_cookie") {
+    sharedPrisma = database();
+    try {
+      access = await checkReaderPageAccess(requestHeaders, {
+        consume: willSpend ? "question" : "none",
+        prisma: sharedPrisma,
+      });
+    } catch (cause) {
+      await sharedPrisma.$disconnect();
+      throw cause;
+    }
+    if (!willSpend || access.status !== "allowed") {
+      await sharedPrisma.$disconnect();
+      sharedPrisma = undefined;
+    }
+  } else {
+    access = pre;
+  }
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";
     redirect(buildAccessRedirectPath("/ask", currentSearch));
@@ -224,7 +251,13 @@ export default async function AskPage({
   // body behind keyed Suspense boundaries so language switches and "Show all"
   // transitions show the skeleton immediately instead of freezing the old view.
   const selectionKey = `${language}:${question}:${all ? "1" : "0"}:${ids.join(",")}`;
-  const selectionPromise = resolveSelection({ question, language, ids, all });
+  const selectionPromise = resolveSelection({
+    question,
+    language,
+    ids,
+    all,
+    prisma: sharedPrisma,
+  });
 
   return (
     <AskView

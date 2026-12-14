@@ -383,6 +383,7 @@
       "empty": "Geben Sie zuerst Ihren Einladungscode ein.",
       "invalid": "Dieser Einladungscode ist nicht gültig. Prüfen Sie den Code oder fragen Sie nach einem neuen.",
       "rate_limited": "Zu viele ungültige Versuche. Bitte warten Sie eine Minute und versuchen Sie es erneut.",
+      "service_paused": "Klarantwort ist für diese Vorschau vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
       "unavailable": "Die Code-Prüfung ist gerade nicht erreichbar. Versuchen Sie es erneut."
     },
     "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."

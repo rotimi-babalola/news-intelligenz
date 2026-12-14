@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { plural, type AskMessages, type Locale } from "../../../src/i18n";
+import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
 import type { SourceLinkContext } from "../../../src/reader/source-context";
 import styles from "./ask.module.css";
 import { FollowUpForm } from "./follow-up-form";
@@ -49,6 +50,18 @@ function PinnedFollowUpThread({
     state.activity.status === "idle" && state.activity.failed !== undefined;
   const calmError = error !== null && isCalmFollowUpNotice(error);
   const showRetryButton = canRetry && !calmError && error !== "unauthorized";
+  const accessHref = (() => {
+    if (!sourceContext?.question) return "/access";
+    const params = new URLSearchParams({
+      q: sourceContext.question,
+      l: sourceContext.language,
+    });
+    if (sourceContext.all) params.set("a", "1");
+    for (const id of sourceContext.proceedingApiIds ?? []) {
+      params.append("p", id);
+    }
+    return buildAccessRedirectPath("/ask", `?${params.toString()}`);
+  })();
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -131,7 +144,7 @@ function PinnedFollowUpThread({
         >
           <p>{messages.followUp.errors[error]}</p>
           {error === "unauthorized" ? (
-            <Link className={styles.followUpRetry} href="/access">
+            <Link className={styles.followUpRetry} href={accessHref}>
               {messages.followUp.accessLink}
             </Link>
           ) : showRetryButton ? (

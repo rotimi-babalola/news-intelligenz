@@ -11,6 +11,10 @@ export function Landing({
   paused?: boolean;
 }) {
   return (
-    <LandingView {...useLanding()} showSignOut={showSignOut} paused={paused} />
+    <LandingView
+      {...useLanding({ paused })}
+      showSignOut={showSignOut}
+      paused={paused}
+    />
   );
 }

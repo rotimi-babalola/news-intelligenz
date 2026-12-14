@@ -184,19 +184,58 @@ test("reader app routes redirect unauthenticated page requests to /access and re
   );
   assert.equal(home.headers.get("x-robots-tag"), "noindex, nofollow");
 
-  // Spoofing X-Forwarded-Host to localhost cannot bypass the non-local gate.
-  const spoofed = proxy(
-    new NextRequest("http://reader.example.org/", {
+  // Spoofing X-Forwarded-Host to localhost or an attacker host cannot bypass
+  // the gate, hijack the redirect origin, or crash middleware with Invalid URL.
+  for (const forwardedHost of [
+    "localhost:3000",
+    "evil.example",
+    "bad host/with spaces",
+  ]) {
+    const spoofed = proxy(
+      new NextRequest("http://reader.example.org/", {
+        headers: {
+          host: "reader.example.org",
+          "x-forwarded-host": forwardedHost,
+        },
+      }),
+    );
+    assert.equal(spoofed.status, 302, forwardedHost);
+    assert.equal(
+      spoofed.headers.get("location"),
+      "http://reader.example.org/access",
+      forwardedHost,
+    );
+  }
+
+  // Malformed X-Forwarded-Host even on an internal bind host never crashes.
+  const malformedForwarded = proxy(
+    new NextRequest("http://0.0.0.0:10000/", {
       headers: {
-        host: "reader.example.org",
-        "x-forwarded-host": "localhost:3000",
+        host: "0.0.0.0:10000",
+        "x-forwarded-host": "evil.example/phish?x=1",
       },
     }),
   );
-  assert.equal(spoofed.status, 302);
-  assert.equal(new URL(spoofed.headers.get("location")!).pathname, "/access");
+  assert.equal(malformedForwarded.status, 302);
+  assert.equal(
+    malformedForwarded.headers.get("location"),
+    "http://0.0.0.0:10000/access",
+  );
 
-  // Reverse-proxied HTTPS request redirects to the public HTTPS origin.
+  // Missing Host header fails closed on both operator and reader routes.
+  const noHostOperator = proxy(
+    new NextRequest("http://reader.example.org/api/collect"),
+  );
+  assert.equal(noHostOperator.status, 403);
+  const noHostReader = proxy(new NextRequest("http://reader.example.org/"));
+  assert.equal(noHostReader.status, 302);
+  assert.equal(
+    noHostReader.headers.get("location"),
+    "http://reader.example.org/access",
+  );
+
+  // Reverse-proxied HTTPS request on internal bind address redirects to the
+  // validated public HTTPS origin and preserves the /ask target.
   const proxiedAsk = proxy(
     new NextRequest("http://0.0.0.0:10000/ask?q=grid+charges&l=en", {
       headers: {

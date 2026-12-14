@@ -12,16 +12,12 @@ export function LandingView({
   messages,
   disclaimer,
   theme,
-  error,
-  errorAction,
-  errorRole,
-  errorShowRetry,
+  notice,
   showSignOut,
   paused,
   inputRef,
   onQuestionChange,
   onSubmit,
-  onRetry,
   onExample,
   onLanguageChange,
   onThemeChange,
@@ -98,15 +94,11 @@ export function LandingView({
               busy={busy}
               searching={searching}
               navigating={navigating}
-              error={error}
-              errorAction={errorAction}
-              errorRole={errorRole}
-              errorShowRetry={errorShowRetry}
+              notice={notice}
               paused={paused}
               inputRef={inputRef}
               onQuestionChange={onQuestionChange}
               onSubmit={onSubmit}
-              onRetry={onRetry}
               onCompositionStart={onCompositionStart}
               onCompositionEnd={onCompositionEnd}
               onKeyDown={onKeyDown}

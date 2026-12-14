@@ -68,5 +68,6 @@ test("access state supports sign-out lifecycle and maps server error codes safel
   assert.equal(parseInitialAccessError("other"), null);
   assert.equal(toAccessErrorCode("invalid_invite"), "invalid");
   assert.equal(toAccessErrorCode("rate_limited"), "rate_limited");
+  assert.equal(toAccessErrorCode("service_paused"), "service_paused");
   assert.equal(toAccessErrorCode("unknown"), "unavailable");
 });

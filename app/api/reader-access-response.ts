@@ -1,49 +1,26 @@
 import type { ReaderAccessDecision } from "../../src/reader/access";
 import {
-  hasInviteCookieShape,
+  evaluatePreDbAccess,
   isSameOriginRequest,
-  readAccessMode,
-  requiresReaderInvite,
+  readerAccessErrorJson,
+  type ReaderAccessErrorCode,
 } from "../../src/reader/access-policy";
+
+export function readerAccessErrorResponse(
+  code: ReaderAccessErrorCode,
+): Response {
+  const { body, status } = readerAccessErrorJson(code);
+  return Response.json(body, { status });
+}
 
 // Fast pre-DB request gate shared across reader JSON API routes.
 export function preflightReaderApiRequest(request: Request): Response | null {
   if (!isSameOriginRequest(request)) {
-    return Response.json(
-      {
-        error: {
-          code: "forbidden",
-          message: "Same-origin request required.",
-        },
-      },
-      { status: 403 },
-    );
+    return readerAccessErrorResponse("forbidden");
   }
-  const mode = readAccessMode();
-  if (mode === "disabled") {
-    return Response.json(
-      {
-        error: {
-          code: "service_paused",
-          message: "Klarantwort is temporarily paused.",
-        },
-      },
-      { status: 503 },
-    );
-  }
-  if (
-    requiresReaderInvite(request.headers, mode) &&
-    !hasInviteCookieShape(request.headers)
-  ) {
-    return Response.json(
-      {
-        error: {
-          code: "unauthorized",
-          message: "An active invite is required.",
-        },
-      },
-      { status: 401 },
-    );
+  const pre = evaluatePreDbAccess(request.headers);
+  if (pre.status === "service_paused" || pre.status === "unauthorized") {
+    return readerAccessErrorResponse(pre.status);
   }
   return null;
 }
@@ -52,35 +29,5 @@ export function readerAccessRefusalResponse(
   decision: ReaderAccessDecision,
 ): Response | null {
   if (decision.status === "allowed") return null;
-  if (decision.status === "service_paused") {
-    return Response.json(
-      {
-        error: {
-          code: "service_paused",
-          message: "Klarantwort is temporarily paused.",
-        },
-      },
-      { status: 503 },
-    );
-  }
-  if (decision.status === "rate_limited") {
-    return Response.json(
-      {
-        error: {
-          code: "rate_limited",
-          message: "The preview question limit has been reached for now.",
-        },
-      },
-      { status: 429 },
-    );
-  }
-  return Response.json(
-    {
-      error: {
-        code: "unauthorized",
-        message: "An active invite is required.",
-      },
-    },
-    { status: 401 },
-  );
+  return readerAccessErrorResponse(decision.status);
 }

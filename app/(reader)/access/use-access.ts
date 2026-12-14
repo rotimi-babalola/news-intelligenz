@@ -27,10 +27,12 @@ export type AccessController = {
   state: AccessState;
   nextPath: string;
   hasActiveSession: boolean;
+  paused: boolean;
   language: Locale;
   messages: AccessMessages;
   theme: Theme;
   error: string | null;
+  errorRole: "alert" | "status";
   inputRef: RefObject<HTMLInputElement | null>;
   onCodeChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -48,11 +50,13 @@ export function useAccess({
   initialError,
   initialLocale,
   hasActiveSession,
+  paused = false,
 }: {
   nextPath: string;
   initialError: AccessErrorCode | null;
   initialLocale: Locale;
   hasActiveSession: boolean;
+  paused?: boolean;
 }): AccessController {
   const { language, chooseLanguage } = useLanguage(initialLocale);
   const { theme, chooseTheme } = useTheme();
@@ -139,21 +143,27 @@ export function useAccess({
   }
 
   const copy = catalog[language].access;
-  const errorCode = state.status === "idle" ? state.error : null;
+  const errorCode = paused
+    ? "service_paused"
+    : state.status === "idle"
+      ? state.error
+      : null;
 
   return {
     state,
     nextPath,
     hasActiveSession,
+    paused,
     language,
     messages: copy,
     theme,
     error: errorCode ? copy.errors[errorCode] : null,
+    errorRole: errorCode === "service_paused" ? "status" : "alert",
     inputRef,
     onCodeChange: (value) => dispatch({ type: "codeChanged", value }),
     onSubmit: (event) => {
       event.preventDefault();
-      if (state.status !== "idle") return;
+      if (paused || state.status !== "idle") return;
       if (!state.code.trim()) {
         dispatch({ type: "submitStarted" });
         inputRef.current?.focus();
