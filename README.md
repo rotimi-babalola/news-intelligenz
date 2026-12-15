@@ -213,9 +213,9 @@ HTTP 400 with the details, while collection failures surface as HTTP 500.
 Each run appears alongside the others and remains in PostgreSQL. `pnpm status:collection`
 prints run and job counts plus exhausted jobs; all records remain inspectable in
 Prisma Studio. Extracted article text is
-versioned; feed descriptions are never retained. The app is bound to `127.0.0.1` and refuses
-non-local hosts; deployed
-authentication and hosting belong to later tickets.
+versioned; feed descriptions are never retained. Operator and legacy news routes
+stay restricted to loopback hosts; invited reader deployment is documented in
+[Private preview deployment (Render)](#private-preview-deployment-render).
 
 `pnpm start` (and `pnpm dev`) applies the Prisma migrations
 automatically. Use `pnpm db:migrate` to apply them separately. `pnpm start`

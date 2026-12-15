@@ -35,7 +35,6 @@ RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 FROM base AS runner
 
 ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
     PORT=3000
 
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules

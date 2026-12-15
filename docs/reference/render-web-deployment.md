@@ -47,14 +47,10 @@ for full defaults and descriptions.
   `-pooler`).
 - Do **not** set `DATABASE_URL_UNPOOLED` on the web service; migrations run via
   GitHub Actions.
-
-### Cloudflare R2 archive
-
-- `R2_ENDPOINT` — S3 API endpoint for the production bucket (EU buckets use
-  `https://<account-id>.eu.r2.cloudflarestorage.com`).
-- `R2_BUCKET` — production bucket name.
-- `R2_ACCESS_KEY_ID` — bucket-scoped access key ID.
-- `R2_SECRET_ACCESS_KEY` — matching secret access key.
+- Do **not** set Cloudflare R2 credentials (`R2_*`) on the web service; R2 is
+  used only by the Render cron document worker (`Dockerfile.cron`), while reader
+  and `/source/*` routes read extracted text and official `pdf_url` links from
+  PostgreSQL.
 
 ### Embedding and explainer providers
 
@@ -127,7 +123,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$URL/admin"                # 403
 curl -sS -X POST -o /dev/null -w '%{http_code}\n' "$URL/api/collect"  # 403
 ```
 
-To verify the container locally without `DATABASE_URL_UNPOOLED`:
+To verify the container locally without `DATABASE_URL_UNPOOLED` (the
+placeholder `127.0.0.1` `DATABASE_URL` below exercises the pre-DB smoke checks;
+pass a container-reachable PostgreSQL URL such as `host.docker.internal` if you
+also want to unlock an invite inside the container):
 
 ```sh
 docker build -f Dockerfile.web -t klarantwort-web:local .
