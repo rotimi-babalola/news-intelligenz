@@ -213,14 +213,15 @@ HTTP 400 with the details, while collection failures surface as HTTP 500.
 Each run appears alongside the others and remains in PostgreSQL. `pnpm status:collection`
 prints run and job counts plus exhausted jobs; all records remain inspectable in
 Prisma Studio. Extracted article text is
-versioned; feed descriptions are never retained. The app is bound to `127.0.0.1` and refuses
-non-local hosts; deployed
-authentication and hosting belong to later tickets.
+versioned; feed descriptions are never retained. Operator and legacy news routes
+stay restricted to loopback hosts; invited reader deployment is documented in
+[Private preview deployment (Render)](#private-preview-deployment-render).
 
 `pnpm start` (and `pnpm dev`) applies the Prisma migrations
-automatically. Use `pnpm db:migrate` to apply them separately. `DATABASE_URL`
-and `PORT` can be set in `.env` or the environment. The Compose credentials are
-local development defaults.
+automatically. Use `pnpm db:migrate` to apply them separately. `pnpm start`
+defaults to binding `127.0.0.1:3000` so local operator routes stay loopback-only,
+and honors `HOST` and `PORT` (along with `DATABASE_URL`) from `.env` or the
+environment. The Compose credentials are local development defaults.
 
 ```sh
 # Replay: returns the stored result without changing rows
@@ -356,7 +357,24 @@ Phase 1 acceptance is the [DIP verification criteria](docs/architecture/dip-desi
 plus seven consecutive scheduled DIP runs once scheduling exists. The original
 RSS/search sample and contribution metrics are superseded.
 
+## Private preview deployment (Render)
+
+To deploy Klarantwort's web app for invited readers on Render (Docker runtime,
+[`Dockerfile.web`](Dockerfile.web), `/access` health check, pooled Neon
+`DATABASE_URL`, and `pnpm reader:invites`), run the interactive setup wizard:
+
+```sh
+./scripts/setup-render-web.sh
+```
+
+See the [Render Web Service deployment guide](docs/reference/render-web-deployment.md)
+for the complete service settings, required environment variables, invite
+management commands, and the `READER_ACCESS_MODE=disabled` kill switch.
+
 ## Documentation
+
+- [Render Web Service deployment](docs/reference/render-web-deployment.md) — Docker
+  web build, Render settings, friend invites, kill switch, and setup wizard.
 
 - [Current architecture](docs/architecture/phase-1-architecture.md) — DIP collection,
   processing, reliability, and acceptance.

@@ -7,3 +7,6 @@ dist
 src/generated
 coverage
 .neon
+.pnpm-store
+test-results
+playwright-report
