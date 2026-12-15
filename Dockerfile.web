@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-bookworm-slim AS base
+
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+
+FROM base AS pnpm-base
+
+RUN npm install --global pnpm@10.18.3
+
+FROM pnpm-base AS deps
+
+COPY package.json pnpm-lock.yaml prisma.config.ts ./
+COPY prisma ./prisma
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/news \
+    pnpm install --frozen-lockfile
+
+FROM deps AS builder
+
+COPY next.config.ts postcss.config.mjs tsconfig.json ./
+COPY app ./app
+COPY src ./src
+COPY fixtures ./fixtures
+COPY proxy.ts ./
+
+RUN DATABASE_URL=postgresql://build:build@127.0.0.1:5432/news \
+    pnpm build
+
+FROM pnpm-base AS prod-deps
+
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts
+
+FROM base AS runner
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000
+
+COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/package.json ./package.json
+COPY --from=builder --chown=node:node /app/next.config.ts ./next.config.ts
+COPY --from=builder --chown=node:node /app/.next ./.next
+
+USER node
+EXPOSE 3000
+
+# Bind 0.0.0.0 and honor Render's PORT without running migrations on boot;
+# production schema migrations run via .github/workflows/migrate.yml.
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]

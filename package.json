@@ -14,7 +14,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:reset": "sh scripts/reset-db.sh",
     "dev": "pnpm db:migrate && next dev -H 127.0.0.1",
-    "start": "pnpm db:migrate && next start -H 127.0.0.1",
+    "start": "pnpm db:migrate && node --env-file-if-exists=.env scripts/start-web.mjs",
     "studio": "prisma studio",
     "test": "pnpm build:test && node --test dist/test/*.test.js",
     "test:brief": "pnpm build:collect && node --env-file-if-exists=.env dist/scripts/test-brief.js",

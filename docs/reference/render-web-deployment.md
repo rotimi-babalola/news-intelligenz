@@ -1,0 +1,150 @@
+# Render Web Service deployment (private preview)
+
+Klarantwort deploys to Render as a **Docker Web Service** using
+[`Dockerfile.web`](../../Dockerfile.web), alongside the existing Render cron
+jobs ([`Dockerfile.cron`](../../Dockerfile.cron)), Neon Postgres, and
+Cloudflare R2.
+
+Schema migrations stay in
+[`.github/workflows/migrate.yml`](../../.github/workflows/migrate.yml) using
+Neon's direct connection string (`PRODUCTION_DATABASE_URL_UNPOOLED`). The web
+container starts Next.js directly without running `prisma migrate deploy` on
+boot and omits Python/PyMuPDF.
+
+## Interactive setup wizard
+
+Run the interactive bash wizard from the repository root to walk stage by stage
+through Render creation, secret entry, live smoke checks, and issuing the first
+friend invite:
+
+```sh
+./scripts/setup-render-web.sh
+```
+
+The wizard opens the Render dashboard, never echoes secrets or overwrites your
+local `.env`, checks `/access`, `/`, and operator route blocks on your deployed
+URL, and offers to issue your first invite via `pnpm reader:invites`.
+
+## Manual Render Web Service settings
+
+| Setting            | Value                                                                            |
+| ------------------ | -------------------------------------------------------------------------------- |
+| Repository         | `rotimi-babalola/news-intelligenz` (branch `main`)                               |
+| Language / Runtime | **Docker**                                                                       |
+| Dockerfile Path    | `./Dockerfile.web`                                                               |
+| Docker Command     | _(leave empty — container starts `next start -H 0.0.0.0` on Render's `PORT`)_    |
+| Health Check Path  | `/access` (`GET` and `HEAD` return HTTP `200` with zero database or model spend) |
+
+## Required runtime environment variables
+
+Configure these in the Render Web Service **Environment** tab (never as Docker
+build arguments or committed files). See [`.env.example`](../../.env.example)
+for full defaults and descriptions.
+
+### Database
+
+- `DATABASE_URL` — Neon **pooled** connection string (hostname includes
+  `-pooler`).
+- Do **not** set `DATABASE_URL_UNPOOLED` on the web service; migrations run via
+  GitHub Actions.
+
+### Cloudflare R2 archive
+
+- `R2_ENDPOINT` — S3 API endpoint for the production bucket (EU buckets use
+  `https://<account-id>.eu.r2.cloudflarestorage.com`).
+- `R2_BUCKET` — production bucket name.
+- `R2_ACCESS_KEY_ID` — bucket-scoped access key ID.
+- `R2_SECRET_ACCESS_KEY` — matching secret access key.
+
+### Embedding and explainer providers
+
+- `EMBEDDING_API_FORMAT` — default `openai` (must match the indexed corpus).
+- `EMBEDDING_MODEL` — default `text-embedding-3-small`.
+- `EMBEDDING_API_KEY` (or `OPENAI_API_KEY` for the default OpenAI endpoint).
+- Optional: `EMBEDDING_BASE_URL`, `EMBEDDING_INDEX_ID`.
+- `EXPLAIN_MODEL`, `EXPLAIN_BASE_URL`, `EXPLAIN_API_KEY`, and optional
+  `EXPLAIN_FAST_MODEL`.
+
+### Private preview access and usage limits
+
+| Variable                        | Recommended Render value | Purpose                                                                 |
+| ------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| `READER_ACCESS_MODE`            | `invite`                 | Enforces invite sessions everywhere (`auto` locally, `disabled` pauses) |
+| `READER_DEFAULT_DAILY_LIMIT`    | `30`                     | Default UTC-day question cap per invite                                 |
+| `READER_GLOBAL_DAILY_LIMIT`     | `150`                    | Cross-instance UTC-day question cap across all invites                  |
+| `READER_BURST_LIMIT_PER_MINUTE` | `10`                     | Rolling 60-second request cap per invite on reader API routes           |
+| `READER_PUBLIC_ORIGIN`          | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy   |
+
+`HOST` defaults to `127.0.0.1` for local `pnpm start` so loopback security is
+unchanged locally; `Dockerfile.web` binds `0.0.0.0` on Render's `PORT`
+directly.
+
+## Managing friend invites
+
+Run `pnpm reader:invites` locally against the production pooled `DATABASE_URL`
+(separate from `pnpm mcp:invites`). Only SHA-256 hashes are stored in
+PostgreSQL; the plaintext code is printed once.
+
+```sh
+# Issue a named invite (optional --limit overrides READER_DEFAULT_DAILY_LIMIT)
+DATABASE_URL="<neon-pooled-url>" pnpm reader:invites issue "Alice"
+DATABASE_URL="<neon-pooled-url>" pnpm reader:invites issue "Bob" --limit 50
+
+# List invites and current UTC-day usage (never prints codes or hashes)
+DATABASE_URL="<neon-pooled-url>" pnpm reader:invites list
+
+# Revoke an invite immediately
+DATABASE_URL="<neon-pooled-url>" pnpm reader:invites revoke <invite-uuid>
+```
+
+Share issued codes over a private channel and keep them out of shell history,
+logs, and Git.
+
+## Instant kill switch
+
+To pause private-preview access immediately with zero database or model spend:
+
+1. Open the Render Web Service **Environment** tab.
+2. Set `READER_ACCESS_MODE=disabled` and save/deploy.
+
+All reader routes (`/`, `/ask`, `/api/select`, `/api/ask`, `/api/ask/follow-up`)
+immediately return the paused state (`503` on API routes, calm localized notice
+on pages), while `/access` keeps returning HTTP `200` for health checks and
+cited `/source/*` pages remain readable. Change `READER_ACCESS_MODE` back to
+`invite` to resume.
+
+## Smoke checks
+
+After deploying to Render:
+
+```sh
+URL="https://<your-service>.onrender.com"
+
+curl -fsS -o /dev/null -w '%{http_code}\n' "$URL/access"              # 200
+curl -fsS --head -o /dev/null -w '%{http_code}\n' "$URL/access"       # 200
+curl -sS -D - -o /dev/null "$URL/"                                    # 302 -> /access
+curl -sS -o /dev/null -w '%{http_code}\n' "$URL/admin"                # 403
+curl -sS -X POST -o /dev/null -w '%{http_code}\n' "$URL/api/collect"  # 403
+```
+
+To verify the container locally without `DATABASE_URL_UNPOOLED`:
+
+```sh
+docker build -f Dockerfile.web -t klarantwort-web:local .
+docker run --rm -p 10000:10000 \
+  -e PORT=10000 \
+  -e DATABASE_URL=postgresql://local:local@127.0.0.1:55432/news \
+  -e READER_ACCESS_MODE=auto \
+  klarantwort-web:local
+```
+
+When probing the local container on `127.0.0.1:10000`, pass a non-local `Host`
+header so the request gate exercises its deployed-host rules:
+
+```sh
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:10000/access                                       # 200
+curl -fsS --head -o /dev/null -w '%{http_code}\n' http://127.0.0.1:10000/access                                # 200
+curl -sS -D - -o /dev/null -H 'Host: preview.example.com' http://127.0.0.1:10000/                              # 302 -> /access
+curl -sS -o /dev/null -w '%{http_code}\n' -H 'Host: preview.example.com' http://127.0.0.1:10000/admin          # 403
+curl -sS -X POST -o /dev/null -w '%{http_code}\n' -H 'Host: preview.example.com' http://127.0.0.1:10000/api/collect # 403
+```
