@@ -29,11 +29,12 @@ test("Section 01 shows condensed summary collapsed by default and expands matche
   await expect(toggle).toContainText("View matched proceedings (3)");
 });
 
-test("Section 01 inline disclosure works without JavaScript", async ({
-  browser,
+test("Section 01 inline disclosure works without client JavaScript hydration", async ({
+  page,
 }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false });
-  const page = await context.newPage();
+  // Block every client script bundle so React never hydrates the page while
+  // still allowing Next.js's SSR stream to flush the fixture route shell.
+  await page.route("**/*.js", (route) => route.abort());
 
   await page.goto("/ask/fixtures/multi");
 
@@ -42,11 +43,17 @@ test("Section 01 inline disclosure works without JavaScript", async ({
   const toggle = details.locator("summary");
 
   await expect(details).not.toHaveAttribute("open", "");
+  const hydrated = await toggle.evaluate((el) =>
+    Object.keys(el).some((key) => key.startsWith("__react")),
+  );
+  expect(hydrated).toBe(false);
+
   await toggle.click();
   await expect(details).toHaveAttribute("open", "");
   await expect(section.locator("article").first()).toBeVisible();
 
-  await context.close();
+  await toggle.click();
+  await expect(details).not.toHaveAttribute("open", "");
 });
 
 test("summary-pending fixture renders pending status while keeping the disclosure control clickable", async ({
