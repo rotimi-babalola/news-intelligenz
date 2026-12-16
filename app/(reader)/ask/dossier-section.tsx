@@ -1,40 +1,51 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import { formatDate, plural } from "../../../src/i18n";
-import shell from "./ask.module.css";
-import styles from "./ask-reading.module.css";
-import { CollapsibleSection } from "./collapsible-section";
 import type { DossierViewItem } from "../../../src/reader/dossier";
 import { ArrowUpRight } from "../../_components/icons";
 import { ScrollArea } from "../_components/scroll-area";
+import styles from "./ask-reading.module.css";
+import shell from "./ask.module.css";
+import { InlineDisclosure } from "./inline-disclosure";
 
 type DossierSectionProps = {
   items: DossierViewItem[];
+  summary: ReactNode;
   language: Locale;
   messages: AskMessages;
 };
 
 export function DossierSection({
   items,
+  summary,
   language,
   messages,
 }: DossierSectionProps) {
+  const totalSteps = items.reduce(
+    (total, item) => total + item.steps.length,
+    0,
+  );
+
   return (
-    <CollapsibleSection
+    <InlineDisclosure
       id="proceeding-section"
       eyebrow={
         items.length > 1 ? messages.record.sectionMany : messages.record.section
       }
       note={messages.record.sectionNote}
-      meta={plural(
+      meta={plural(language, totalSteps, messages.record.steps)}
+      summary={summary}
+      expandLabel={plural(
         language,
-        items.reduce((total, item) => total + item.steps.length, 0),
-        messages.record.steps,
+        items.length,
+        messages.record.showProceedings,
       )}
-      scrollLabel={messages.record.scrollLabel}
-      collapseLabel={messages.actions.collapse}
-      expandLabel={messages.actions.expand}
-      bodyScroll={false}
+      collapseLabel={plural(
+        language,
+        items.length,
+        messages.record.hideProceedings,
+      )}
     >
       <div className={styles.dossiers}>
         {items.map((item) => (
@@ -46,7 +57,7 @@ export function DossierSection({
           />
         ))}
       </div>
-    </CollapsibleSection>
+    </InlineDisclosure>
   );
 }
 

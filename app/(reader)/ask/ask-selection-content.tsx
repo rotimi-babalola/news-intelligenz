@@ -14,6 +14,10 @@ import { AnswerView } from "./answer-view";
 import styles from "./ask.module.css";
 import { DossierSection } from "./dossier-section";
 import { FollowUp } from "./follow-up";
+import {
+  ProceedingsSummaryPending,
+  ProceedingsSummaryStream,
+} from "./proceedings-summary";
 import { QuestionContextSummary } from "./question-block";
 
 type QuestionContextProps = {
@@ -130,11 +134,33 @@ export async function AskSelectionContent({
     <AnswerView answer={groupedAnswer(language, [], 0)} messages={messages} />
   );
 
+  const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${dossiers.map((item) => item.apiId).join(",")}`;
+
   return (
     <>
       {shown ? (
         <DossierSection
           items={dossiers}
+          summary={
+            <Suspense
+              key={`summary:${summaryKey}`}
+              fallback={
+                <ProceedingsSummaryPending
+                  count={shown}
+                  language={language}
+                  messages={messages}
+                />
+              }
+            >
+              <ProceedingsSummaryStream
+                question={question}
+                language={language}
+                dossiers={selection.dossiers}
+                messages={messages}
+                sourceContext={sourceContext}
+              />
+            </Suspense>
+          }
           language={language}
           messages={messages}
         />

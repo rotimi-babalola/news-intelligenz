@@ -80,7 +80,31 @@
         "other": "{count} Schritte"
       },
       "more": "Weitere Schritte",
-      "titleNote": "Amtlicher Titel auf Deutsch."
+      "titleNote": "Amtlicher Titel auf Deutsch.",
+      "summaryPending": {
+        "one": "Zusammenfassung zu diesem Vorgang wird erstellt…",
+        "other": "Zusammenfassung zu diesen {count} Vorgängen wird erstellt…"
+      },
+      "showProceedings": {
+        "one": "Passenden Vorgang ansehen",
+        "other": "Passende Vorgänge ansehen ({count})"
+      },
+      "hideProceedings": {
+        "one": "Passenden Vorgang ausblenden",
+        "other": "Passende Vorgänge ausblenden ({count})"
+      },
+      "summaryFallback": {
+        "lead": {
+          "one": "1 parlamentarischer Vorgang passt zu Ihrer Frage.",
+          "other": "{count} parlamentarische Vorgänge passen zu Ihrer Frage."
+        },
+        "topicFallback": "Parlamentarischer Vorgang",
+        "relevanceNoSteps": "{type}, passend zu den gespeicherten Unterlagen für Ihre Frage.",
+        "relevanceSteps": {
+          "one": "{type} mit 1 dokumentierten Schritt, passend zu den gespeicherten Unterlagen für Ihre Frage.",
+          "other": "{type} mit {count} dokumentierten Schritten, passend zu den gespeicherten Unterlagen für Ihre Frage."
+        }
+      }
     },
     "answer": {
       "section": "02 / IHRE BELEGTE ANTWORT",

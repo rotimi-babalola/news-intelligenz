@@ -160,6 +160,21 @@
       "documentUrl": "/source/step/698426"
     }
   ],
+  "proceedingsSummary": {
+    "language": "en",
+    "lead": "One adopted budget law touches on electricity price relief through tax reductions across a fourteen-step legislative timeline.",
+    "items": [
+      {
+        "proceedingApiId": "338366",
+        "topic": "Budget Accompanying Act 2027 (electricity tax reduction)",
+        "type": "Legislation",
+        "stage": "Adopted",
+        "lastActivity": "2026-11-27T00:00:00.000Z",
+        "relevance": "Addresses electricity pricing through a 2027 electricity tax cut rather than a 2029 grid charge overhaul.",
+        "sourceUrl": "/source/proceeding/338366"
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

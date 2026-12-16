@@ -80,7 +80,31 @@
         "other": "{count} steps"
       },
       "more": "More steps",
-      "titleNote": "Official record title in German."
+      "titleNote": "Official record title in German.",
+      "summaryPending": {
+        "one": "Summarizing how this proceeding relates to your question…",
+        "other": "Summarizing how these {count} proceedings relate to your question…"
+      },
+      "showProceedings": {
+        "one": "View matched proceeding",
+        "other": "View matched proceedings ({count})"
+      },
+      "hideProceedings": {
+        "one": "Hide matched proceeding",
+        "other": "Hide matched proceedings ({count})"
+      },
+      "summaryFallback": {
+        "lead": {
+          "one": "1 parliamentary proceeding matched your question.",
+          "other": "{count} parliamentary proceedings matched your question."
+        },
+        "topicFallback": "Parliamentary proceeding",
+        "relevanceNoSteps": "{type} matched the stored records for your question.",
+        "relevanceSteps": {
+          "one": "{type} with 1 documented step matched the stored records for your question.",
+          "other": "{type} with {count} documented steps matched the stored records for your question."
+        }
+      }
     },
     "answer": {
       "section": "02 / YOUR CITED ANSWER",

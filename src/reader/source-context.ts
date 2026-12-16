@@ -3,6 +3,7 @@ import { isLocale, type Locale } from "../i18n/types";
 import type { ReaderAnswer, ReaderClaim } from "./answer";
 import type { DossierViewItem } from "./dossier";
 import type { ReaderGroupedAnswer } from "./grouped";
+import type { ProceedingsSummary } from "./proceedings-summary";
 import { parseProceedingApiIds, PROCEEDING_API_ID_PATTERN } from "./selection";
 
 export type SourceLinkContext = {
@@ -148,6 +149,20 @@ export function decorateDossierView(
     steps: item.steps.map((step) => ({
       ...step,
       url: decorateSourceHref(step.url, context),
+    })),
+  };
+}
+
+export function decorateProceedingsSummary(
+  summary: ProceedingsSummary,
+  context?: SourceLinkContext,
+): ProceedingsSummary {
+  if (!context) return summary;
+  return {
+    ...summary,
+    items: summary.items.map((item) => ({
+      ...item,
+      sourceUrl: decorateSourceHref(item.sourceUrl, context),
     })),
   };
 }
