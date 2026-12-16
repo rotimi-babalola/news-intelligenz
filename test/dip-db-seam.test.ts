@@ -16,6 +16,7 @@ const DIP_TABLES = [
   "dipCheckpoint",
   "dipEmbedding",
   "proceedingBrief",
+  "readerSummary",
   "parliamentaryDiscovery",
 ];
 

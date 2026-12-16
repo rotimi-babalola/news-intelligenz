@@ -94,6 +94,39 @@
       "documentUrl": "/source/step/700852"
     }
   ],
+  "proceedingsSummary": {
+    "language": "en",
+    "lead": "Three parliamentary proceedings touch on electricity grid charges, covering a rejected sector bill, a long-term cost question, and an inquiry into 2029 reform proposals.",
+    "items": [
+      {
+        "proceedingApiId": "336979",
+        "topic": "Bill amending the Renewable Energy Sources Act and EU electricity sector rules",
+        "type": "Legislation",
+        "stage": "Rejected",
+        "lastActivity": "2026-11-12T00:00:00.000Z",
+        "relevance": "Proposed broader legal changes in the electricity sector, though the bill was rejected and its document text is not stored.",
+        "sourceUrl": "/source/proceeding/336979"
+      },
+      {
+        "proceedingApiId": "340178",
+        "topic": "Long-term development of electricity grid charges up to 2045",
+        "type": "Written question",
+        "stage": "Answered",
+        "lastActivity": "2026-10-02T00:00:00.000Z",
+        "relevance": "Examines how electricity grid charges may develop over the coming decades, though the government notes no reliable forecast exists.",
+        "sourceUrl": "/source/proceeding/340178"
+      },
+      {
+        "proceedingApiId": "339848",
+        "topic": "Costs, yields, and burden distribution in the reform of electricity grid charges",
+        "type": "Minor interpellation",
+        "stage": "Answered",
+        "lastActivity": "2026-10-15T00:00:00.000Z",
+        "relevance": "Directly addresses the Federal Network Agency draft proposals for reorganising electricity grid charges from 2029.",
+        "sourceUrl": "/source/proceeding/339848"
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

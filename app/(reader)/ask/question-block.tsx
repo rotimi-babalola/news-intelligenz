@@ -29,12 +29,16 @@ export function QuestionContextSummary({
   matched,
   shown,
   showAllHref,
+  showTopHref,
+  defaultCount,
 }: {
   language: Locale;
   messages: AskMessages;
   matched: number;
   shown: number;
   showAllHref?: string;
+  showTopHref?: string;
+  defaultCount?: number;
 }) {
   const count =
     shown < matched
@@ -49,6 +53,13 @@ export function QuestionContextSummary({
           {" · "}
           <Link className={styles.showAll} href={showAllHref}>
             {format(messages.showAll, { count: matched })}
+          </Link>
+        </>
+      ) : showTopHref && defaultCount ? (
+        <>
+          {" · "}
+          <Link className={styles.showAll} href={showTopHref}>
+            {plural(language, defaultCount, messages.showTop)}
           </Link>
         </>
       ) : null}

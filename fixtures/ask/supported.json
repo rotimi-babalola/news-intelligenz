@@ -32,6 +32,21 @@
       "documentUrl": "/source/step/700852"
     }
   ],
+  "proceedingsSummary": {
+    "language": "en",
+    "lead": "One parliamentary inquiry directly examines proposed changes to electricity grid charges from 2029.",
+    "items": [
+      {
+        "proceedingApiId": "339848",
+        "topic": "Costs, yields, and burden distribution in the reform of electricity grid charges",
+        "type": "Minor interpellation",
+        "stage": "Answered",
+        "lastActivity": "2026-10-15T00:00:00.000Z",
+        "relevance": "Directly addresses the Federal Network Agency draft proposals for reorganising electricity grid charges from 2029.",
+        "sourceUrl": "/source/proceeding/339848"
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

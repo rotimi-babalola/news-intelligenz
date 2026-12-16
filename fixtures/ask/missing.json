@@ -24,6 +24,21 @@
       "documentUrl": "/source/step/701442"
     }
   ],
+  "proceedingsSummary": {
+    "language": "en",
+    "lead": "One answered written question addresses long-term electricity grid charge projections up to 2045.",
+    "items": [
+      {
+        "proceedingApiId": "340178",
+        "topic": "Long-term development of electricity grid charges up to 2045",
+        "type": "Written question",
+        "stage": "Answered",
+        "lastActivity": "2026-10-02T00:00:00.000Z",
+        "relevance": "Examines how electricity grid charges may develop over the coming decades, though the government notes no reliable forecast exists.",
+        "sourceUrl": "/source/proceeding/340178"
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

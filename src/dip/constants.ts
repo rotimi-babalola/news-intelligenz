@@ -109,5 +109,11 @@ export const EXPLAIN_TIMEOUT_MS = 120_000;
 // provider.identity. Bump this only when answer assembly or the stored answer
 // shape changes without a prompt change; it is not a release version.
 export const BRIEF_ASSEMBLY_VERSION = 18;
+// Bump when condensed /ask summary assembly or stored summary shape changes
+// without a prompt or model change.
+export const SUMMARY_ASSEMBLY_VERSION = 1;
+export const SUMMARY_MAX_LEAD_LENGTH = 360;
+export const SUMMARY_MAX_TOPIC_LENGTH = 120;
+export const SUMMARY_MAX_RELEVANCE_LENGTH = 360;
 export const MAX_BRIEF_QUESTION_LENGTH = 1000;
 export const MIN_CLAIM_QUOTE_LENGTH = 12;

@@ -20,45 +20,38 @@ export function AskLoadingSkeleton({ messages }: AskLoadingSkeletonProps) {
       <p className={shell.srOnly}>{messages.loading.status}</p>
 
       <section className={styles.section} aria-hidden="true">
-        <div className={styles.sectionBar}>
+        <div className={styles.disclosureHeader}>
           <div className={styles.sectionBarTop}>
             <p className={shell.eyebrow}>{messages.record.section}</p>
           </div>
         </div>
-        <div className={styles.sectionBodyPlain}>
-          <div className={styles.dossier}>
-            <div className={`${styles.skeletonLine} ${styles.skeletonTitle}`} />
-            <div
-              className={`${styles.skeletonLine} ${styles.skeletonTitleShort}`}
-            />
-            <div className={styles.facts}>
-              {[0, 1, 2].map((index) => (
-                <div key={index} className={styles.fact}>
+        <div className={styles.disclosureSummary}>
+          <div
+            className={`${styles.skeletonLine} ${styles.summarySkeletonLead}`}
+          />
+          <div className={styles.summarySkeletonList}>
+            {[0, 1].map((index) => (
+              <div key={index} className={styles.summarySkeletonRow}>
+                <div className={styles.summarySkeletonBody}>
                   <div
-                    className={`${styles.skeletonLine} ${styles.skeletonLabel}`}
+                    className={`${styles.skeletonLine} ${styles.summarySkeletonTopic}`}
                   />
                   <div
-                    className={`${styles.skeletonLine} ${styles.skeletonValue}`}
+                    className={`${styles.skeletonLine} ${styles.summarySkeletonMeta}`}
+                  />
+                  <div
+                    className={`${styles.skeletonLine} ${styles.summarySkeletonRelevance}`}
                   />
                 </div>
-              ))}
-            </div>
-            <div className={styles.skeletonTimeline}>
-              {[0, 1].map((index) => (
-                <div key={index} className={styles.step}>
-                  <span className={styles.skeletonCircle} />
-                  <div className={styles.stepBody}>
-                    <div
-                      className={`${styles.skeletonLine} ${styles.skeletonDate}`}
-                    />
-                    <div
-                      className={`${styles.skeletonLine} ${styles.skeletonStepTitle}`}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+                <div
+                  className={`${styles.skeletonLine} ${styles.summarySkeletonLink}`}
+                />
+              </div>
+            ))}
           </div>
+          <div
+            className={`${styles.skeletonLine} ${styles.summarySkeletonButton}`}
+          />
         </div>
       </section>
 

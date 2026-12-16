@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { messages as catalog } from "../../../../../src/i18n";
 import { inferLanguage } from "../../../../../src/reader/language";
 import { groupedAnswer } from "../../../../../src/reader/grouped";
+import { fallbackProceedingsSummaryFromViews } from "../../../../../src/reader/proceedings-summary";
 import {
   decorateDossierView,
   decorateGroupedAnswer,
+  decorateProceedingsSummary,
   type SourceLinkContext,
 } from "../../../../../src/reader/source-context";
 import { AnswerFailed } from "../../answer-failed";
@@ -15,6 +17,10 @@ import { AskLoadingSkeleton } from "../../ask-skeleton";
 import { AskView } from "../../ask-view";
 import { DossierSection } from "../../dossier-section";
 import { FollowUp } from "../../follow-up";
+import {
+  ProceedingsSummaryPending,
+  ProceedingsSummaryView,
+} from "../../proceedings-summary";
 import { QuestionBlock } from "../../question-block";
 
 // Development-only visual QA. The fixtures never render in a production build,
@@ -26,7 +32,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const states = ["loading", "pending", "retrying", "failed", "abstain"] as const;
+const states = [
+  "loading",
+  "summary-pending",
+  "pending",
+  "retrying",
+  "failed",
+  "abstain",
+] as const;
 type FixtureState = (typeof states)[number];
 
 function isState(value: string | undefined): value is FixtureState {
@@ -68,6 +81,11 @@ export default async function FixturePage({
   const dossiers = fixture.dossiers.map((item) =>
     decorateDossierView(item, sourceContext),
   );
+  const proceedingsSummary = decorateProceedingsSummary(
+    fixture.proceedingsSummary ??
+      fallbackProceedingsSummaryFromViews(fixture.dossiers, fixture.language),
+    sourceContext,
+  );
   const decoratedAnswer = decorateGroupedAnswer(answer, sourceContext);
 
   return (
@@ -95,6 +113,21 @@ export default async function FixturePage({
           {abstain ? null : (
             <DossierSection
               items={dossiers}
+              summary={
+                state === "summary-pending" ? (
+                  <ProceedingsSummaryPending
+                    count={dossiers.length}
+                    language={fixture.language}
+                    messages={messages}
+                  />
+                ) : (
+                  <ProceedingsSummaryView
+                    summary={proceedingsSummary}
+                    language={fixture.language}
+                    messages={messages}
+                  />
+                )
+              }
               language={fixture.language}
               messages={messages}
             />

@@ -72,3 +72,45 @@ test("a provider 429 carries Retry-After instead of a generic failure", async (t
       error instanceof RateLimitedError && error.retryAfterMs === 2_000,
   );
 });
+
+test("proceedings summary uses fast model, falls back to main model, and tracks identity", async (t) => {
+  configure(t);
+  const models: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    models.push(body.model);
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: '{"lead":"ok","items":[]}' } }],
+        usage: { prompt_tokens: 12, completion_tokens: 8 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+
+  const withFast = chatCompletionsProvider();
+  assert.ok(withFast.summarizeProceedings);
+  assert.ok(withFast.proceedingsSummaryIdentity);
+  await withFast.summarizeProceedings({
+    question: "housing costs",
+    language: "en",
+    proceedings: [],
+  });
+
+  delete process.env.EXPLAIN_FAST_MODEL;
+  const fallbackMain = chatCompletionsProvider();
+  assert.ok(fallbackMain.summarizeProceedings);
+  assert.notEqual(
+    fallbackMain.proceedingsSummaryIdentity,
+    withFast.proceedingsSummaryIdentity,
+  );
+  await fallbackMain.summarizeProceedings({
+    question: "housing costs",
+    language: "de",
+    proceedings: [],
+  });
+
+  assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.equal(withFast.usage?.().calls, 1);
+  assert.equal(fallbackMain.usage?.().calls, 1);
+});

@@ -412,6 +412,21 @@ model ProceedingBrief {
   @@map("proceeding_briefs")
 }
 
+// Shared cache for condensed /ask reader summaries (proceedings overview and
+// cited-answer synthesis). Each key hashes summary kind, normalized question,
+// language, sorted underlying record/brief versions, provider/prompt identity,
+// and assembly version so source or prompt changes invalidate automatically.
+model ReaderSummary {
+  key       String   @id @db.Text
+  kind      String   @db.Text
+  language  String   @db.Text
+  summary   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([kind, language])
+  @@map("reader_summaries")
+}
+
 // Distinct encounters between runs and parliamentary records: one row per
 // (run, entity, apiId). Replaying a run reuses the row; a new run records a
 // new encounter without duplicating the record or its versions.

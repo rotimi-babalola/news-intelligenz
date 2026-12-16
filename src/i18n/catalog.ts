@@ -1,6 +1,6 @@
 import type { ErrorCode, Locale } from "./types";
-import de from "./dictionaries/de.json";
-import en from "./dictionaries/en.json";
+import de from "./dictionaries/de.json" with { type: "json" };
+import en from "./dictionaries/en.json" with { type: "json" };
 
 export type LandingMessages = Omit<typeof en.landing, "errors"> & {
   // Every error code needs copy in both languages.

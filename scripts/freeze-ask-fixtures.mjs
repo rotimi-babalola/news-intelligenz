@@ -3,6 +3,7 @@ import * as prettier from "prettier";
 import { database } from "../dist/src/db.js";
 import { searchProceedingDossiers } from "../dist/src/dip/search/dossiers.js";
 import { generateProceedingBrief } from "../dist/src/dip/explain/index.js";
+import { summarizeProceedings } from "../dist/src/reader/ask.js";
 import { toDossierView } from "../dist/src/reader/dossier.js";
 import { toSectionInput } from "../dist/src/reader/grouped.js";
 import { selectAnswer } from "../dist/src/reader/selection.js";
@@ -77,12 +78,18 @@ try {
       language,
       proceedingApiIds: spec.ids,
     });
+    const proceedingsSummary = await summarizeProceedings(prisma, {
+      question,
+      language,
+      dossiers: picked,
+    });
     const fixture = {
       question,
       language,
       matched: selection.kind === "selected" ? selection.matched : 0,
       note: spec.note,
       dossiers: picked.map((dossier) => toDossierView(dossier, language)),
+      proceedingsSummary,
       sections: generated.map((section) => toSectionInput(section, language)),
     };
     await writeFile(

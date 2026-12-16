@@ -3,9 +3,12 @@ import { mapConcurrent } from "../concurrency";
 import { PROCEEDING_SELECTION_LIMIT } from "../dip/constants";
 import {
   generateProceedingBrief,
+  generateProceedingsSummary,
   type BriefLanguage,
   type Dossier,
+  type GeneratedProceedingsSummary,
   type ProceedingBrief,
+  type ProceedingsSummaryRequest,
 } from "../dip/explain/index";
 import {
   searchFollowUpDossiers,
@@ -19,6 +22,12 @@ import {
   type GeneratedSection,
   type ReaderGroupedAnswer,
 } from "./grouped";
+import {
+  assembleProceedingsSummary,
+  buildProceedingsPromptItems,
+  fallbackProceedingsSummary,
+  type ProceedingsSummary,
+} from "./proceedings-summary";
 import { selectAnswer, type AskSelection } from "./selection";
 
 type SelectionRequest = {
@@ -172,4 +181,42 @@ export async function answerProceedings(
     sections.map((section) => toSectionInput(section, language)),
     matched,
   );
+}
+
+type GenerateProceedingsSummaryFn = (
+  request: ProceedingsSummaryRequest,
+) => Promise<GeneratedProceedingsSummary | null>;
+
+// Summarizes the exact shown parliamentary proceedings for Section 01,
+// validating IDs and falling back deterministically so /ask never breaks.
+export async function summarizeProceedings(
+  client: PrismaClient,
+  {
+    question,
+    language,
+    dossiers,
+  }: {
+    question: string;
+    language: BriefLanguage;
+    dossiers: Dossier[];
+  },
+  generateSummary: GenerateProceedingsSummaryFn = (request) =>
+    generateProceedingsSummary(client, request),
+): Promise<ProceedingsSummary> {
+  if (!dossiers.length) {
+    return fallbackProceedingsSummary([], language);
+  }
+  const proceedings = buildProceedingsPromptItems(dossiers, language);
+  try {
+    const generated = await generateSummary({
+      question,
+      language,
+      dossiers,
+      proceedings,
+    });
+    return assembleProceedingsSummary(generated, dossiers, language);
+  } catch (cause) {
+    console.error("Proceedings summary failed", cause);
+    return fallbackProceedingsSummary(dossiers, language);
+  }
 }

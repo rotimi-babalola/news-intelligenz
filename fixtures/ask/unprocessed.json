@@ -48,6 +48,21 @@
       "documentUrl": "/source/step/696227"
     }
   ],
+  "proceedingsSummary": {
+    "language": "en",
+    "lead": "One rejected legislative bill addressed broader electricity sector rules under EU law.",
+    "items": [
+      {
+        "proceedingApiId": "336979",
+        "topic": "Bill amending the Renewable Energy Sources Act and EU electricity sector rules",
+        "type": "Legislation",
+        "stage": "Rejected",
+        "lastActivity": "2026-11-12T00:00:00.000Z",
+        "relevance": "Proposed broader legal changes in the electricity sector, though the bill was rejected and its document text is not stored.",
+        "sourceUrl": "/source/proceeding/336979"
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {
