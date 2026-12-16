@@ -113,7 +113,7 @@ export const BRIEF_ASSEMBLY_VERSION = 18;
 // without a prompt or model change.
 export const SUMMARY_ASSEMBLY_VERSION = 1;
 export const SUMMARY_MAX_LEAD_LENGTH = 360;
-export const SUMMARY_MAX_TOPIC_LENGTH = 180;
+export const SUMMARY_MAX_TOPIC_LENGTH = 120;
 export const SUMMARY_MAX_RELEVANCE_LENGTH = 360;
 export const MAX_BRIEF_QUESTION_LENGTH = 1000;
 export const MIN_CLAIM_QUOTE_LENGTH = 12;

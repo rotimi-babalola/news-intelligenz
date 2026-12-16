@@ -9,6 +9,10 @@ import {
 import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { RateLimitedError } from "../src/jobs/index.js";
 import { summarizeProceedings } from "../src/reader/ask.js";
+import {
+  buildProceedingsPromptItems,
+  shortenOfficialTitle,
+} from "../src/reader/proceedings-summary.js";
 import { decorateProceedingsSummary } from "../src/reader/source-context.js";
 
 const unusedClient = {} as PrismaClient;
@@ -397,4 +401,58 @@ test("cache key sorts underlying record versions and invalidates on version, doc
     assemblyVersion: 2,
   });
   assert.notEqual(keyDiffAssembly, keyBase);
+});
+
+test("long official legal titles are trimmed cleanly in fallback while preserving fullTopic", async () => {
+  const euTitle =
+    "Vorschlag für eine Verordnung des Europäischen Parlaments und des Rates über die Zusammenarbeit zwischen den nationalen Behörden und der Kommission bei der Durchsetzung der Verbraucherschutzgesetze in der Union, zur Änderung der Richtlinie (EU) 2019/1937, der Verordnungen (EG) Nr. 261/2004, (EG) Nr. 1107/2006, (EG) Nr. 1008/2008, (EU) Nr. 1177/2010, (EU) Nr. 181/2011, (EU) Nr. 1024/2012, (EU) 2018/302 und (EU) 2021/782 sowie zur Aufhebung der Verordnung (EU) 2017/2394 KOM(2026) 1120 endg.; Ratsdok. 15822/26";
+
+  const trimmed = shortenOfficialTitle(euTitle);
+  assert.ok(trimmed.short.length <= 120, `too long: ${trimmed.short.length}`);
+  assert.equal(trimmed.full, euTitle);
+  assert.equal(trimmed.short.includes("2019/1937"), false);
+  assert.equal(trimmed.short.includes("KOM(2026)"), false);
+
+  const shortTitle = "Haushaltsbegleitgesetz 2027";
+  assert.deepEqual(shortenOfficialTitle(shortTitle), { short: shortTitle });
+
+  const dossier = makeDossier("400001", { title: euTitle });
+  const fallback = await summarizeProceedings(
+    unusedClient,
+    { question: "consumer rights", language: "en", dossiers: [dossier] },
+    async () => null,
+  );
+  assert.equal(fallback.items[0]?.topic, trimmed.short);
+  assert.equal(fallback.items[0]?.fullTopic, euTitle);
+  assert.equal(fallback.items[0]?.topicLang, "de");
+});
+
+test("large Show-all proceeding sets slim per-proceeding prompt payload to stay fast and reliable", () => {
+  const manySteps = Array.from({ length: 8 }, (_, index) => ({
+    ...makeDossier("1").steps[0]!,
+    apiId: `step-1-${index}`,
+  }));
+  const manyEvidence = Array.from({ length: 5 }, (_, index) => ({
+    ...makeDossier("1").evidence[0]!,
+    apiId: `doc-1-${index}`,
+    passage: `Relevant passage number ${index} about electricity rules.`,
+    excerpt: {
+      status: "excerpt-eligible",
+      text: `Relevant passage number ${index} about electricity rules.`,
+    },
+  })) as unknown as Dossier["evidence"];
+
+  const fourDossiers = ["1", "2", "3", "4"].map((id) =>
+    makeDossier(id, { steps: manySteps, evidence: manyEvidence }),
+  );
+  const compactItems = buildProceedingsPromptItems(fourDossiers, "en");
+  assert.equal(compactItems[0]?.steps.length, 2);
+  assert.equal(compactItems[0]?.excerpts.length, 1);
+
+  const threeItems = buildProceedingsPromptItems(
+    fourDossiers.slice(0, 3),
+    "en",
+  );
+  assert.equal(threeItems[0]?.steps.length, 6);
+  assert.equal(threeItems[0]?.excerpts.length, 3);
 });

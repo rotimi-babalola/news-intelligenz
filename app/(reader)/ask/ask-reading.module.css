@@ -176,6 +176,44 @@
   overflow-wrap: anywhere;
 }
 
+.summaryTopicClamped {
+  color: var(--ka-ink);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.topicWrap {
+  min-width: 0;
+}
+
+.topicToggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ka-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.topicToggle:hover {
+  color: var(--ka-ask-link);
+}
+
 .summaryMeta {
   margin-top: 4px;
   color: var(--ka-muted);

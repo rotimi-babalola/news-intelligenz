@@ -20,6 +20,7 @@ import {
 import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
+import { ExpandableTopic } from "./expandable-topic";
 
 type ProceedingsSummaryStreamProps = {
   question: string;
@@ -86,9 +87,13 @@ export function ProceedingsSummaryView({
           return (
             <li key={item.proceedingApiId} className={styles.summaryItem}>
               <div className={styles.summaryItemContent}>
-                <p className={styles.summaryTopic} lang={item.topicLang}>
-                  {item.topic}
-                </p>
+                <ExpandableTopic
+                  topic={item.topic}
+                  fullTopic={item.fullTopic}
+                  lang={item.topicLang}
+                  showFullLabel={messages.record.showFullTitle}
+                  hideFullLabel={messages.record.hideFullTitle}
+                />
                 <p className={styles.summaryMeta}>
                   {item.type ? (
                     <>

@@ -57,6 +57,10 @@
       "other": "Showing {count} of {matched} proceedings"
     },
     "showAll": "Show all {count}",
+    "showTop": {
+      "one": "Show top match",
+      "other": "Show top {count}"
+    },
     "copy": {
       "label": "Copy question link",
       "copied": "Link copied",
@@ -93,6 +97,8 @@
         "one": "Hide matched proceeding",
         "other": "Hide matched proceedings ({count})"
       },
+      "showFullTitle": "Show full title",
+      "hideFullTitle": "Hide full title",
       "summaryFallback": {
         "lead": {
           "one": "1 parliamentary proceeding matched your question.",

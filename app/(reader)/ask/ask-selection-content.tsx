@@ -25,7 +25,9 @@ type QuestionContextProps = {
   language: Locale;
   messages: AskMessages;
   all: boolean;
+  defaultCount: number;
   showAllHref: string;
+  showTopHref: string;
 };
 
 export async function QuestionContext({
@@ -33,7 +35,9 @@ export async function QuestionContext({
   language,
   messages,
   all,
+  defaultCount,
   showAllHref,
+  showTopHref,
 }: QuestionContextProps) {
   const selection = await selectionPromise;
   if (selection.kind === "error" || selection.dossiers.length === 0) {
@@ -48,6 +52,12 @@ export async function QuestionContext({
       matched={selection.matched}
       shown={shown}
       showAllHref={!all && shown < selection.matched ? showAllHref : undefined}
+      showTopHref={
+        all && shown > defaultCount && selection.matched > defaultCount
+          ? showTopHref
+          : undefined
+      }
+      defaultCount={defaultCount}
     />
   );
 }

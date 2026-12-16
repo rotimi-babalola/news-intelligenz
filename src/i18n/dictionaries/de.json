@@ -57,6 +57,10 @@
       "other": "{count} von {matched} Vorgängen werden gezeigt"
     },
     "showAll": "Alle {count} anzeigen",
+    "showTop": {
+      "one": "Nur den ersten Treffer zeigen",
+      "other": "Nur die ersten {count} zeigen"
+    },
     "copy": {
       "label": "Frage-Link kopieren",
       "copied": "Link kopiert",
@@ -93,6 +97,8 @@
         "one": "Passenden Vorgang ausblenden",
         "other": "Passende Vorgänge ausblenden ({count})"
       },
+      "showFullTitle": "Vollständigen Titel anzeigen",
+      "hideFullTitle": "Titel kürzen",
       "summaryFallback": {
         "lead": {
           "one": "1 parlamentarischer Vorgang passt zu Ihrer Frage.",
