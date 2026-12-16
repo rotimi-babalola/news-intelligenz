@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import styles from "./ask-reading.module.css";
+import styles from "./proceedings-summary.module.css";
 
 type ExpandableTopicProps = {
   topic: string;
@@ -37,7 +37,11 @@ export function ExpandableTopic({
     <div className={styles.topicWrap}>
       <p
         id={topicId}
-        className={expanded ? styles.summaryTopic : styles.summaryTopicClamped}
+        className={
+          expanded
+            ? styles.summaryTopic
+            : `${styles.summaryTopic} ${styles.summaryTopicClamped}`
+        }
         lang={lang}
       >
         {expanded ? fullTopic : topic}

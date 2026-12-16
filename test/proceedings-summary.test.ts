@@ -1,103 +1,75 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
-import type { Dossier } from "../src/dip/explain/index.js";
-import {
-  proceedingsSnapshotFingerprint,
-  validateProceedingsSummaryResponse,
-} from "../src/dip/explain/proceedings-summary.js";
-import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
-import { RateLimitedError } from "../src/jobs/index.js";
-import { summarizeProceedings } from "../src/reader/ask.js";
+import type { Dossier, ExplainerProvider } from "../src/dip/explain/index.js";
 import {
   buildProceedingsPromptItems,
+  generateProceedingsSummary,
+  proceedingsSnapshotFingerprint,
   shortenOfficialTitle,
-} from "../src/reader/proceedings-summary.js";
+  validateProceedingsSummaryResponse,
+} from "../src/dip/explain/proceedings-summary.js";
+import {
+  loadOrCreateReaderSummary,
+  summaryCacheKey,
+} from "../src/dip/explain/summary-cache.js";
+import { RateLimitedError } from "../src/jobs/index.js";
+import { summarizeProceedings } from "../src/reader/ask.js";
+import { resolveScopeToggle } from "../src/reader/selection.js";
 import { decorateProceedingsSummary } from "../src/reader/source-context.js";
+import { makeDossier } from "./dossier-fixture.js";
 
 const unusedClient = {} as PrismaClient;
 
-const makeDossier = (
-  apiId: string,
-  overrides: Partial<Dossier> = {},
-): Dossier =>
-  ({
-    apiId,
-    parentMissing: false,
-    title: `Gesetz zur Reform ${apiId}`,
-    proceedingVersionNo: 1,
-    type: "Gesetzgebung",
-    deliberationState: "Überwiesen",
-    firstActivity: "2026-09-01T00:00:00.000Z",
-    lastActivity: "2026-11-05T00:00:00.000Z",
-    sourceUrl: `https://search.dip.bundestag.de/api/v1/vorgang/${apiId}`,
-    steps: [
-      {
-        apiId: `step-${apiId}-1`,
-        institution: "BT",
-        label: "Gesetzentwurf",
-        title: `Gesetz zur Reform ${apiId}`,
-        text: "Entwurf zur Änderung der Netzentgelte ab 2029.",
-        documentType: "Drucksache",
-        documentDate: "2026-11-05T00:00:00.000Z",
-        sourceUpdatedAt: "2026-11-05T00:00:00.000Z",
-        firstObservedAt: "2026-11-05T00:00:00.000Z",
-        lastObservedAt: "2026-11-05T00:00:00.000Z",
-        versionNo: 2,
-        versionId: `sv-${apiId}`,
-        versionObservedAt: "2026-11-05T00:00:00.000Z",
-        sourceUrl: `https://search.dip.bundestag.de/api/v1/vorgangsposition/step-${apiId}-1`,
-        document: {
-          referenceId: `doc-${apiId}`,
-          number: `21/${apiId}`,
-          drucksachetyp: "Gesetzentwurf",
-          date: "2026-11-05T00:00:00.000Z",
-          pdfUrl: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-          metadata: {},
-          observedAt: "2026-11-05T00:00:00.000Z",
-        },
+function makeMemorySummaryClient(options: { failWrite?: boolean } = {}) {
+  const rows = new Map<string, { summary: unknown }>();
+  const client = {
+    readerSummary: {
+      findUnique: async ({ where }: { where: { key: string } }) =>
+        rows.get(where.key) ?? null,
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: { key: string };
+        create: { summary: unknown };
+        update: { summary: unknown };
+      }) => {
+        if (options.failWrite) {
+          throw new Error("simulated database write failure");
+        }
+        const summary = rows.has(where.key) ? update.summary : create.summary;
+        rows.set(where.key, { summary });
+        return { key: where.key, summary };
       },
-    ],
-    evidence: [
-      {
-        entity: "dokument",
-        apiId: `doc-${apiId}`,
-        versionNo: 1,
-        score: 0.85,
-        title: `21/${apiId}`,
-        summary: null,
-        stepLabel: null,
-        proceedingApiId: apiId,
-        page: 4,
-        chunk: 0,
-        passage: "Die Netzentgelte sollen ab 2029 neu geordnet werden.",
-        excerpt: {
-          status: "excerpt-eligible",
-          text: "Die Netzentgelte sollen ab 2029 neu geordnet werden.",
-        },
-        document: {
-          referenceId: `doc-${apiId}`,
-          number: `21/${apiId}`,
-          pdfUrl: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-        },
-        source: {
-          endpoint: "/vorgangsposition",
-          apiId: `step-${apiId}-1`,
-          url: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-        },
-      },
-    ],
-    hasDocumentReference: true,
-    hasPageEvidence: true,
-    ranking: {
-      strongestEvidence: 0.85,
-      stepCount: 0.005,
-      recency: 0.02,
-      currentActivity: 0.02,
     },
-    score: 0.895,
-    ...overrides,
-  }) as unknown as Dossier;
+  } as unknown as PrismaClient;
+  return { client, rows };
+}
+
+function makeSummaryProvider(
+  identity: string,
+  summarizeProceedings: ExplainerProvider["summarizeProceedings"],
+): ExplainerProvider {
+  return {
+    identity,
+    proceedingsSummaryIdentity: identity,
+    generate: async () => {
+      throw new Error("unused");
+    },
+    verify: async () => {
+      throw new Error("unused");
+    },
+    translate: async () => {
+      throw new Error("unused");
+    },
+    translateTerms: async () => {
+      throw new Error("unused");
+    },
+    summarizeProceedings,
+  };
+}
 
 test("valid structured summary preserves reading order and attaches validated source links with context", async () => {
   const d1 = makeDossier("336979", { deliberationState: "Abgelehnt" });
@@ -297,6 +269,90 @@ test("provider failure or empty valid output falls back deterministically in Eng
   assert.equal(onUnknownOnlyDe.items[0]?.topicLang, undefined);
 });
 
+test("partial model responses are returned without poisoning the cache and previously cached partial rows self-heal", async () => {
+  const d1 = makeDossier("336979");
+  const d2 = makeDossier("340178");
+  const { client, rows } = makeMemorySummaryClient();
+  let calls = 0;
+
+  const partialThenComplete = makeSummaryProvider(
+    "unit-partial-provider",
+    async () => {
+      calls++;
+      if (calls === 1) {
+        return {
+          lead: "Partial lead.",
+          items: [
+            {
+              proceedingApiId: "336979",
+              topic: "First proceeding",
+              relevance: "Covers grid charges.",
+            },
+          ],
+        };
+      }
+      return {
+        lead: "Complete lead.",
+        items: [
+          {
+            proceedingApiId: "336979",
+            topic: "First proceeding",
+            relevance: "Covers grid charges.",
+          },
+          {
+            proceedingApiId: "340178",
+            topic: "Second proceeding",
+            relevance: "Covers long-term projections.",
+          },
+        ],
+      };
+    },
+  );
+
+  const first = await generateProceedingsSummary(
+    client,
+    { question: "grid charges", language: "en", dossiers: [d1, d2] },
+    partialThenComplete,
+  );
+  assert.equal(first?.items.length, 1);
+  assert.equal(rows.size, 0);
+
+  const second = await generateProceedingsSummary(
+    client,
+    { question: "grid charges", language: "en", dossiers: [d1, d2] },
+    partialThenComplete,
+  );
+  assert.equal(calls, 2);
+  assert.equal(second?.items.length, 2);
+  assert.equal(rows.size, 1);
+
+  // Simulate a stale partial row written earlier: next read must heal it.
+  const [onlyKey] = [...rows.keys()];
+  rows.set(onlyKey!, { summary: first });
+  const healed = await generateProceedingsSummary(
+    client,
+    { question: "grid charges", language: "en", dossiers: [d1, d2] },
+    partialThenComplete,
+  );
+  assert.equal(calls, 3);
+  assert.equal(healed?.items.length, 2);
+});
+
+test("cache write failure is non-fatal and still returns the generated summary", async () => {
+  const { client } = makeMemorySummaryClient({ failWrite: true });
+  const value = await loadOrCreateReaderSummary(client, {
+    key: "write-failure-key",
+    kind: "proceedings",
+    language: "en",
+    parseCached: () => null,
+    generate: async () => ({
+      value: { lead: "Valid summary", items: [] },
+      cacheable: true,
+    }),
+  });
+  assert.deepEqual(value, { lead: "Valid summary", items: [] });
+});
+
 test("cache key sorts underlying record versions and invalidates on version, document, language, question, kind, or provider changes", () => {
   const d1 = makeDossier("100");
   const d2 = makeDossier("200");
@@ -445,14 +501,38 @@ test("large Show-all proceeding sets slim per-proceeding prompt payload to stay 
   const fourDossiers = ["1", "2", "3", "4"].map((id) =>
     makeDossier(id, { steps: manySteps, evidence: manyEvidence }),
   );
-  const compactItems = buildProceedingsPromptItems(fourDossiers, "en");
+  const compactItems = buildProceedingsPromptItems(fourDossiers);
   assert.equal(compactItems[0]?.steps.length, 2);
   assert.equal(compactItems[0]?.excerpts.length, 1);
 
-  const threeItems = buildProceedingsPromptItems(
-    fourDossiers.slice(0, 3),
-    "en",
-  );
+  const threeItems = buildProceedingsPromptItems(fourDossiers.slice(0, 3));
   assert.equal(threeItems[0]?.steps.length, 6);
   assert.equal(threeItems[0]?.excerpts.length, 3);
+});
+
+test("scope toggle distinguishes unpinned Show top N from pinned Show selected return links", () => {
+  assert.deepEqual(
+    resolveScopeToggle({ all: false, pinnedCount: 0, shown: 3, matched: 7 }),
+    { kind: "show_all", count: 7 },
+  );
+  assert.deepEqual(
+    resolveScopeToggle({ all: true, pinnedCount: 0, shown: 7, matched: 7 }),
+    { kind: "show_top", count: 3 },
+  );
+  assert.deepEqual(
+    resolveScopeToggle({ all: true, pinnedCount: 1, shown: 7, matched: 7 }),
+    { kind: "show_selected", count: 1 },
+  );
+  assert.deepEqual(
+    resolveScopeToggle({ all: true, pinnedCount: 2, shown: 7, matched: 7 }),
+    { kind: "show_selected", count: 2 },
+  );
+  assert.equal(
+    resolveScopeToggle({ all: true, pinnedCount: 0, shown: 3, matched: 3 }),
+    null,
+  );
+  assert.equal(
+    resolveScopeToggle({ all: false, pinnedCount: 1, shown: 1, matched: 1 }),
+    null,
+  );
 });

@@ -5,7 +5,11 @@ import { findProceedingBrief, saveProceedingBrief } from "../db/index";
 import { orphanBrief } from "./brief";
 import { synthesizeBrief } from "./claims";
 import { createBriefSnapshot } from "./evidence";
-import { chatCompletionsProvider, type ExplainerProvider } from "./provider";
+import {
+  chatCompletionsProvider,
+  emptyUsage,
+  type ExplainerProvider,
+} from "./provider";
 import type { BriefLanguage, Dossier, ProceedingBrief } from "./types";
 
 type BriefRequest = {
@@ -15,13 +19,6 @@ type BriefRequest = {
 };
 
 const coalesceBrief = createSingleFlight();
-
-const ZERO_USAGE = {
-  calls: 0,
-  promptTokens: 0,
-  completionTokens: 0,
-  unmeteredCalls: 0,
-};
 
 export async function generateProceedingBrief(
   prisma: PrismaClient,
@@ -63,7 +60,7 @@ export async function generateProceedingBrief(
     });
     await snapshot.assertUnchanged(documentVersions);
     await saveProceedingBrief(prisma, key, dossier.apiId, language, answer);
-    const usage = provider.usage?.() ?? ZERO_USAGE;
+    const usage = provider.usage?.() ?? emptyUsage();
     // No raw question: the hash is enough to correlate a slow or costly brief.
     console.info(
       JSON.stringify({

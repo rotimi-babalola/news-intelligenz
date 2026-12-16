@@ -61,6 +61,10 @@
       "one": "Show top match",
       "other": "Show top {count}"
     },
+    "showSelected": {
+      "one": "Show selected proceeding",
+      "other": "Show {count} selected"
+    },
     "copy": {
       "label": "Copy question link",
       "copied": "Link copied",
@@ -78,7 +82,6 @@
       "emptyTimeline": "No steps are stored for this proceeding.",
       "stepLink": "Open this step",
       "stageUnknown": "No stage is documented in the record.",
-      "scrollLabel": "Proceeding record",
       "steps": {
         "one": "1 step",
         "other": "{count} steps"

@@ -24,7 +24,6 @@ import {
 } from "./grouped";
 import {
   assembleProceedingsSummary,
-  buildProceedingsPromptItems,
   fallbackProceedingsSummary,
   type ProceedingsSummary,
 } from "./proceedings-summary";
@@ -206,13 +205,11 @@ export async function summarizeProceedings(
   if (!dossiers.length) {
     return fallbackProceedingsSummary([], language);
   }
-  const proceedings = buildProceedingsPromptItems(dossiers, language);
   try {
     const generated = await generateSummary({
       question,
       language,
       dossiers,
-      proceedings,
     });
     return assembleProceedingsSummary(generated, dossiers, language);
   } catch (cause) {

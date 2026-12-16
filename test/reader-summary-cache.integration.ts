@@ -9,88 +9,7 @@ import { proceedingsSnapshotFingerprint } from "../src/dip/explain/proceedings-s
 import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { summarizeProceedings } from "../src/reader/ask.js";
 import { isolatedDatabase } from "./dip-test-db.js";
-
-const makeDossier = (
-  apiId: string,
-  overrides: Partial<Dossier> = {},
-): Dossier =>
-  ({
-    apiId,
-    parentMissing: false,
-    title: `Gesetz zu Netzentgelten ${apiId}`,
-    proceedingVersionNo: 1,
-    type: "Gesetzgebung",
-    deliberationState: "Überwiesen",
-    firstActivity: "2026-09-01T00:00:00.000Z",
-    lastActivity: "2026-11-05T00:00:00.000Z",
-    sourceUrl: `https://search.dip.bundestag.de/api/v1/vorgang/${apiId}`,
-    steps: [
-      {
-        apiId: `step-${apiId}`,
-        institution: "BT",
-        label: "Gesetzentwurf",
-        title: `Gesetz zu Netzentgelten ${apiId}`,
-        text: "Regelungen für Stromnetzentgelte ab 2029.",
-        documentType: "Drucksache",
-        documentDate: "2026-11-05T00:00:00.000Z",
-        sourceUpdatedAt: "2026-11-05T00:00:00.000Z",
-        firstObservedAt: "2026-11-05T00:00:00.000Z",
-        lastObservedAt: "2026-11-05T00:00:00.000Z",
-        versionNo: 1,
-        versionId: `sv-${apiId}`,
-        versionObservedAt: "2026-11-05T00:00:00.000Z",
-        sourceUrl: `https://search.dip.bundestag.de/api/v1/vorgangsposition/step-${apiId}`,
-        document: {
-          referenceId: `doc-${apiId}`,
-          number: `21/${apiId}`,
-          drucksachetyp: "Gesetzentwurf",
-          date: "2026-11-05T00:00:00.000Z",
-          pdfUrl: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-          metadata: {},
-          observedAt: "2026-11-05T00:00:00.000Z",
-        },
-      },
-    ],
-    evidence: [
-      {
-        entity: "dokument",
-        apiId: `doc-${apiId}`,
-        versionNo: 1,
-        score: 0.85,
-        title: `21/${apiId}`,
-        summary: null,
-        stepLabel: null,
-        proceedingApiId: apiId,
-        page: 2,
-        chunk: 0,
-        passage: "Die Stromnetzentgelte sollen ab 2029 neu geordnet werden.",
-        excerpt: {
-          status: "excerpt-eligible",
-          text: "Die Stromnetzentgelte sollen ab 2029 neu geordnet werden.",
-        },
-        document: {
-          referenceId: `doc-${apiId}`,
-          number: `21/${apiId}`,
-          pdfUrl: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-        },
-        source: {
-          endpoint: "/vorgangsposition",
-          apiId: `step-${apiId}`,
-          url: `https://dserver.bundestag.de/btd/21/000/${apiId}.pdf`,
-        },
-      },
-    ],
-    hasDocumentReference: true,
-    hasPageEvidence: true,
-    ranking: {
-      strongestEvidence: 0.85,
-      stepCount: 0.005,
-      recency: 0.02,
-      currentActivity: 0.02,
-    },
-    score: 0.895,
-    ...overrides,
-  }) as unknown as Dossier;
+import { makeDossier } from "./dossier-fixture.js";
 
 function makeProvider({
   identity,
@@ -263,7 +182,32 @@ test("reader summary cache hits, invalidates on record/language/question/provide
     const totalRows = await prisma.readerSummary.count();
     assert.equal(totalRows, 6);
 
-    // 8. Corrupt cached row is regenerated and healed via upsert update.
+    // 8. Partial provider output returns gracefully without poisoning Postgres cache.
+    let partialCalls = 0;
+    const partialProvider = makeProvider({
+      identity: "summary-provider-v4",
+      summarizeProceedings: async ({ proceedings }) => {
+        partialCalls++;
+        return {
+          lead: "Partial summary",
+          items: [
+            {
+              proceedingApiId: proceedings[0]!.proceedingApiId,
+              topic: "Only first proceeding",
+              relevance: "Covers grid charges.",
+            },
+          ],
+        };
+      },
+    });
+    const partialResult = await runWith(partialProvider);
+    assert.equal(partialCalls, 1);
+    assert.equal(partialResult.items.length, 2);
+    assert.equal(partialResult.items[0]?.topic, "Only first proceeding");
+    assert.equal(partialResult.items[1]?.topicLang, "de");
+    assert.equal(await prisma.readerSummary.count(), 6);
+
+    // 9. Corrupt cached row is regenerated and healed via upsert update.
     const baseKey = summaryCacheKey({
       kind: "proceedings",
       question,

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { database } from "../../../src/db";
+import { sharedDatabase } from "../../../src/db";
 import type { Dossier } from "../../../src/dip/explain/types";
 import {
   formatDate,
@@ -19,8 +19,9 @@ import {
 } from "../../../src/reader/source-context";
 import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
-import styles from "./ask-reading.module.css";
+import reading from "./ask-reading.module.css";
 import { ExpandableTopic } from "./expandable-topic";
+import styles from "./proceedings-summary.module.css";
 
 type ProceedingsSummaryStreamProps = {
   question: string;
@@ -39,10 +40,9 @@ export async function ProceedingsSummaryStream({
   messages,
   sourceContext,
 }: ProceedingsSummaryStreamProps): Promise<ReactNode> {
-  let prisma: ReturnType<typeof database> | undefined;
   let summary: ProceedingsSummary;
   try {
-    prisma = database();
+    const prisma = sharedDatabase();
     summary = await summarizeProceedings(prisma, {
       question,
       language,
@@ -51,8 +51,6 @@ export async function ProceedingsSummaryStream({
   } catch (cause) {
     console.error("Proceedings summary stream failed", cause);
     summary = fallbackProceedingsSummary(dossiers, language);
-  } finally {
-    await prisma?.$disconnect();
   }
 
   return (
@@ -162,17 +160,17 @@ export function ProceedingsSummaryPending({
           <div key={index} className={styles.summarySkeletonRow}>
             <div className={styles.summarySkeletonBody}>
               <div
-                className={`${styles.skeletonLine} ${styles.summarySkeletonTopic}`}
+                className={`${reading.skeletonLine} ${styles.summarySkeletonTopic}`}
               />
               <div
-                className={`${styles.skeletonLine} ${styles.summarySkeletonMeta}`}
+                className={`${reading.skeletonLine} ${styles.summarySkeletonMeta}`}
               />
               <div
-                className={`${styles.skeletonLine} ${styles.summarySkeletonRelevance}`}
+                className={`${reading.skeletonLine} ${styles.summarySkeletonRelevance}`}
               />
             </div>
             <div
-              className={`${styles.skeletonLine} ${styles.summarySkeletonLink}`}
+              className={`${reading.skeletonLine} ${styles.summarySkeletonLink}`}
             />
           </div>
         ))}
