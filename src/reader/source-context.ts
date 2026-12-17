@@ -1,6 +1,7 @@
 import { MAX_BRIEF_QUESTION_LENGTH } from "../dip/constants";
 import { isLocale, type Locale } from "../i18n/types";
-import type { ReaderAnswer, ReaderClaim } from "./answer";
+import type { ReaderAnswer, ReaderCitation, ReaderClaim } from "./answer";
+import type { ReaderAnswerSummary } from "./answer-summary";
 import type { DossierViewItem } from "./dossier";
 import type { ReaderGroupedAnswer } from "./grouped";
 import type { ProceedingsSummary } from "./proceedings-summary";
@@ -110,6 +111,32 @@ function decorateReaderAnswer(
   };
 }
 
+function decorateCitations(
+  citations: ReaderCitation[],
+  context: SourceLinkContext,
+): ReaderCitation[] {
+  return citations.map((citation) => ({
+    ...citation,
+    url: decorateSourceHref(citation.url, context),
+  }));
+}
+
+function decorateAnswerSummary(
+  summary: ReaderAnswerSummary,
+  context: SourceLinkContext,
+): ReaderAnswerSummary {
+  return {
+    ...summary,
+    ...(summary.leadCitations
+      ? { leadCitations: decorateCitations(summary.leadCitations, context) }
+      : {}),
+    points: summary.points.map((point) => ({
+      ...point,
+      citations: decorateCitations(point.citations, context),
+    })),
+  };
+}
+
 export function decorateGroupedAnswer(
   answer: ReaderGroupedAnswer,
   context?: SourceLinkContext,
@@ -132,6 +159,17 @@ export function decorateGroupedAnswer(
       },
       answer: decorateReaderAnswer(section.answer, context),
     })),
+    ...(answer.summary
+      ? { summary: decorateAnswerSummary(answer.summary, context) }
+      : {}),
+    ...(answer.citedSources
+      ? {
+          citedSources: answer.citedSources.map((source) => ({
+            ...source,
+            url: decorateSourceHref(source.url, context),
+          })),
+        }
+      : {}),
   };
 }
 

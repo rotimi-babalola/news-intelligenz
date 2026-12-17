@@ -188,13 +188,18 @@ test("reader source link decoration preserves citation params and decorates answ
           shortAnswer: [
             {
               text: "Claim",
-              citation: { label: "Schritt", url: "/source/step/2" },
+              citation: {
+                kind: "step",
+                label: "Schritt",
+                url: "/source/step/2",
+              },
             },
           ],
           unresolved: [
             {
               text: "Open",
               citation: {
+                kind: "document",
                 label: "Dokument",
                 url: "/source/document/3?page=2&step=2",
               },

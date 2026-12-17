@@ -63,6 +63,22 @@
       }
     ]
   },
+  "answerSummary": {
+    "lead": {
+      "text": "The stored steps record a bill amending the Renewable Energy Sources Act and EU electricity-sector rules that reached second reading in November 2026, while the linked document text is not yet stored.",
+      "claimIds": ["c1", "c2"]
+    },
+    "points": [
+      {
+        "text": "The draft bill to amend the Renewable Energy Sources Act and related electricity-sector provisions was introduced in July 2026.",
+        "claimIds": ["c1"]
+      },
+      {
+        "text": "Following committee recommendation and report on 11 November 2026, the Bundestag held the second reading on 12 November 2026.",
+        "claimIds": ["c5", "c2"]
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

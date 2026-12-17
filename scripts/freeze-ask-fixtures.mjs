@@ -2,10 +2,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 import { database } from "../dist/src/db.js";
 import { searchProceedingDossiers } from "../dist/src/dip/search/dossiers.js";
-import { generateProceedingBrief } from "../dist/src/dip/explain/index.js";
+import {
+  generateAnswerSummary,
+  generateProceedingBrief,
+} from "../dist/src/dip/explain/index.js";
+import {
+  buildAnswerSummaryCatalog,
+  shouldSummarizeAnswer,
+} from "../dist/src/reader/answer-summary.js";
 import { summarizeProceedings } from "../dist/src/reader/ask.js";
 import { toDossierView } from "../dist/src/reader/dossier.js";
-import { toSectionInput } from "../dist/src/reader/grouped.js";
+import { groupedAnswer, toSectionInput } from "../dist/src/reader/grouped.js";
 import { selectAnswer } from "../dist/src/reader/selection.js";
 
 // Freezes the five answer-page fixtures from real generated briefs. Run
@@ -83,14 +90,32 @@ try {
       language,
       dossiers: picked,
     });
+    const sectionInputs = generated.map((section) =>
+      toSectionInput(section, language),
+    );
+    const matched = selection.kind === "selected" ? selection.matched : 0;
+    const baseAnswer = groupedAnswer(language, sectionInputs, matched);
+    let generatedAnswerSummary = null;
+    if (shouldSummarizeAnswer(baseAnswer.sections)) {
+      const { sectionRecords } = buildAnswerSummaryCatalog(baseAnswer.sections);
+      generatedAnswerSummary = await generateAnswerSummary(prisma, {
+        question,
+        language,
+        dossiers: picked,
+        sections: sectionRecords,
+      });
+    }
     const fixture = {
       question,
       language,
-      matched: selection.kind === "selected" ? selection.matched : 0,
+      matched,
       note: spec.note,
       dossiers: picked.map((dossier) => toDossierView(dossier, language)),
       proceedingsSummary,
-      sections: generated.map((section) => toSectionInput(section, language)),
+      ...(generatedAnswerSummary
+        ? { answerSummary: generatedAnswerSummary }
+        : {}),
+      sections: sectionInputs,
     };
     await writeFile(
       new URL(`${spec.name}.json`, outDir),

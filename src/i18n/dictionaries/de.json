@@ -159,12 +159,50 @@
           "action": "Andere Frage stellen"
         }
       },
-      "scrollLabel": "Belegte Antwort",
       "claims": {
         "one": "1 Aussage",
         "other": "{count} Aussagen"
       },
-      "more": "Weitere Aussagen"
+      "showBreakdown": {
+        "one": "Belegte Aufschlüsselung und Quellen ansehen",
+        "other": "Belegte Aufschlüsselung zu {count} Vorgängen ansehen"
+      },
+      "hideBreakdown": {
+        "one": "Belegte Aufschlüsselung und Quellen ausblenden",
+        "other": "Belegte Aufschlüsselung zu {count} Vorgängen ausblenden"
+      },
+      "citedSourcesHeading": "Zitierte Quellen",
+      "citedSourcesCount": {
+        "one": "1 Quelle",
+        "other": "{count} Quellen"
+      },
+      "summaryFallbackLead": {
+        "one": "Geprüfte Aussagen aus dem passenden parlamentarischen Vorgang:",
+        "other": "Geprüfte Aussagen aus den {count} passenden parlamentarischen Vorgängen:"
+      },
+      "gap": {
+        "label": "Hinweis zur Abdeckung",
+        "unprocessedSingle": "Für diesen Vorgang ist der verknüpfte Dokumenttext noch nicht gespeichert.",
+        "unprocessedMany": {
+          "one": "Bei 1 Vorgang ist der verknüpfte Dokumenttext nicht gespeichert.",
+          "other": "Bei {count} Vorgängen ist der verknüpfte Dokumenttext nicht gespeichert."
+        },
+        "unknownStageSingle": "Im Datensatz ist kein Beratungsstand dokumentiert.",
+        "unknownStageMany": {
+          "one": "Bei 1 Vorgang ist kein Beratungsstand dokumentiert.",
+          "other": "Bei {count} Vorgängen ist kein Beratungsstand dokumentiert."
+        },
+        "missingFacts": "In den gespeicherten Unterlagen nicht genannt: {facts}.",
+        "abstainMany": {
+          "one": "1 passender Vorgang enthielt keine belegbare Antwort.",
+          "other": "{count} passende Vorgänge enthielten keine belegbare Antwort."
+        },
+        "failedMany": {
+          "one": "Für 1 Vorgang konnte keine Antwort erzeugt werden.",
+          "other": "Für {count} Vorgänge konnte keine Antwort erzeugt werden."
+        },
+        "partialFallback": "Die gespeicherten Unterlagen belegen nur einen Teil der Antwort."
+      }
     },
     "pending": {
       "section": "02 / IHRE BELEGTE ANTWORT",
@@ -236,10 +274,6 @@
     "noMatch": "Kein Vorgang passt zu dieser Frage.",
     "proceedingMissing": "Der Vorgang zu dieser Chronologie fehlt; es kann keine Antwort angeboten werden.",
     "proceedingNotFound": "Einer der ausgewählten Vorgänge ist nicht mehr unter den zu dieser Frage gefundenen Datensätzen.",
-    "actions": {
-      "collapse": "Einklappen",
-      "expand": "Ausklappen"
-    },
     "backToTop": "Nach oben",
     "skipToAnswer": "Zur belegten Antwort springen",
     "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",

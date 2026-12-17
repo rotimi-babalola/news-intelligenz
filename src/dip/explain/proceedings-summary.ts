@@ -13,6 +13,7 @@ import {
   type ProceedingsSummaryPromptItem,
 } from "./provider";
 import { loadOrCreateReaderSummary, summaryCacheKey } from "./summary-cache";
+import { cleanSummaryText, trimAtWord } from "./summary-text";
 import type { BriefLanguage, Dossier } from "./types";
 
 type GeneratedProceedingSummaryItem = {
@@ -42,17 +43,6 @@ const LEGAL_TAIL_PATTERNS = [
   /\s+und zur Änderung weiterer\b.*$/i,
 ];
 
-function trimAtWord(text: string, maxLength: number): string {
-  if (text.length <= maxLength) return text;
-  const slice = text.slice(0, maxLength - 1);
-  const lastSpace = slice.lastIndexOf(" ");
-  const cut =
-    lastSpace >= Math.floor(maxLength * 0.55)
-      ? slice.slice(0, lastSpace)
-      : slice;
-  return `${cut.replace(/[,;:\-–—\s]+$/, "").trimEnd()}…`;
-}
-
 // Shortens verbose official German/EU titles by stripping legal amendment tails
 // and document codes before falling back to a clean word-boundary ellipsis,
 // while retaining the full verbatim title when shortened.
@@ -78,15 +68,6 @@ export function shortenOfficialTitle(
   return { short, full: normalized };
 }
 
-function cleanText(value: unknown, maxLength: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim().replace(/\s+/g, " ");
-  if (!trimmed) return null;
-  return trimmed.length > maxLength
-    ? `${trimmed.slice(0, maxLength - 1).trimEnd()}…`
-    : trimmed;
-}
-
 function topExcerpts(dossier: Dossier, limit: number): string[] {
   const excerpts: string[] = [];
   const seen = new Set<string>();
@@ -97,7 +78,7 @@ function topExcerpts(dossier: Dossier, limit: number): string[] {
           ? hit.passage
           : null
         : (hit.summary ?? hit.title);
-    const snippet = cleanText(candidate, MAX_EXCERPT_CHARS);
+    const snippet = cleanSummaryText(candidate, MAX_EXCERPT_CHARS);
     if (!snippet || seen.has(snippet)) continue;
     seen.add(snippet);
     excerpts.push(snippet);
@@ -143,7 +124,7 @@ export function validateProceedingsSummaryResponse(
 ): GeneratedProceedingsSummary | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as { lead?: unknown; items?: unknown };
-  const lead = cleanText(record.lead, SUMMARY_MAX_LEAD_LENGTH);
+  const lead = cleanSummaryText(record.lead, SUMMARY_MAX_LEAD_LENGTH);
   if (!lead || !Array.isArray(record.items)) return null;
 
   const allowed = new Set(allowedApiIds);
@@ -167,8 +148,8 @@ export function validateProceedingsSummaryResponse(
       seen.has(proceedingApiId)
     )
       continue;
-    const topic = cleanText(candidate.topic, SUMMARY_MAX_TOPIC_LENGTH);
-    const relevance = cleanText(
+    const topic = cleanSummaryText(candidate.topic, SUMMARY_MAX_TOPIC_LENGTH);
+    const relevance = cleanSummaryText(
       candidate.relevance,
       SUMMARY_MAX_RELEVANCE_LENGTH,
     );

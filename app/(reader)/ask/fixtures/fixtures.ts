@@ -3,6 +3,7 @@ import missing from "../../../../fixtures/ask/missing.json";
 import multi from "../../../../fixtures/ask/multi.json";
 import supported from "../../../../fixtures/ask/supported.json";
 import unprocessed from "../../../../fixtures/ask/unprocessed.json";
+import type { GeneratedAnswerSummary } from "../../../../src/dip/explain/index";
 import type { ReaderSectionInput } from "../../../../src/reader/grouped";
 import type { DossierViewItem } from "../../../../src/reader/dossier";
 import type { ProceedingsSummary } from "../../../../src/reader/proceedings-summary";
@@ -16,6 +17,7 @@ export type AskFixture = {
   note?: string;
   dossiers: DossierViewItem[];
   proceedingsSummary?: ProceedingsSummary;
+  answerSummary?: GeneratedAnswerSummary;
   sections: ReaderSectionInput[];
 };
 
@@ -41,6 +43,28 @@ function isValidProceedingsSummary(
   );
 }
 
+function isValidSummaryStatement(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const statement = value as { text?: unknown; claimIds?: unknown };
+  return (
+    typeof statement.text === "string" &&
+    Array.isArray(statement.claimIds) &&
+    statement.claimIds.length > 0 &&
+    statement.claimIds.every((id) => typeof id === "string")
+  );
+}
+
+function isValidAnswerSummary(value: unknown): value is GeneratedAnswerSummary {
+  if (!value || typeof value !== "object") return false;
+  const summary = value as Partial<GeneratedAnswerSummary>;
+  return (
+    isValidSummaryStatement(summary.lead) &&
+    Array.isArray(summary.points) &&
+    summary.points.length > 0 &&
+    summary.points.every(isValidSummaryStatement)
+  );
+}
+
 // Generated data is still a boundary: a wrong shape should fail at the first
 // fixture request instead of rendering blank sections.
 function asFixture(name: string, value: unknown): AskFixture {
@@ -53,7 +77,9 @@ function asFixture(name: string, value: unknown): AskFixture {
     !Array.isArray(candidate.dossiers) ||
     !Array.isArray(candidate.sections) ||
     (candidate.proceedingsSummary !== undefined &&
-      !isValidProceedingsSummary(candidate.proceedingsSummary))
+      !isValidProceedingsSummary(candidate.proceedingsSummary)) ||
+    (candidate.answerSummary !== undefined &&
+      !isValidAnswerSummary(candidate.answerSummary))
   )
     throw new Error(`Invalid ask fixture: ${name}`);
   return candidate as AskFixture;

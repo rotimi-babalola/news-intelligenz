@@ -76,9 +76,11 @@ test("a provider 429 carries Retry-After instead of a generic failure", async (t
 test("proceedings summary uses fast model, falls back to main model, and tracks identity", async (t) => {
   configure(t);
   const models: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   globalThis.fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { model: string };
     models.push(body.model);
+    signals.push(init?.signal);
     return new Response(
       JSON.stringify({
         choices: [{ message: { content: '{"lead":"ok","items":[]}' } }],
@@ -111,6 +113,63 @@ test("proceedings summary uses fast model, falls back to main model, and tracks 
   });
 
   assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
+  assert.equal(withFast.usage?.().calls, 1);
+  assert.equal(fallbackMain.usage?.().calls, 1);
+});
+
+test("answer summary uses fast model, falls back to main model, and tracks identity", async (t) => {
+  configure(t);
+  const models: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    models.push(body.model);
+    signals.push(init?.signal);
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content:
+                '{"lead":{"text":"ok","claimIds":["c1"]},"points":[{"text":"detail","claimIds":["c1"]}]}',
+            },
+          },
+        ],
+        usage: { prompt_tokens: 14, completion_tokens: 9 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+
+  const withFast = chatCompletionsProvider();
+  assert.ok(withFast.summarizeAnswer);
+  assert.ok(withFast.answerSummaryIdentity);
+  assert.notEqual(
+    withFast.answerSummaryIdentity,
+    withFast.proceedingsSummaryIdentity,
+  );
+  await withFast.summarizeAnswer({
+    question: "housing costs",
+    language: "en",
+    sections: [],
+  });
+
+  delete process.env.EXPLAIN_FAST_MODEL;
+  const fallbackMain = chatCompletionsProvider();
+  assert.ok(fallbackMain.summarizeAnswer);
+  assert.notEqual(
+    fallbackMain.answerSummaryIdentity,
+    withFast.answerSummaryIdentity,
+  );
+  await fallbackMain.summarizeAnswer({
+    question: "housing costs",
+    language: "de",
+    sections: [],
+  });
+
+  assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
   assert.equal(withFast.usage?.().calls, 1);
   assert.equal(fallbackMain.usage?.().calls, 1);
 });

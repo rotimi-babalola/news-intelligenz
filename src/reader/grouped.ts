@@ -6,6 +6,7 @@ import {
   type ProceedingBrief,
 } from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
+import type { ReaderAnswerSummary, ReaderCitedSource } from "./answer-summary";
 import {
   localizeDeliberationState,
   localizeProceedingType,
@@ -73,6 +74,10 @@ export type ReaderGroupedAnswer = {
   matched: number;
   sections: ReaderSection[];
   limitation: string | null;
+  // Condensed cited answer summary synthesized strictly from verified claims.
+  summary?: ReaderAnswerSummary;
+  // Deduplicated cited parliamentary documents/pages and steps across sections.
+  citedSources?: ReaderCitedSource[];
 };
 
 export type ReaderSectionInput =

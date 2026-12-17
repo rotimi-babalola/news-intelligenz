@@ -1,0 +1,237 @@
+/* Condensed Section 02 cited answer summary, inline citation pills, gap note,
+   and expanded cited-sources strip. Uses exclusively --ka-* semantic tokens. */
+
+.summaryBody {
+  min-width: 0;
+}
+
+.leadBlock {
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.summaryLead {
+  color: var(--ka-ink);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.pointsList {
+  margin-top: 18px;
+  border-top: 1px solid var(--ka-hairline);
+}
+
+.pointItem {
+  min-width: 0;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ka-hairline);
+}
+
+.pointText {
+  max-width: 68ch;
+  color: var(--ka-ink);
+  font-size: 17px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.statementCitations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.citationChip,
+.sourceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ask-link);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition:
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sourceChip {
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+.citationChip:hover,
+.sourceChip:hover {
+  border-color: var(--ka-ask-link);
+  background: var(--ka-ask-note);
+}
+
+.citationChip:focus-visible,
+.sourceChip:focus-visible,
+.gapRetry:focus-visible {
+  outline: 2px solid var(--ka-focus);
+  outline-offset: 2px;
+}
+
+.chipLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gapNote {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 10px;
+  background: var(--ka-ask-note);
+  color: var(--ka-ink);
+}
+
+.gapCopy {
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.gapLabel {
+  color: var(--ka-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.gapText {
+  margin-top: 4px;
+  color: var(--ka-ink);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.gapRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ask-link);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition:
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gapRetry:hover {
+  border-color: var(--ka-ask-link);
+}
+
+.sourcesStrip {
+  margin-bottom: 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 12px;
+  background: var(--ka-ask-card);
+}
+
+.sourcesHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sourcesHeading {
+  color: var(--ka-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.sourcesCount {
+  color: var(--ka-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.sourcesList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sourceListItem {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.skeletonChipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.skeletonChip {
+  width: 156px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.skeletonChipShort {
+  width: 118px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .citationChip,
+  .sourceChip,
+  .gapRetry {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .gapNote {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px 16px;
+  }
+  .gapRetry {
+    min-height: 44px;
+  }
+  .sourcesStrip {
+    padding: 14px 16px;
+  }
+}

@@ -127,6 +127,30 @@
       }
     ]
   },
+  "answerSummary": {
+    "lead": {
+      "text": "The Federal Network Agency's AgNes draft resolution proposes reorganizing electricity grid charges from January 1, 2029, while the Federal Government notes that long-term fee forecasts to 2045 are not reliably possible.",
+      "claimIds": ["c11", "c9"]
+    },
+    "points": [
+      {
+        "text": "The AgNes draft proposes updated basic and usage prices, special prosumer rules, financial contributions from generation plants and storage systems, and potentially time- and location-differentiated charges.",
+        "claimIds": ["c11"]
+      },
+      {
+        "text": "Separate rules are proposed for households, prosumers, SMEs, generators, and storage operators, but a blanket financial impact assessment cannot yet be made.",
+        "claimIds": ["c12"]
+      },
+      {
+        "text": "In a separate written answer, the Federal Government stated it has no reliable forecast for electricity grid charges through 2045 because outcomes depend on multiple variable factors.",
+        "claimIds": ["c9"]
+      },
+      {
+        "text": "A related bill to amend the Renewable Energy Sources Act and implement EU electricity-sector rules reached second reading in November 2026.",
+        "claimIds": ["c1", "c2"]
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

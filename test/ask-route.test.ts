@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { PrismaClient } from "../src/generated/prisma/client.js";
+import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST } from "../app/api/ask/route.js";
+import { answerProceedings } from "../src/reader/ask.js";
+import { makeDossier } from "./dossier-fixture.js";
 
 const request = (
   origin: string,
@@ -104,3 +108,100 @@ for (const { name, url, message } of [
     });
   });
 }
+
+test("ask exposes condensed summary and citedSources additively without breaking existing API fields", async () => {
+  let disconnected = false;
+  const fakeClient = {
+    $disconnect: async () => {
+      disconnected = true;
+    },
+  } as unknown as PrismaClient;
+
+  const response = await handleAskPost(
+    request("http://localhost:3000", {
+      question: "How should electricity grid charges be reorganised from 2029?",
+      language: "en",
+    }),
+    {
+      database: () => fakeClient,
+      authorize: async () => ({ status: "allowed", inviteId: null }),
+      selectForAnswer: async () => ({
+        kind: "selected",
+        matched: 1,
+        dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
+      }),
+      answerProceedings: (client, params) =>
+        answerProceedings(
+          client,
+          params,
+          async ({ dossier }) => ({
+            proceedingApiId: dossier.apiId,
+            question: params.question,
+            language: params.language,
+            answerConfidence: "supported",
+            retrievalRelevance: 0.9,
+            missing: [],
+            claims: {
+              answer: [
+                {
+                  text: "Draft proposes new grid charges from 2029.",
+                  quote: "Draft proposes new grid charges from 2029.",
+                  citation: {
+                    kind: "page",
+                    stepId: "701888",
+                    referenceId: "291709",
+                    page: 1,
+                    url: "/source/document/291709?page=1&step=701888",
+                  },
+                },
+              ],
+              matter: [],
+              stage: [],
+              steps: [],
+              documents: [],
+              unresolved: [],
+            },
+            qualification: null,
+          }),
+          async ({ sections }) => {
+            const firstId = sections[0]?.claims[0]?.id;
+            return firstId
+              ? {
+                  lead: {
+                    text: "A draft proposes reorganising electricity grid charges from 2029.",
+                    claimIds: [firstId],
+                  },
+                  points: [
+                    {
+                      text: "The reform is proposed to take effect from 2029.",
+                      claimIds: [firstId],
+                    },
+                  ],
+                }
+              : null;
+          },
+        ),
+    },
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(disconnected, true);
+  const payload = (await response.json()) as {
+    kind: string;
+    answer: {
+      status: string;
+      sections: unknown[];
+      summary?: { lead: string; points: unknown[] };
+      citedSources?: { kind: string; url: string }[];
+    };
+  };
+  assert.equal(payload.kind, "answer");
+  assert.equal(payload.answer.status, "supported");
+  assert.equal(payload.answer.sections.length, 1);
+  assert.equal(
+    payload.answer.summary?.lead,
+    "A draft proposes reorganising electricity grid charges from 2029.",
+  );
+  assert.equal(payload.answer.summary?.points.length, 1);
+  assert.equal(payload.answer.citedSources?.length, 1);
+});

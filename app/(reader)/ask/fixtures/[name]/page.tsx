@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { messages as catalog } from "../../../../../src/i18n";
+import { withAnswerSummary } from "../../../../../src/reader/answer-summary";
 import { inferLanguage } from "../../../../../src/reader/language";
 import { groupedAnswer } from "../../../../../src/reader/grouped";
 import { fallbackProceedingsSummaryFromViews } from "../../../../../src/reader/proceedings-summary";
@@ -65,10 +66,9 @@ export default async function FixturePage({
   if (!fixture) notFound();
 
   const messages = catalog[fixture.language].ask;
-  const answer = groupedAnswer(
-    fixture.language,
-    fixture.sections,
-    fixture.matched,
+  const answer = withAnswerSummary(
+    groupedAnswer(fixture.language, fixture.sections, fixture.matched),
+    fixture.answerSummary ?? null,
   );
   const loading = state === "loading";
   const abstain = state === "abstain";

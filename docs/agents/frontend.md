@@ -31,14 +31,16 @@ with `/api/ask` through `src/reader/ask.ts` (`selectForAnswer`,
 `src/reader/selection.ts` so it is testable without a database.
 
 The page is a set of server components plus small client islands for UI that
-genuinely needs the browser: collapse/expand, the scroll affordance, copy-link,
-theme, back-to-top and the follow-up thread. Each `useState` in those smaller
-islands is ephemeral and carries a comment. The pinned follow-up island follows
-the controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
+genuinely needs the browser: the scroll affordance, copy-link, theme,
+back-to-top, long-title expansion, and the follow-up thread. Both
+`01 / THE PROCEEDING(S)` and `02 / YOUR CITED ANSWER` use zero-JS native
+`<details>/<summary>` inline disclosures (`inline-disclosure.tsx`) below their
+condensed summaries. Each `useState` in those smaller islands is ephemeral and
+carries a comment. The pinned follow-up island follows the
+controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
 `follow-up.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,
-`follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory
-follow-up turns and explicit switch choices without disturbing the
-server-rendered first turn.
+`follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory follow-up turns
+and explicit switch choices without disturbing the server-rendered first turn.
 
 ## Server-rendered cited source pages
 

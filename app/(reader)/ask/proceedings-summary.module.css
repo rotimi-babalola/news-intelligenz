@@ -43,6 +43,13 @@
   color: var(--ka-ask-link);
 }
 
+.disclosureButton:focus-visible,
+.summarySourceLink:focus-visible,
+.topicToggle:focus-visible {
+  outline: 2px solid var(--ka-focus);
+  outline-offset: 2px;
+}
+
 .disclosureLabelCollapse {
   display: none;
 }
@@ -247,6 +254,15 @@
   height: 44px;
   margin-top: 18px;
   border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclosureButton,
+  .disclosureIcon,
+  .topicToggle,
+  .summarySourceLink {
+    transition: none;
+  }
 }
 
 @media (max-width: 760px) {

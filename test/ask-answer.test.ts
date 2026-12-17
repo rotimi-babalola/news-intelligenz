@@ -73,6 +73,7 @@ test("answered proceeding with processed document is supported and maps step lab
       language: "en",
       dossiers: [dossier],
       matched: 4,
+      includeSummary: false,
     },
     async () => makeBrief("1"),
   );
@@ -101,6 +102,7 @@ test("no surviving claim abstains regardless of every other gap", async () => {
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () =>
       makeBrief("1", {
@@ -135,6 +137,7 @@ test("an unprocessed document outranks prose gaps and makes overall status parti
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () =>
       makeBrief("1", {
@@ -168,6 +171,7 @@ test("a missing document reference is not treated as an unprocessed document", a
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () => makeBrief("1"),
   );
@@ -185,6 +189,7 @@ test("an undocumented stage is named when both record and brief lack it", async 
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () =>
       makeBrief("1", {
@@ -212,6 +217,7 @@ test("a stage cited from step evidence counts even without deliberation state", 
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () => makeBrief("1"),
   );
@@ -229,6 +235,7 @@ test("missing facts outrank a generic partial answer", async () => {
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () =>
       makeBrief("1", {
@@ -250,6 +257,7 @@ test("a partial brief without named gaps stays partial", async () => {
       language: "en",
       dossiers: [dossier],
       matched: 1,
+      includeSummary: false,
     },
     async () => makeBrief("1", { answerConfidence: "partial" }),
   );
@@ -262,7 +270,13 @@ test("failed and rate-limited briefs keep their sections and report distinct rea
   const dossiers = [makeDossier("1"), makeDossier("2"), makeDossier("3")];
   const answer = await answerProceedings(
     unusedClient,
-    { question: "housing costs", language: "en", dossiers, matched: 3 },
+    {
+      question: "housing costs",
+      language: "en",
+      dossiers,
+      matched: 3,
+      includeSummary: false,
+    },
     async ({ dossier }) => {
       if (dossier.apiId === "2") throw new RateLimitedError("slow down", 1_000);
       if (dossier.apiId === "3") throw new Error("provider crashed");
@@ -292,7 +306,13 @@ test("brief generation caps concurrency and preserves dossier order", async () =
 
   const answer = await answerProceedings(
     unusedClient,
-    { question: "housing costs", language: "en", dossiers, matched: 5 },
+    {
+      question: "housing costs",
+      language: "en",
+      dossiers,
+      matched: 5,
+      includeSummary: false,
+    },
     async ({ dossier }) => {
       inFlight++;
       peak = Math.max(peak, inFlight);

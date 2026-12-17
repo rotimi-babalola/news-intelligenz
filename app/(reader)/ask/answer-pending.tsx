@@ -1,6 +1,6 @@
 import type { AskMessages } from "../../../src/i18n";
 import styles from "./ask-reading.module.css";
-import { CollapsibleSection } from "./collapsible-section";
+import { AskSection } from "./inline-disclosure";
 
 type AnswerPendingProps = {
   messages: AskMessages;
@@ -14,14 +14,10 @@ export function AnswerPending({
   retrying = false,
 }: AnswerPendingProps) {
   return (
-    <CollapsibleSection
+    <AskSection
       id="answer-section"
       className={styles.answerSection}
       eyebrow={messages.pending.section}
-      scrollLabel={messages.answer.scrollLabel}
-      collapseLabel={messages.actions.collapse}
-      expandLabel={messages.actions.expand}
-      bodyScroll={false}
     >
       <div
         className={styles.pending}
@@ -41,6 +37,6 @@ export function AnswerPending({
           <span className={styles.progressBar} />
         </div>
       </div>
-    </CollapsibleSection>
+    </AskSection>
   );
 }

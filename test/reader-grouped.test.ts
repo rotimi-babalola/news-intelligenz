@@ -6,6 +6,7 @@ import type {
   ProceedingBrief,
 } from "../src/dip/explain/index.js";
 import { readerAnswer } from "../src/reader/answer.js";
+import { withAnswerSummary } from "../src/reader/answer-summary.js";
 import {
   groupedAnswer,
   type ReaderProceeding,
@@ -72,7 +73,7 @@ test("one supported brief produces one supported section", () => {
   assert.deepEqual(first?.answer.shortAnswer, [
     {
       text: "Rent support rose.",
-      citation: { label: "Proceeding step", url: "step:1" },
+      citation: { kind: "step", label: "Proceeding step", url: "step:1" },
     },
   ]);
 });
@@ -176,4 +177,57 @@ test("a supported brief with a non-answered section reason makes overall status 
   );
   assert.equal(answer.status, "partial");
   assert.ok(answer.limitation);
+});
+
+test("withAnswerSummary deduplicates citedSources across sections and orders documents before steps", () => {
+  const docPage = (text: string, page: number): Claim => ({
+    text,
+    quote: text,
+    citation: {
+      kind: "page",
+      stepId: "701888",
+      referenceId: "291709",
+      page,
+      url: `/source/document/291709?page=${page}&step=701888`,
+    },
+  });
+  const sharedStep = claim("Shared step.", "/source/step/701888");
+  const answer = withAnswerSummary(
+    groupedAnswer(
+      "en",
+      [
+        section("1", brief("1", [sharedStep, docPage("First doc fact.", 5)])),
+        section(
+          "2",
+          brief("2", [
+            sharedStep,
+            docPage("Same doc page fact.", 5),
+            docPage("Another page.", 1),
+          ]),
+        ),
+      ],
+      2,
+    ),
+    null,
+  );
+
+  assert.deepEqual(answer.citedSources, [
+    {
+      kind: "document",
+      label: "Gesetzgebung, p. 5",
+      url: "/source/document/291709?page=5&step=701888",
+    },
+    {
+      kind: "document",
+      label: "Gesetzgebung, p. 1",
+      url: "/source/document/291709?page=1&step=701888",
+    },
+    {
+      kind: "step",
+      label: "Proceeding step",
+      url: "/source/step/701888",
+    },
+  ]);
+  assert.equal(answer.summary?.fallback, true);
+  assert.equal(answer.summary?.points.length, 4);
 });

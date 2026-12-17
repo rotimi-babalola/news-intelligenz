@@ -99,6 +99,8 @@ test("every colour used by the reader is defined", () => {
     join(root, "app", "(reader)", "_components", "scroll-area.module.css"),
     join(root, "app", "(reader)", "ask", "ask.module.css"),
     join(root, "app", "(reader)", "ask", "ask-reading.module.css"),
+    join(root, "app", "(reader)", "ask", "proceedings-summary.module.css"),
+    join(root, "app", "(reader)", "ask", "answer-summary.module.css"),
     join(root, "app", "(reader)", "source", "source.module.css"),
   ];
   const used = new Set<string>();

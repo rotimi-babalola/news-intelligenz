@@ -8,8 +8,7 @@ type ScrollAreaProps = {
   id?: string;
   label: string;
   moreLabel: string;
-  tone?: "card" | "page" | "surface";
-  hidden?: boolean;
+  tone: "card" | "surface";
   className?: string;
   children: ReactNode;
 };
@@ -22,8 +21,7 @@ export function ScrollArea({
   id,
   label,
   moreLabel,
-  tone = "page",
-  hidden = false,
+  tone,
   className,
   children,
 }: ScrollAreaProps) {
@@ -34,10 +32,7 @@ export function ScrollArea({
 
   useEffect(() => {
     const node = area.current;
-    if (!node || hidden) {
-      setMore(false);
-      return;
-    }
+    if (!node) return;
     const update = () => {
       const overflow = node.scrollHeight > node.clientHeight + 1;
       const atEnd = node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
@@ -52,7 +47,7 @@ export function ScrollArea({
       node.removeEventListener("scroll", update);
       observer.disconnect();
     };
-  }, [hidden]);
+  }, []);
 
   const revealMore = () => {
     const node = area.current;
@@ -67,7 +62,7 @@ export function ScrollArea({
   };
 
   return (
-    <div className={styles.scrollWrap} data-tone={tone} hidden={hidden}>
+    <div className={styles.scrollWrap} data-tone={tone}>
       <div
         ref={area}
         id={id}
