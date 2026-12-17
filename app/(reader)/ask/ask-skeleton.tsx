@@ -1,6 +1,7 @@
 import type { AskMessages } from "../../../src/i18n";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
+import summaryStyles from "./proceedings-summary.module.css";
 
 type AskLoadingSkeletonProps = {
   messages: AskMessages;
@@ -20,37 +21,37 @@ export function AskLoadingSkeleton({ messages }: AskLoadingSkeletonProps) {
       <p className={shell.srOnly}>{messages.loading.status}</p>
 
       <section className={styles.section} aria-hidden="true">
-        <div className={styles.disclosureHeader}>
+        <div className={summaryStyles.disclosureHeader}>
           <div className={styles.sectionBarTop}>
             <p className={shell.eyebrow}>{messages.record.section}</p>
           </div>
         </div>
-        <div className={styles.disclosureSummary}>
+        <div className={summaryStyles.disclosureSummary}>
           <div
-            className={`${styles.skeletonLine} ${styles.summarySkeletonLead}`}
+            className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonLead}`}
           />
-          <div className={styles.summarySkeletonList}>
+          <div className={summaryStyles.summarySkeletonList}>
             {[0, 1].map((index) => (
-              <div key={index} className={styles.summarySkeletonRow}>
-                <div className={styles.summarySkeletonBody}>
+              <div key={index} className={summaryStyles.summarySkeletonRow}>
+                <div className={summaryStyles.summarySkeletonBody}>
                   <div
-                    className={`${styles.skeletonLine} ${styles.summarySkeletonTopic}`}
+                    className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonTopic}`}
                   />
                   <div
-                    className={`${styles.skeletonLine} ${styles.summarySkeletonMeta}`}
+                    className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonMeta}`}
                   />
                   <div
-                    className={`${styles.skeletonLine} ${styles.summarySkeletonRelevance}`}
+                    className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonRelevance}`}
                   />
                 </div>
                 <div
-                  className={`${styles.skeletonLine} ${styles.summarySkeletonLink}`}
+                  className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonLink}`}
                 />
               </div>
             ))}
           </div>
           <div
-            className={`${styles.skeletonLine} ${styles.summarySkeletonButton}`}
+            className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonButton}`}
           />
         </div>
       </section>

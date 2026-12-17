@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { database } from "../../../src/db";
+import { sharedDatabase } from "../../../src/db";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import type { Dossier } from "../../../src/dip/explain/types";
 import { answerProceedings } from "../../../src/reader/ask";
@@ -21,8 +21,8 @@ type AnswerSectionProps = {
 };
 
 // The slow half of the page. It runs inside Suspense so the record has already
-// flushed to the reader while the briefs generate. It opens its own client: the
-// page closes the selection client before this boundary runs.
+// flushed to the reader while the briefs generate. Shares the process-scoped
+// pool with Section 01's streamed summary boundary.
 export async function AnswerSection({
   question,
   language,
@@ -32,8 +32,8 @@ export async function AnswerSection({
   retryHref,
   sourceContext,
 }: AnswerSectionProps): Promise<ReactNode> {
-  const prisma = database();
   try {
+    const prisma = sharedDatabase();
     const answer = await answerProceedings(prisma, {
       question,
       language,
@@ -50,7 +50,5 @@ export async function AnswerSection({
   } catch (cause) {
     console.error("Answer generation failed", cause);
     return <AnswerFailed messages={messages} retryHref={retryHref} />;
-  } finally {
-    await prisma.$disconnect();
   }
 }

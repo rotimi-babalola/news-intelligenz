@@ -171,3 +171,34 @@ export function selectAnswer(
     message: "No proceeding matched this question.",
   };
 }
+
+type ScopeToggle =
+  | { kind: "show_all"; count: number }
+  | { kind: "show_top"; count: number }
+  | { kind: "show_selected"; count: number };
+
+// Decides which scope toggle link (if any) appears beside the match count.
+// Pinned URLs return to the selected proceeding(s) rather than mislabelling
+// them as "top" matches.
+export function resolveScopeToggle({
+  all,
+  pinnedCount,
+  shown,
+  matched,
+}: {
+  all: boolean;
+  pinnedCount: number;
+  shown: number;
+  matched: number;
+}): ScopeToggle | null {
+  if (!all && shown < matched) {
+    return { kind: "show_all", count: matched };
+  }
+  const defaultCount = pinnedCount > 0 ? pinnedCount : MULTI_PROCEEDING_LIMIT;
+  if (all && shown > defaultCount && matched > defaultCount) {
+    return pinnedCount > 0
+      ? { kind: "show_selected", count: pinnedCount }
+      : { kind: "show_top", count: MULTI_PROCEEDING_LIMIT };
+  }
+  return null;
+}

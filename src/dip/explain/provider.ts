@@ -278,4 +278,4 @@ export type {
   UsageTotals,
   Verify,
 };
-export { chatCompletionsProvider, explainConfiguration };
+export { chatCompletionsProvider, emptyUsage, explainConfiguration };

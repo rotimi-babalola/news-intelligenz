@@ -43,9 +43,9 @@ export function summaryCacheKey({
 }
 
 // Shared persistent cache + process-local single-flight coalescer for condensed
-// /ask summaries. Only cacheable (non-fallback) results are stored so transient
-// provider errors never poison future reloads.
-export function loadOrCreateReaderSummary<T>(
+// /ask summaries. Only cacheable (complete, non-fallback) results are stored so
+// transient provider errors or partial outputs never poison future reloads.
+export function loadOrCreateReaderSummary<T extends Prisma.InputJsonValue>(
   prisma: PrismaClient,
   {
     key,
@@ -58,24 +58,30 @@ export function loadOrCreateReaderSummary<T>(
     kind: ReaderSummaryKind;
     language: BriefLanguage;
     parseCached: (raw: unknown) => T | null;
-    generate: () => Promise<{ value: T; cacheable: boolean }>;
+    generate: () => Promise<{ value: T; cacheable: boolean } | null>;
   },
-): Promise<T> {
+): Promise<T | null> {
   return coalesceSummary(key, async () => {
     const cached = await findReaderSummary(prisma, key);
     if (cached) {
       const parsed = parseCached(cached.summary);
       if (parsed !== null) return parsed;
     }
-    const { value, cacheable } = await generate();
-    if (cacheable) {
-      await saveReaderSummary(prisma, {
-        key,
-        kind,
-        language,
-        summary: value as Prisma.InputJsonValue,
-      });
+    const generated = await generate();
+    if (generated === null) return null;
+    if (generated.cacheable) {
+      try {
+        await saveReaderSummary(prisma, {
+          key,
+          kind,
+          language,
+          summary: generated.value,
+        });
+      } catch (cause) {
+        // Cache persistence is best-effort: never discard a paid, valid summary.
+        console.error("Failed to cache reader summary", cause);
+      }
     }
-    return value;
+    return generated.value;
   });
 }

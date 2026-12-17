@@ -19,6 +19,28 @@ export type AskFixture = {
   sections: ReaderSectionInput[];
 };
 
+function isValidProceedingsSummary(
+  value: unknown,
+): value is ProceedingsSummary {
+  if (!value || typeof value !== "object") return false;
+  const summary = value as Partial<ProceedingsSummary>;
+  if (
+    (summary.language !== "en" && summary.language !== "de") ||
+    typeof summary.lead !== "string" ||
+    !Array.isArray(summary.items)
+  )
+    return false;
+  return summary.items.every(
+    (item) =>
+      item &&
+      typeof item === "object" &&
+      typeof item.proceedingApiId === "string" &&
+      typeof item.topic === "string" &&
+      typeof item.relevance === "string" &&
+      typeof item.sourceUrl === "string",
+  );
+}
+
 // Generated data is still a boundary: a wrong shape should fail at the first
 // fixture request instead of rendering blank sections.
 function asFixture(name: string, value: unknown): AskFixture {
@@ -29,7 +51,9 @@ function asFixture(name: string, value: unknown): AskFixture {
     (candidate.language !== "en" && candidate.language !== "de") ||
     typeof candidate.matched !== "number" ||
     !Array.isArray(candidate.dossiers) ||
-    !Array.isArray(candidate.sections)
+    !Array.isArray(candidate.sections) ||
+    (candidate.proceedingsSummary !== undefined &&
+      !isValidProceedingsSummary(candidate.proceedingsSummary))
   )
     throw new Error(`Invalid ask fixture: ${name}`);
   return candidate as AskFixture;

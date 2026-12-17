@@ -3,10 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { database } from "../../../src/db";
-import {
-  MAX_BRIEF_QUESTION_LENGTH,
-  MULTI_PROCEEDING_LIMIT,
-} from "../../../src/dip/constants";
+import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import {
   format,
   isLocale,
@@ -286,11 +283,9 @@ export default async function AskPage({
               language={language}
               messages={messages}
               all={all}
-              defaultCount={
-                ids.length > 0 ? ids.length : MULTI_PROCEEDING_LIMIT
-              }
+              pinnedCount={ids.length}
               showAllHref={href(language, false, ids, true)}
-              showTopHref={href(language, false, ids, false)}
+              showDefaultHref={href(language, false, ids, false)}
             />
           </Suspense>
         }

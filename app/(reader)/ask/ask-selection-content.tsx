@@ -1,9 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import type { AskMessages, Locale } from "../../../src/i18n";
+import {
+  format,
+  plural,
+  type AskMessages,
+  type Locale,
+} from "../../../src/i18n";
 import { toDossierView } from "../../../src/reader/dossier";
 import { groupedAnswer } from "../../../src/reader/grouped";
-import type { AskSelection } from "../../../src/reader/selection";
+import {
+  resolveScopeToggle,
+  type AskSelection,
+} from "../../../src/reader/selection";
 import {
   decorateDossierView,
   type SourceLinkContext,
@@ -18,16 +26,16 @@ import {
   ProceedingsSummaryPending,
   ProceedingsSummaryStream,
 } from "./proceedings-summary";
-import { QuestionContextSummary } from "./question-block";
+import { QuestionContextSummary, type ScopeLink } from "./question-block";
 
 type QuestionContextProps = {
   selectionPromise: Promise<AskSelection>;
   language: Locale;
   messages: AskMessages;
   all: boolean;
-  defaultCount: number;
+  pinnedCount: number;
   showAllHref: string;
-  showTopHref: string;
+  showDefaultHref: string;
 };
 
 export async function QuestionContext({
@@ -35,15 +43,38 @@ export async function QuestionContext({
   language,
   messages,
   all,
-  defaultCount,
+  pinnedCount,
   showAllHref,
-  showTopHref,
+  showDefaultHref,
 }: QuestionContextProps) {
   const selection = await selectionPromise;
   if (selection.kind === "error" || selection.dossiers.length === 0) {
     return <p className={styles.contextLine}>{messages.answerLanguage}</p>;
   }
   const shown = selection.dossiers.length;
+  const toggle = resolveScopeToggle({
+    all,
+    pinnedCount,
+    shown,
+    matched: selection.matched,
+  });
+  let scopeLink: ScopeLink | undefined;
+  if (toggle?.kind === "show_all") {
+    scopeLink = {
+      href: showAllHref,
+      label: format(messages.showAll, { count: toggle.count }),
+    };
+  } else if (toggle?.kind === "show_selected") {
+    scopeLink = {
+      href: showDefaultHref,
+      label: plural(language, toggle.count, messages.showSelected),
+    };
+  } else if (toggle?.kind === "show_top") {
+    scopeLink = {
+      href: showDefaultHref,
+      label: plural(language, toggle.count, messages.showTop),
+    };
+  }
 
   return (
     <QuestionContextSummary
@@ -51,13 +82,7 @@ export async function QuestionContext({
       messages={messages}
       matched={selection.matched}
       shown={shown}
-      showAllHref={!all && shown < selection.matched ? showAllHref : undefined}
-      showTopHref={
-        all && shown > defaultCount && selection.matched > defaultCount
-          ? showTopHref
-          : undefined
-      }
-      defaultCount={defaultCount}
+      scopeLink={scopeLink}
     />
   );
 }

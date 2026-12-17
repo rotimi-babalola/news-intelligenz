@@ -24,6 +24,24 @@ export function database() {
   return new PrismaClient({ adapter, transactionOptions: { maxWait: 15_000 } });
 }
 
+const globalForDb = globalThis as typeof globalThis & {
+  __klarantwortPrisma?: { url: string; client: PrismaClient };
+};
+
+// Reuses one PrismaClient/pg.Pool across concurrent Next.js server renders so
+// sibling Suspense boundaries do not each spin up a fresh pool. Scripts and
+// tests continue calling `database()` so they can disconnect deterministically.
+export function sharedDatabase(): PrismaClient {
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL is required");
+  const existing = globalForDb.__klarantwortPrisma;
+  if (existing?.url === url) return existing.client;
+  if (existing) void existing.client.$disconnect();
+  const client = database();
+  globalForDb.__klarantwortPrisma = { url, client };
+  return client;
+}
+
 // Raw SQL needs the same schema selected for Prisma's typed queries.
 export function qualifiedTable(table: string): string {
   let schema = "public";

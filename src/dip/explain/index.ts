@@ -3,13 +3,12 @@ export { validateAnswer } from "./citations";
 export { generateProceedingBrief } from "./generate";
 export {
   generateProceedingsSummary,
+  shortenOfficialTitle,
+  validateProceedingsSummaryResponse,
   type GeneratedProceedingsSummary,
   type ProceedingsSummaryRequest,
 } from "./proceedings-summary";
-export type {
-  ExplainerProvider,
-  ProceedingsSummaryPromptItem,
-} from "./provider";
+export type { ExplainerProvider } from "./provider";
 export type {
   AnswerConfidence,
   BriefLanguage,

@@ -23,22 +23,23 @@ export function QuestionContextLoading({
   );
 }
 
+export type ScopeLink = {
+  href: string;
+  label: string;
+};
+
 export function QuestionContextSummary({
   language,
   messages,
   matched,
   shown,
-  showAllHref,
-  showTopHref,
-  defaultCount,
+  scopeLink,
 }: {
   language: Locale;
   messages: AskMessages;
   matched: number;
   shown: number;
-  showAllHref?: string;
-  showTopHref?: string;
-  defaultCount?: number;
+  scopeLink?: ScopeLink;
 }) {
   const count =
     shown < matched
@@ -48,18 +49,11 @@ export function QuestionContextSummary({
   return (
     <p className={styles.contextLine}>
       {messages.answerLanguage} · {count}
-      {showAllHref ? (
+      {scopeLink ? (
         <>
           {" · "}
-          <Link className={styles.showAll} href={showAllHref}>
-            {format(messages.showAll, { count: matched })}
-          </Link>
-        </>
-      ) : showTopHref && defaultCount ? (
-        <>
-          {" · "}
-          <Link className={styles.showAll} href={showTopHref}>
-            {plural(language, defaultCount, messages.showTop)}
+          <Link className={styles.showAll} href={scopeLink.href}>
+            {scopeLink.label}
           </Link>
         </>
       ) : null}
@@ -115,7 +109,14 @@ export function QuestionBlock({
         messages={messages}
         matched={matched}
         shown={shown}
-        showAllHref={showAllHref}
+        scopeLink={
+          showAllHref
+            ? {
+                href: showAllHref,
+                label: format(messages.showAll, { count: matched }),
+              }
+            : undefined
+        }
       />
     ) : null;
 
