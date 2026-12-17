@@ -47,14 +47,28 @@ const NON_ANSWER_REASONS = new Set<SectionReason>([
 
 const MAX_GAP_MISSING_FACTS = 2;
 
-function sectionClaims(section: ReaderSection): ReaderClaim[] {
+function isTransientFailure(reason: SectionReason): boolean {
+  return reason === "generation_failed" || reason === "provider_busy";
+}
+
+function sectionClaimEntries(section: ReaderSection): {
+  category: "direct" | "context" | "timeline" | "unresolved";
+  claim: ReaderClaim;
+}[] {
   if (section.reason === "abstain") return [];
-  return [
-    ...(section.answer.shortAnswer ?? []),
-    ...(section.answer.context ?? []),
-    ...(section.answer.timeline ?? []),
-    ...(section.answer.unresolved ?? []),
-  ];
+  const buckets = [
+    ["direct", section.answer.shortAnswer],
+    ["context", section.answer.context],
+    ["timeline", section.answer.timeline],
+    ["unresolved", section.answer.unresolved],
+  ] as const;
+  return buckets.flatMap(([category, list]) =>
+    (list ?? []).map((claim) => ({ category, claim })),
+  );
+}
+
+function sectionClaims(section: ReaderSection): ReaderClaim[] {
+  return sectionClaimEntries(section).map((entry) => entry.claim);
 }
 
 // False when every shown section abstains or fails (or carries no verified claims),
@@ -130,10 +144,7 @@ export function deriveAnswerGap(
     if (section.reason === "unprocessed_document") unprocessedCount++;
     else if (section.reason === "unknown_stage") unknownStageCount++;
     else if (section.reason === "abstain") abstainCount++;
-    else if (
-      section.reason === "generation_failed" ||
-      section.reason === "provider_busy"
-    ) {
+    else if (isTransientFailure(section.reason)) {
       failedCount++;
     }
     for (const rawFact of section.answer.missing ?? []) {
@@ -200,31 +211,20 @@ export function buildAnswerSummaryCatalog(sections: readonly ReaderSection[]): {
 
   const sectionRecords: AnswerSummarySectionRecord[] = sections.map(
     (section) => {
-      const transientFailure =
-        section.reason === "generation_failed" ||
-        section.reason === "provider_busy";
-      const claims: AnswerSummarySectionRecord["claims"] = [];
-      if (section.reason !== "abstain") {
-        const categories = [
-          ["direct", section.answer.shortAnswer],
-          ["context", section.answer.context],
-          ["timeline", section.answer.timeline],
-          ["unresolved", section.answer.unresolved],
-        ] as const;
-        for (const [category, list] of categories) {
-          for (const claim of list ?? []) {
-            const id = `c${nextId++}`;
-            citationsById.set(id, claim.citation);
-            claims.push({
-              id,
-              category,
-              text: claim.text,
-              citationUrl: claim.citation.url,
-              citationLabel: claim.citation.label,
-            });
-          }
-        }
-      }
+      const transientFailure = isTransientFailure(section.reason);
+      const claims: AnswerSummarySectionRecord["claims"] = sectionClaimEntries(
+        section,
+      ).map(({ category, claim }) => {
+        const id = `c${nextId++}`;
+        citationsById.set(id, claim.citation);
+        return {
+          id,
+          category,
+          text: claim.text,
+          citationUrl: claim.citation.url,
+          citationLabel: claim.citation.label,
+        };
+      });
       return {
         proceedingApiId: section.proceeding.apiId,
         reason: section.reason,

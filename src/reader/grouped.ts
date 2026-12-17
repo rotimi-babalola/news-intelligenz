@@ -3,7 +3,6 @@ import {
   type AnswerConfidence,
   type BriefLanguage,
   type Dossier,
-  type GeneratedAnswerSummary,
   type ProceedingBrief,
 } from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
@@ -165,7 +164,6 @@ export function groupedAnswer(
   language: BriefLanguage,
   items: ReaderSectionInput[],
   matched: number,
-  generatedSummary: GeneratedAnswerSummary | null = null,
 ): ReaderGroupedAnswer {
   // No cross-section deduplication: each section is labelled with its own
   // proceeding, so a source both proceedings cite belongs under both. Only
@@ -192,12 +190,7 @@ export function groupedAnswer(
         )
       ? "supported"
       : "partial";
-  const summary = assembleAnswerSummary(
-    generatedSummary,
-    sections,
-    status,
-    language,
-  );
+  const summary = assembleAnswerSummary(null, sections, status, language);
   const citedSources = collectCitedSources(sections);
   return {
     language,

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
 import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST } from "../app/api/ask/route.js";
+import { answerProceedings } from "../src/reader/ask.js";
 import { makeDossier } from "./dossier-fixture.js";
 
 const request = (
@@ -129,65 +130,57 @@ test("ask exposes condensed summary and citedSources additively without breaking
         matched: 1,
         dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
       }),
-      answerProceedings: async () => ({
-        language: "en",
-        status: "supported",
-        matched: 1,
-        limitation: null,
-        sections: [
-          {
-            proceeding: {
-              apiId: "339848",
-              title: "Reform der Stromnetzentgelte",
-              type: "Minor interpellation",
-              deliberationState: "Answered",
-              lastActivity: "2026-10-15T00:00:00.000Z",
-            },
-            reason: "answered",
-            answer: {
-              language: "en",
-              status: "supported",
-              shortAnswer: [
+      answerProceedings: (client, params) =>
+        answerProceedings(
+          client,
+          params,
+          async ({ dossier }) => ({
+            proceedingApiId: dossier.apiId,
+            question: params.question,
+            language: params.language,
+            answerConfidence: "supported",
+            retrievalRelevance: 0.9,
+            missing: [],
+            claims: {
+              answer: [
                 {
                   text: "Draft proposes new grid charges from 2029.",
+                  quote: "Draft proposes new grid charges from 2029.",
                   citation: {
-                    label: "Minor interpellation, p. 1",
+                    kind: "page",
+                    stepId: "701888",
+                    referenceId: "291709",
+                    page: 1,
                     url: "/source/document/291709?page=1&step=701888",
                   },
                 },
               ],
-              limitation: null,
+              matter: [],
+              stage: [],
+              steps: [],
+              documents: [],
+              unresolved: [],
             },
+            qualification: null,
+          }),
+          async ({ sections }) => {
+            const firstId = sections[0]?.claims[0]?.id;
+            return firstId
+              ? {
+                  lead: {
+                    text: "A draft proposes reorganising electricity grid charges from 2029.",
+                    claimIds: [firstId],
+                  },
+                  points: [
+                    {
+                      text: "The reform is proposed to take effect from 2029.",
+                      claimIds: [firstId],
+                    },
+                  ],
+                }
+              : null;
           },
-        ],
-        summary: {
-          lead: "A draft proposes reorganising electricity grid charges from 2029.",
-          leadCitations: [
-            {
-              label: "Minor interpellation, p. 1",
-              url: "/source/document/291709?page=1&step=701888",
-            },
-          ],
-          points: [
-            {
-              text: "The reform is proposed to take effect from 2029.",
-              citations: [
-                {
-                  label: "Minor interpellation, p. 1",
-                  url: "/source/document/291709?page=1&step=701888",
-                },
-              ],
-            },
-          ],
-        },
-        citedSources: [
-          {
-            kind: "document",
-            label: "Minor interpellation, p. 1",
-            url: "/source/document/291709?page=1&step=701888",
-          },
-        ],
-      }),
+        ),
     },
   );
 

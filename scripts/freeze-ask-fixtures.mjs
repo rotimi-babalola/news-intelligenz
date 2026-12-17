@@ -7,6 +7,7 @@ import {
   generateProceedingBrief,
 } from "../dist/src/dip/explain/index.js";
 import {
+  assembleAnswerSummary,
   buildAnswerSummaryCatalog,
   shouldSummarizeAnswer,
 } from "../dist/src/reader/answer-summary.js";
@@ -105,11 +106,11 @@ try {
         sections: sectionRecords,
       });
     }
-    const summarizedAnswer = groupedAnswer(
-      language,
-      sectionInputs,
-      matched,
+    const answerSummary = assembleAnswerSummary(
       generatedAnswerSummary,
+      baseAnswer.sections,
+      baseAnswer.status,
+      language,
     );
     const fixture = {
       question,
@@ -118,9 +119,7 @@ try {
       note: spec.note,
       dossiers: picked.map((dossier) => toDossierView(dossier, language)),
       proceedingsSummary,
-      ...(summarizedAnswer.summary
-        ? { answerSummary: summarizedAnswer.summary }
-        : {}),
+      ...(answerSummary ? { answerSummary } : {}),
       sections: sectionInputs,
     };
     await writeFile(

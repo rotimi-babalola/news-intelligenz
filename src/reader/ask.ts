@@ -19,6 +19,7 @@ import {
 } from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
 import {
+  assembleAnswerSummary,
   buildAnswerSummaryCatalog,
   shouldSummarizeAnswer,
 } from "./answer-summary";
@@ -232,7 +233,13 @@ export async function answerProceedings(
     console.error("Answer summary failed", cause);
   }
 
-  return groupedAnswer(language, sectionInputs, matched, generatedSummary);
+  const summary = assembleAnswerSummary(
+    generatedSummary,
+    base.sections,
+    base.status,
+    language,
+  );
+  return { ...base, ...(summary ? { summary } : {}) };
 }
 
 type GenerateProceedingsSummaryFn = (

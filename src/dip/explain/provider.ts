@@ -162,9 +162,12 @@ type SummarizeProceedings = (input: {
   proceedings: ProceedingsSummaryPromptItem[];
 }) => Promise<unknown>;
 
+type AnswerSummaryClaimCategory =
+  "direct" | "context" | "timeline" | "unresolved";
+
 type AnswerSummaryPromptClaim = {
   id: string;
-  category: "direct" | "context" | "timeline" | "unresolved";
+  category: AnswerSummaryClaimCategory;
   text: string;
 };
 
@@ -241,28 +244,13 @@ function providerIdentity(settings: ReturnType<typeof explainSettings>) {
     .digest("hex");
 }
 
-function proceedingsSummaryIdentity(
+function fastSummaryIdentity(
   settings: ReturnType<typeof explainSettings>,
+  summaryPrompt: string,
 ) {
   return createHash("sha256")
     .update(
-      JSON.stringify([
-        settings.baseUrl,
-        settings.fastModel,
-        PROCEEDINGS_SUMMARY_PROMPT,
-      ]),
-    )
-    .digest("hex");
-}
-
-function answerSummaryIdentity(settings: ReturnType<typeof explainSettings>) {
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        settings.baseUrl,
-        settings.fastModel,
-        ANSWER_SUMMARY_PROMPT,
-      ]),
+      JSON.stringify([settings.baseUrl, settings.fastModel, summaryPrompt]),
     )
     .digest("hex");
 }
@@ -274,8 +262,11 @@ function chatCompletionsProvider(): ExplainerProvider {
   const usage = emptyUsage();
   return {
     identity: providerIdentity(settings),
-    proceedingsSummaryIdentity: proceedingsSummaryIdentity(settings),
-    answerSummaryIdentity: answerSummaryIdentity(settings),
+    proceedingsSummaryIdentity: fastSummaryIdentity(
+      settings,
+      PROCEEDINGS_SUMMARY_PROMPT,
+    ),
+    answerSummaryIdentity: fastSummaryIdentity(settings, ANSWER_SUMMARY_PROMPT),
     usage: () => ({ ...usage }),
     generate: (input) =>
       completeJson(main, prompt(ANSWER_PROMPT, input.language), input, usage),
@@ -313,6 +304,7 @@ function explainConfiguration() {
 }
 
 export type {
+  AnswerSummaryClaimCategory,
   AnswerSummaryPromptSection,
   ExplainerProvider,
   Generate,

@@ -10,6 +10,7 @@ import { proceedingsSnapshotFingerprint } from "./proceedings-summary";
 import {
   chatCompletionsProvider,
   emptyUsage,
+  type AnswerSummaryClaimCategory,
   type AnswerSummaryPromptSection,
   type ExplainerProvider,
 } from "./provider";
@@ -28,7 +29,7 @@ export type GeneratedAnswerSummary = {
 
 type AnswerSummaryClaimRecord = {
   id: string;
-  category: "direct" | "context" | "timeline" | "unresolved";
+  category: AnswerSummaryClaimCategory;
   text: string;
   citationUrl: string;
   citationLabel: string;
