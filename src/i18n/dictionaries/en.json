@@ -159,12 +159,10 @@
           "action": "Ask another question"
         }
       },
-      "scrollLabel": "Cited answer",
       "claims": {
         "one": "1 claim",
         "other": "{count} claims"
       },
-      "more": "More claims",
       "showBreakdown": {
         "one": "View cited breakdown and sources",
         "other": "View cited breakdown across {count} proceedings"
@@ -276,10 +274,6 @@
     "noMatch": "No proceeding matched this question.",
     "proceedingMissing": "The proceeding record for this timeline is missing; no answer can be offered.",
     "proceedingNotFound": "One of the selected proceedings is no longer among the records found for this question.",
-    "actions": {
-      "collapse": "Collapse",
-      "expand": "Expand"
-    },
     "backToTop": "Back to top",
     "skipToAnswer": "Skip to the cited answer",
     "searchFailed": "The question search is unavailable right now. Try again.",

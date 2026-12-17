@@ -10,14 +10,6 @@
   margin-top: 56px;
 }
 
-.sectionBar {
-  position: sticky;
-  top: var(--ask-nav);
-  z-index: 20;
-  padding: 12px 0 8px;
-  background: var(--ka-ask-bg);
-}
-
 .sectionBarTop {
   display: flex;
   align-items: baseline;
@@ -42,41 +34,13 @@
 
 .sectionMeta {
   color: var(--ka-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--ka-hairline);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ka-ink);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.toggle:hover {
-  border-color: var(--ka-ask-link);
-  color: var(--ka-ask-link);
-}
-
-.sectionBody {
-  max-height: var(--ask-body-max);
-  padding: 18px 4px 12px;
 }
 
 .sectionBodyPlain {
   padding: 18px 0 0;
-}
-
-.sectionBodyPlain[hidden] {
-  display: none;
 }
 
 .timelineScroll {
@@ -258,20 +222,22 @@
 }
 
 .answerTitle {
+  margin-top: 8px;
   font-family: var(--font-space-grotesk), var(--ka-font-display);
-  font-size: clamp(30px, 3vw, 40px);
+  font-size: clamp(28px, 3vw, 38px);
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .badge {
   flex: none;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border: 1px solid color-mix(in oklab, var(--ka-error) 38%, transparent);
   border-radius: 999px;
   color: var(--ka-error);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -279,7 +245,7 @@
   margin-top: 28px;
 }
 
-.sectionBody > .answerBody:first-child {
+.sectionBodyPlain > .answerBody:first-child {
   margin-top: 0;
 }
 
@@ -574,16 +540,13 @@
 .skeletonAnswerHeading {
   width: min(340px, 70%);
   height: 32px;
-}
-
-.skeletonClaims {
-  margin-top: 24px;
-  border-top: 1px solid var(--ka-hairline);
+  margin-top: 10px;
 }
 
 .skeletonClaimLines {
   display: grid;
   gap: 10px;
+  max-width: 68ch;
 }
 
 .skeletonClaimFull {
@@ -594,12 +557,6 @@
 .skeletonClaimShort {
   width: 68%;
   height: 16px;
-}
-
-.skeletonCite {
-  width: 140px;
-  height: 14px;
-  justify-self: end;
 }
 
 @keyframes skeletonPulse {
@@ -621,9 +578,6 @@
 }
 
 @media (max-width: 760px) {
-  .sectionBar {
-    padding: 10px 0 6px;
-  }
   .sectionBarTop {
     align-items: flex-start;
   }
@@ -632,9 +586,6 @@
   }
   .sectionNote {
     text-align: left;
-  }
-  .sectionBody {
-    padding: 12px 2px 2px;
   }
   .answerSection {
     margin-top: 40px;
@@ -654,8 +605,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .cite,
-  .skeletonCite {
+  .cite {
     justify-self: start;
     text-align: left;
   }

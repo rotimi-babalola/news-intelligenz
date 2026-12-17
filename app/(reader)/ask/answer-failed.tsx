@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { AskMessages } from "../../../src/i18n";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
-import { CollapsibleSection } from "./collapsible-section";
+import { AskSection } from "./inline-disclosure";
 import { ArrowUpRight } from "../../_components/icons";
 
 type AnswerFailedProps = {
@@ -12,14 +12,10 @@ type AnswerFailedProps = {
 
 export function AnswerFailed({ messages, retryHref }: AnswerFailedProps) {
   return (
-    <CollapsibleSection
+    <AskSection
       id="answer-section"
       className={styles.answerSection}
       eyebrow={messages.failed.section}
-      scrollLabel={messages.answer.scrollLabel}
-      collapseLabel={messages.actions.collapse}
-      expandLabel={messages.actions.expand}
-      bodyScroll={false}
     >
       <div className={styles.outcome} role="alert">
         <h2 className={styles.outcomeTitle}>{messages.failed.heading}</h2>
@@ -29,6 +25,6 @@ export function AnswerFailed({ messages, retryHref }: AnswerFailedProps) {
           <ArrowUpRight className={shell.icon} />
         </Link>
       </div>
-    </CollapsibleSection>
+    </AskSection>
   );
 }

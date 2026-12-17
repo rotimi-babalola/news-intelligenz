@@ -159,12 +159,10 @@
           "action": "Andere Frage stellen"
         }
       },
-      "scrollLabel": "Belegte Antwort",
       "claims": {
         "one": "1 Aussage",
         "other": "{count} Aussagen"
       },
-      "more": "Weitere Aussagen",
       "showBreakdown": {
         "one": "Belegte Aufschlüsselung und Quellen ansehen",
         "other": "Belegte Aufschlüsselung zu {count} Vorgängen ansehen"
@@ -276,10 +274,6 @@
     "noMatch": "Kein Vorgang passt zu dieser Frage.",
     "proceedingMissing": "Der Vorgang zu dieser Chronologie fehlt; es kann keine Antwort angeboten werden.",
     "proceedingNotFound": "Einer der ausgewählten Vorgänge ist nicht mehr unter den zu dieser Frage gefundenen Datensätzen.",
-    "actions": {
-      "collapse": "Einklappen",
-      "expand": "Ausklappen"
-    },
     "backToTop": "Nach oben",
     "skipToAnswer": "Zur belegten Antwort springen",
     "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",

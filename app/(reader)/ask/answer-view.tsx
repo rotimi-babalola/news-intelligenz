@@ -3,7 +3,8 @@ import { plural } from "../../../src/i18n";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { AnswerSections, answerSummaryBadge } from "./answer-sections";
-import { CollapsibleSection } from "./collapsible-section";
+import { AnswerSummaryView, CitedSourcesStrip } from "./answer-summary";
+import { AskSection, InlineDisclosure } from "./inline-disclosure";
 
 type AnswerViewProps = {
   answer: ReaderGroupedAnswer;
@@ -12,9 +13,11 @@ type AnswerViewProps = {
   retryHref?: string;
 };
 
-// The cited answer as a reading stream. With one proceeding it is the design's
-// page; with several, the same blocks repeat under the proceeding title so a
-// mixed set never collapses into one page-wide badge.
+// Condensed Section 02 view: renders a citation-backed answer summary upfront
+// with an inline disclosure revealing the deduplicated cited-sources strip and
+// full per-proceeding claim breakdown. When every section abstains or fails
+// (`answer.summary` is absent), renders the outcome card(s) directly with no
+// summary or expand toggle.
 export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
   const pageBadge = answerSummaryBadge(answer, messages);
   const claimCount = answer.sections.reduce(
@@ -26,9 +29,34 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
       (section.answer.unresolved?.length ?? 0),
     0,
   );
+  const retryAction = retryHref
+    ? ({ kind: "link", href: retryHref } as const)
+    : undefined;
+
+  if (!answer.summary) {
+    return (
+      <AskSection
+        id="answer-section"
+        className={styles.answerSection}
+        eyebrow={messages.answer.section}
+        title={messages.answer.heading}
+        titleId="answer-heading"
+        badge={pageBadge ?? undefined}
+      >
+        <AnswerSections
+          answer={answer}
+          messages={messages}
+          baseHeadingLevel={3}
+          sectionElement="article"
+          abstainHref="#follow-up"
+          retry={retryAction}
+        />
+      </AskSection>
+    );
+  }
 
   return (
-    <CollapsibleSection
+    <InlineDisclosure
       id="answer-section"
       className={styles.answerSection}
       eyebrow={messages.answer.section}
@@ -40,19 +68,39 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
           : undefined
       }
       badge={pageBadge ?? undefined}
-      scrollLabel={messages.answer.scrollLabel}
-      moreLabel={messages.answer.more}
-      collapseLabel={messages.actions.collapse}
-      expandLabel={messages.actions.expand}
+      summary={
+        <AnswerSummaryView
+          summary={answer.summary}
+          messages={messages}
+          retryHref={retryHref}
+        />
+      }
+      expandLabel={plural(
+        answer.language,
+        answer.sections.length,
+        messages.answer.showBreakdown,
+      )}
+      collapseLabel={plural(
+        answer.language,
+        answer.sections.length,
+        messages.answer.hideBreakdown,
+      )}
     >
+      {answer.citedSources?.length ? (
+        <CitedSourcesStrip
+          sources={answer.citedSources}
+          language={answer.language}
+          messages={messages}
+        />
+      ) : null}
       <AnswerSections
         answer={answer}
         messages={messages}
         baseHeadingLevel={3}
         sectionElement="article"
         abstainHref="#follow-up"
-        retry={retryHref ? { kind: "link", href: retryHref } : undefined}
+        retry={retryAction}
       />
-    </CollapsibleSection>
+    </InlineDisclosure>
   );
 }

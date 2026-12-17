@@ -1,4 +1,5 @@
 import type { AskMessages } from "../../../src/i18n";
+import answerStyles from "./answer-summary.module.css";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
 import summaryStyles from "./proceedings-summary.module.css";
@@ -7,8 +8,8 @@ type AskLoadingSkeletonProps = {
   messages: AskMessages;
 };
 
-// Mirrors the 01 proceeding card and 02 cited answer geometry so streaming in
-// the resolved record does not shift the question heading above.
+// Mirrors the condensed 01 proceedings summary and 02 cited answer geometry so
+// streaming in the resolved record does not shift the question heading above.
 export function AskLoadingSkeleton({ messages }: AskLoadingSkeletonProps) {
   return (
     <div
@@ -61,18 +62,26 @@ export function AskLoadingSkeleton({ messages }: AskLoadingSkeletonProps) {
         className={`${styles.section} ${styles.answerSection}`}
         aria-hidden="true"
       >
-        <div className={styles.sectionBar}>
+        <div className={summaryStyles.disclosureHeader}>
           <div className={styles.sectionBarTop}>
             <p className={shell.eyebrow}>{messages.answer.section}</p>
           </div>
-        </div>
-        <div className={styles.sectionBodyPlain}>
           <div
             className={`${styles.skeletonLine} ${styles.skeletonAnswerHeading}`}
           />
-          <div className={styles.skeletonClaims}>
-            {[0, 1, 2].map((index) => (
-              <div key={index} className={styles.claim}>
+        </div>
+        <div className={summaryStyles.disclosureSummary}>
+          <div
+            className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonLead}`}
+          />
+          <div className={answerStyles.skeletonChipRow}>
+            <div
+              className={`${styles.skeletonLine} ${answerStyles.skeletonChip}`}
+            />
+          </div>
+          <div className={answerStyles.pointsList}>
+            {[0, 1].map((index) => (
+              <div key={index} className={answerStyles.pointItem}>
                 <div className={styles.skeletonClaimLines}>
                   <div
                     className={`${styles.skeletonLine} ${styles.skeletonClaimFull}`}
@@ -81,12 +90,20 @@ export function AskLoadingSkeleton({ messages }: AskLoadingSkeletonProps) {
                     className={`${styles.skeletonLine} ${styles.skeletonClaimShort}`}
                   />
                 </div>
-                <div
-                  className={`${styles.skeletonLine} ${styles.skeletonCite}`}
-                />
+                <div className={answerStyles.skeletonChipRow}>
+                  <div
+                    className={`${styles.skeletonLine} ${answerStyles.skeletonChip}`}
+                  />
+                  <div
+                    className={`${styles.skeletonLine} ${answerStyles.skeletonChipShort}`}
+                  />
+                </div>
               </div>
             ))}
           </div>
+          <div
+            className={`${styles.skeletonLine} ${summaryStyles.summarySkeletonButton}`}
+          />
         </div>
       </section>
     </div>
