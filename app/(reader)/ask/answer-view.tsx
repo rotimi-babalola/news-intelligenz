@@ -1,6 +1,10 @@
 import type { AskMessages } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
 import { countVisibleSectionClaims } from "../../../src/reader/answer-summary";
+import {
+  areAskFollowUpsEnabled,
+  askAbstainHref,
+} from "../../../src/reader/follow-up";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { AnswerSections, answerSummaryBadge } from "./answer-sections";
@@ -20,6 +24,7 @@ type AnswerViewProps = {
 // (`answer.summary` is absent), renders the outcome card(s) directly with no
 // summary or expand toggle.
 export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
+  const abstainHref = askAbstainHref(areAskFollowUpsEnabled());
   const pageBadge = answerSummaryBadge(answer, messages);
   const claimCount = countVisibleSectionClaims(answer.sections);
   const retryAction = retryHref
@@ -41,7 +46,7 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
           messages={messages}
           baseHeadingLevel={3}
           sectionElement="article"
-          abstainHref="#follow-up"
+          abstainHref={abstainHref}
           retry={retryAction}
         />
       </AskSection>
@@ -91,7 +96,7 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
         messages={messages}
         baseHeadingLevel={3}
         sectionElement="article"
-        abstainHref="#follow-up"
+        abstainHref={abstainHref}
         retry={retryAction}
       />
     </InlineDisclosure>

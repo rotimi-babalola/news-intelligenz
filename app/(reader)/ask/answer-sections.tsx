@@ -113,7 +113,7 @@ export function AnswerSections({
         <Outcome
           reason="abstain"
           messages={messages}
-          action={{ kind: "link", href: abstainHref }}
+          action={presentationFor("abstain", { abstainHref }).outcome?.action}
           headingLevel={baseHeadingLevel}
         />
       )}

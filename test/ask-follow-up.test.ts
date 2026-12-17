@@ -10,7 +10,11 @@ import {
 } from "../src/dip/constants.js";
 import type { Dossier } from "../src/dip/explain/types.js";
 import { selectForFollowUp } from "../src/reader/ask.js";
-import { decideFollowUp } from "../src/reader/follow-up.js";
+import {
+  areAskFollowUpsEnabled,
+  askAbstainHref,
+  decideFollowUp,
+} from "../src/reader/follow-up.js";
 
 const unusedClient = {} as PrismaClient;
 
@@ -391,4 +395,20 @@ test("follow-up route returns a generic 500 error without leaking internal detai
       message: "Brief generation failed.",
     },
   });
+});
+
+test("areAskFollowUpsEnabled defaults off and enables only for explicit truthy values", () => {
+  assert.equal(areAskFollowUpsEnabled({}), false);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "" }), false);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "0" }), false);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "false" }), false);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "yes" }), false);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "1" }), true);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: " true " }), true);
+  assert.equal(areAskFollowUpsEnabled({ ASK_FOLLOW_UPS: "TRUE" }), true);
+});
+
+test("askAbstainHref points to home when follow-ups are disabled and #follow-up when enabled", () => {
+  assert.equal(askAbstainHref(false), "/");
+  assert.equal(askAbstainHref(true), "#follow-up");
 });
