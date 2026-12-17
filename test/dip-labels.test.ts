@@ -174,10 +174,12 @@ test("null proceeding type and empty step labels never tag English fallback copy
     1,
   );
   assert.deepEqual(answer.sections[0]?.answer.shortAnswer?.[0]?.citation, {
+    kind: "step",
     label: "Proceeding step",
     url: "/source/step/700852",
   });
   assert.deepEqual(answer.sections[0]?.answer.context?.[0]?.citation, {
+    kind: "document",
     label: "Document, page 2",
     url: "/source/document/ref-1?page=2",
   });

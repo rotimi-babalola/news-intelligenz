@@ -19,9 +19,9 @@ import {
 } from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
 import {
-  assembleAnswerSummary,
   buildAnswerSummaryCatalog,
   shouldSummarizeAnswer,
+  withAnswerSummary,
 } from "./answer-summary";
 import { decideFollowUp, type FollowUpDecision } from "./follow-up";
 import {
@@ -149,15 +149,6 @@ type GenerateAnswerSummaryFn = (
 // match; results keep the input order.
 const BRIEF_CONCURRENCY = 3;
 
-function hasSummaryCache(client: PrismaClient): boolean {
-  return Boolean(
-    client &&
-    typeof client === "object" &&
-    "readerSummary" in client &&
-    client.readerSummary,
-  );
-}
-
 // Generate one brief per included proceeding and assemble the grouped reader
 // answer. A failed brief stays as a section with its failure reason instead of
 // silently shrinking the set.
@@ -178,7 +169,8 @@ export async function answerProceedings(
   },
   generateBrief: GenerateBrief = (request) =>
     generateProceedingBrief(client, request),
-  generateSummary?: GenerateAnswerSummaryFn,
+  generateSummary: GenerateAnswerSummaryFn = (request) =>
+    generateAnswerSummary(client, request),
 ): Promise<ReaderGroupedAnswer> {
   const sections = await mapConcurrent<Dossier, GeneratedSection>(
     dossiers,
@@ -204,26 +196,16 @@ export async function answerProceedings(
   );
   const base = groupedAnswer(language, sectionInputs, matched);
 
-  if (!includeSummary) {
-    const { summary: _omitted, ...withoutSummary } = base;
-    void _omitted;
-    return withoutSummary;
-  }
-
-  if (!shouldSummarizeAnswer(base.sections)) {
+  if (!includeSummary || !shouldSummarizeAnswer(base.sections)) {
     return base;
   }
 
-  const runSummary: GenerateAnswerSummaryFn =
-    generateSummary ??
-    (hasSummaryCache(client)
-      ? (request) => generateAnswerSummary(client, request)
-      : async () => null);
-
+  const { sectionRecords, citationsById } = buildAnswerSummaryCatalog(
+    base.sections,
+  );
   let generatedSummary: GeneratedAnswerSummary | null = null;
   try {
-    const { sectionRecords } = buildAnswerSummaryCatalog(base.sections);
-    generatedSummary = await runSummary({
+    generatedSummary = await generateSummary({
       question,
       language,
       dossiers,
@@ -233,13 +215,7 @@ export async function answerProceedings(
     console.error("Answer summary failed", cause);
   }
 
-  const summary = assembleAnswerSummary(
-    generatedSummary,
-    base.sections,
-    base.status,
-    language,
-  );
-  return { ...base, ...(summary ? { summary } : {}) };
+  return withAnswerSummary(base, generatedSummary, citationsById);
 }
 
 type GenerateProceedingsSummaryFn = (

@@ -1,13 +1,18 @@
 import { SUMMARY_FALLBACK_MAX_POINTS } from "../dip/constants";
-import type {
-  AnswerConfidence,
-  AnswerSummarySectionRecord,
-  BriefLanguage,
-  GeneratedAnswerSummary,
+import {
+  validateAnswerSummaryResponse,
+  type AnswerConfidence,
+  type AnswerSummarySectionRecord,
+  type BriefLanguage,
+  type GeneratedAnswerSummary,
 } from "../dip/explain/index";
 import { format, messages as catalog, plural } from "../i18n/index";
 import type { ReaderCitation, ReaderClaim } from "./answer";
-import type { ReaderSection, SectionReason } from "./grouped";
+import type {
+  ReaderGroupedAnswer,
+  ReaderSection,
+  SectionReason,
+} from "./grouped";
 
 type ReaderAnswerSummaryPoint = {
   text: string;
@@ -32,12 +37,7 @@ export type ReaderAnswerSummary = {
   gap?: ReaderAnswerGap;
 };
 
-export type ReaderCitedSource = {
-  kind: "document" | "step";
-  label: string;
-  url: string;
-  lang?: "de";
-};
+export type ReaderCitedSource = ReaderCitation;
 
 const NON_ANSWER_REASONS = new Set<SectionReason>([
   "abstain",
@@ -71,6 +71,15 @@ function sectionClaims(section: ReaderSection): ReaderClaim[] {
   return sectionClaimEntries(section).map((entry) => entry.claim);
 }
 
+export function countVisibleSectionClaims(
+  sections: readonly ReaderSection[],
+): number {
+  return sections.reduce(
+    (total, section) => total + sectionClaims(section).length,
+    0,
+  );
+}
+
 // False when every shown section abstains or fails (or carries no verified claims),
 // so callers skip synthesis and render outcome cards directly with no toggle.
 export function shouldSummarizeAnswer(
@@ -85,7 +94,7 @@ export function shouldSummarizeAnswer(
 
 // Extracts and deduplicates all cited parliamentary documents/pages and
 // proceeding steps across the grouped sections, ordering documents first.
-export function collectCitedSources(
+function collectCitedSources(
   sections: readonly ReaderSection[],
 ): ReaderCitedSource[] {
   const seen = new Set<string>();
@@ -94,20 +103,11 @@ export function collectCitedSources(
 
   for (const section of sections) {
     for (const claim of sectionClaims(section)) {
-      const { url, label, lang } = claim.citation;
-      if (seen.has(url)) continue;
-      seen.add(url);
-      const kind =
-        url.startsWith("/source/document/") || url.startsWith("page:")
-          ? ("document" as const)
-          : ("step" as const);
-      const entry: ReaderCitedSource = {
-        kind,
-        label,
-        url,
-        ...(lang ? { lang } : {}),
-      };
-      if (kind === "document") documents.push(entry);
+      const { citation } = claim;
+      if (seen.has(citation.url)) continue;
+      seen.add(citation.url);
+      const entry: ReaderCitedSource = { ...citation };
+      if (entry.kind === "document") documents.push(entry);
       else steps.push(entry);
     }
   }
@@ -118,7 +118,7 @@ export function collectCitedSources(
 // Builds a concise localized gap note for partial or mixed grouped answers so
 // important limitations (and a retry affordance on failed sections) stay visible
 // in the condensed view.
-export function deriveAnswerGap(
+function deriveAnswerGap(
   sections: readonly ReaderSection[],
   status: AnswerConfidence,
   language: BriefLanguage,
@@ -325,41 +325,70 @@ function fallbackAnswerSummary(
 // Resolves a generated summary strictly to verified citation objects via
 // synthetic claim IDs, dropping any statement lacking valid citations and
 // falling back deterministically to the top verified direct-answer claims.
-export function assembleAnswerSummary(
+function assembleAnswerSummary(
   generated: GeneratedAnswerSummary | null,
   sections: readonly ReaderSection[],
   status: AnswerConfidence,
   language: BriefLanguage,
+  existingCitationsById?: ReadonlyMap<string, ReaderCitation>,
 ): ReaderAnswerSummary | undefined {
   if (!shouldSummarizeAnswer(sections)) return undefined;
   if (!generated) {
     return fallbackAnswerSummary(sections, status, language);
   }
 
-  const { citationsById } = buildAnswerSummaryCatalog(sections);
-  const leadText = generated.lead?.text?.trim();
-  const leadCitations = generated.lead
-    ? resolveCitations(generated.lead.claimIds, citationsById)
-    : [];
-
-  const points: ReaderAnswerSummaryPoint[] = [];
-  for (const point of generated.points ?? []) {
-    const text = point.text?.trim();
-    if (!text) continue;
-    const citations = resolveCitations(point.claimIds, citationsById);
-    if (!citations.length) continue;
-    points.push({ text, citations });
+  const citationsById =
+    existingCitationsById ?? buildAnswerSummaryCatalog(sections).citationsById;
+  const validated = validateAnswerSummaryResponse(generated, [
+    ...citationsById.keys(),
+  ]);
+  if (!validated) {
+    return fallbackAnswerSummary(sections, status, language);
   }
 
-  if (!leadText || !leadCitations.length || !points.length) {
+  const leadCitations = resolveCitations(
+    validated.lead.claimIds,
+    citationsById,
+  );
+
+  const points: ReaderAnswerSummaryPoint[] = [];
+  for (const point of validated.points) {
+    const citations = resolveCitations(point.claimIds, citationsById);
+    if (!citations.length) continue;
+    points.push({ text: point.text, citations });
+  }
+
+  if (!leadCitations.length || !points.length) {
     return fallbackAnswerSummary(sections, status, language);
   }
 
   const gap = deriveAnswerGap(sections, status, language);
   return {
-    lead: leadText,
+    lead: validated.lead.text,
     leadCitations,
     points,
     ...(gap ? { gap } : {}),
+  };
+}
+
+// Attaches the condensed cited summary and deduplicated cited-sources strip
+// to a grouped reader answer in one pass.
+export function withAnswerSummary(
+  answer: ReaderGroupedAnswer,
+  generated: GeneratedAnswerSummary | null,
+  citationsById?: ReadonlyMap<string, ReaderCitation>,
+): ReaderGroupedAnswer {
+  const summary = assembleAnswerSummary(
+    generated,
+    answer.sections,
+    answer.status,
+    answer.language,
+    citationsById,
+  );
+  const citedSources = collectCitedSources(answer.sections);
+  return {
+    ...answer,
+    ...(summary ? { summary } : {}),
+    ...(citedSources.length ? { citedSources } : {}),
   };
 }

@@ -19,7 +19,12 @@ An empty claim category is absent from the view model. The mapper never renders 
 ```ts
 type ReaderClaim = {
   text: string;
-  citation: { label: string; url: string };
+  citation: {
+    kind: "document" | "step";
+    label: string;
+    url: string;
+    lang?: "de";
+  };
 };
 
 type ReaderAnswer = {

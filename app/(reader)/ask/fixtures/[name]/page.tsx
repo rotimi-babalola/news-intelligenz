@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { messages as catalog } from "../../../../../src/i18n";
-import { deriveAnswerGap } from "../../../../../src/reader/answer-summary";
+import { withAnswerSummary } from "../../../../../src/reader/answer-summary";
 import { inferLanguage } from "../../../../../src/reader/language";
 import { groupedAnswer } from "../../../../../src/reader/grouped";
 import { fallbackProceedingsSummaryFromViews } from "../../../../../src/reader/proceedings-summary";
@@ -66,25 +66,10 @@ export default async function FixturePage({
   if (!fixture) notFound();
 
   const messages = catalog[fixture.language].ask;
-  const baseAnswer = groupedAnswer(
-    fixture.language,
-    fixture.sections,
-    fixture.matched,
+  const answer = withAnswerSummary(
+    groupedAnswer(fixture.language, fixture.sections, fixture.matched),
+    fixture.answerSummary ?? null,
   );
-  const gap = deriveAnswerGap(
-    baseAnswer.sections,
-    baseAnswer.status,
-    fixture.language,
-  );
-  const answer = fixture.answerSummary
-    ? {
-        ...baseAnswer,
-        summary: {
-          ...fixture.answerSummary,
-          ...(gap ? { gap } : {}),
-        },
-      }
-    : baseAnswer;
   const loading = state === "loading";
   const abstain = state === "abstain";
   const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;

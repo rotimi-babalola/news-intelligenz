@@ -91,9 +91,23 @@ test("Unprocessed and long fixtures render condensed summaries with upfront gap 
   await expect(longSection.locator('[role="note"]')).toContainText(
     "Reorganization plan for electricity grid charges from 2029",
   );
-  await expect(longSection.locator("details summary")).toContainText(
+  const longDetails = longSection.locator("details");
+  await expect(longDetails.locator("summary")).toContainText(
     "View cited breakdown and sources",
   );
+  await longDetails.locator("summary").click();
+  await expect(longDetails).toHaveAttribute("open", "");
+  const firstBill = longDetails.getByRole("link", { name: "Source: Bill (1)" });
+  const secondBill = longDetails.getByRole("link", {
+    name: "Source: Bill (2)",
+  });
+  await expect(firstBill).toBeVisible();
+  await expect(secondBill).toBeVisible();
+  const firstHref = await firstBill.getAttribute("href");
+  const secondHref = await secondBill.getAttribute("href");
+  expect(firstHref).toBeTruthy();
+  expect(secondHref).toBeTruthy();
+  expect(firstHref).not.toBe(secondHref);
 });
 
 test("Section 02 inline disclosure works without client JavaScript hydration", async ({

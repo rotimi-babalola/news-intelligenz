@@ -1,5 +1,6 @@
 import type { AskMessages } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
+import { countVisibleSectionClaims } from "../../../src/reader/answer-summary";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { AnswerSections, answerSummaryBadge } from "./answer-sections";
@@ -20,15 +21,7 @@ type AnswerViewProps = {
 // summary or expand toggle.
 export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
   const pageBadge = answerSummaryBadge(answer, messages);
-  const claimCount = answer.sections.reduce(
-    (total, section) =>
-      total +
-      (section.answer.shortAnswer?.length ?? 0) +
-      (section.answer.context?.length ?? 0) +
-      (section.answer.timeline?.length ?? 0) +
-      (section.answer.unresolved?.length ?? 0),
-    0,
-  );
+  const claimCount = countVisibleSectionClaims(answer.sections);
   const retryAction = retryHref
     ? ({ kind: "link", href: retryHref } as const)
     : undefined;

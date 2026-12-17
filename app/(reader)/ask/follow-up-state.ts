@@ -82,6 +82,7 @@ const switchCandidateSchema = z.object({
 const readerClaimSchema = z.object({
   text: z.string(),
   citation: z.object({
+    kind: z.enum(["document", "step"]),
     label: z.string(),
     url: z.string(),
     lang: z.literal("de").optional(),

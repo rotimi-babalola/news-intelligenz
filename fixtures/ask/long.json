@@ -176,40 +176,22 @@
     ]
   },
   "answerSummary": {
-    "lead": "The Budget Accompanying Act 2027 lowers Germany's electricity tax to the European minimum rate for 2027 rather than setting a 2029 grid charge reorganization.",
-    "leadCitations": [
-      {
-        "label": "Legislation, p. 52",
-        "url": "/source/document/292733?page=52&step=704755"
-      }
-    ],
+    "lead": {
+      "text": "The Budget Accompanying Act 2027 lowers Germany's electricity tax to the European minimum rate for 2027 rather than setting a 2029 grid charge reorganization.",
+      "claimIds": ["c3"]
+    },
     "points": [
       {
         "text": "For 2027, the electricity tax is reduced to the European minimum rate so consumers receive relief on their electricity bills.",
-        "citations": [
-          {
-            "label": "Legislation, p. 52",
-            "url": "/source/document/292733?page=52&step=704755"
-          }
-        ]
+        "claimIds": ["c3"]
       },
       {
         "text": "Legislative provisions require suppliers to pass the 2027 electricity tax reduction on transparently to consumers.",
-        "citations": [
-          {
-            "label": "Legislation, p. 121",
-            "url": "/source/document/292733?page=121&step=704755"
-          }
-        ]
+        "claimIds": ["c4"]
       },
       {
         "text": "The bill progressed through multiple committee referrals, amendments, and third reading in the Bundestag on 27 November 2026.",
-        "citations": [
-          {
-            "label": "Third reading",
-            "url": "/source/step/705080"
-          }
-        ]
+        "claimIds": ["c2"]
       }
     ]
   },

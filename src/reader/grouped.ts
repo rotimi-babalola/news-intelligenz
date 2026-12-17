@@ -6,12 +6,7 @@ import {
   type ProceedingBrief,
 } from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
-import {
-  assembleAnswerSummary,
-  collectCitedSources,
-  type ReaderAnswerSummary,
-  type ReaderCitedSource,
-} from "./answer-summary";
+import type { ReaderAnswerSummary, ReaderCitedSource } from "./answer-summary";
 import {
   localizeDeliberationState,
   localizeProceedingType,
@@ -190,15 +185,11 @@ export function groupedAnswer(
         )
       ? "supported"
       : "partial";
-  const summary = assembleAnswerSummary(null, sections, status, language);
-  const citedSources = collectCitedSources(sections);
   return {
     language,
     status,
     matched,
     sections,
     limitation: status === "supported" ? null : limitationFor(language, status),
-    ...(summary ? { summary } : {}),
-    ...(citedSources.length ? { citedSources } : {}),
   };
 }

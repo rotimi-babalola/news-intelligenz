@@ -13,6 +13,7 @@ import {
   type AnswerSummarySectionRecord,
 } from "../src/dip/explain/answer-summary.js";
 import { RateLimitedError } from "../src/jobs/index.js";
+import { countVisibleSectionClaims } from "../src/reader/answer-summary.js";
 import { answerProceedings } from "../src/reader/ask.js";
 import { decorateGroupedAnswer } from "../src/reader/source-context.js";
 import { makeDossier } from "./dossier-fixture.js";
@@ -384,6 +385,7 @@ test("answerProceedings resolves claim IDs to verified citations, decorates URLs
   );
   assert.deepEqual(answer.summary?.leadCitations, [
     {
+      kind: "document",
       label: "Minor interpellation, p. 1",
       url: "/source/document/291709?page=1&step=step-339848",
     },
@@ -393,6 +395,7 @@ test("answerProceedings resolves claim IDs to verified citations, decorates URLs
       text: "Prosumers would pay a basic-price surcharge.",
       citations: [
         {
+          kind: "document",
           label: "Minor interpellation, p. 5",
           url: "/source/document/291709?page=5&step=step-339848",
         },
@@ -547,4 +550,257 @@ test("answerProceedings builds condensed gap notes for mixed partial answers inc
   assert.match(answer.summary?.gap?.note ?? "", /deliberation stage/);
   assert.match(answer.summary?.gap?.note ?? "", /exact tariff rates/);
   assert.match(answer.summary?.gap?.note ?? "", /could not be generated/);
+});
+
+test("validateAnswerSummaryResponse drops points repeating lead verbatim and returns null if none remain", () => {
+  assert.deepEqual(
+    validateAnswerSummaryResponse(
+      {
+        lead: {
+          text: "Grid charges are proposed to change from 2029.",
+          claimIds: ["c1"],
+        },
+        points: [
+          {
+            text: "  grid charges are proposed to change from 2029. ",
+            claimIds: ["c1"],
+          },
+          {
+            text: "Prosumers pay a basic-price surcharge.",
+            claimIds: ["c2"],
+          },
+        ],
+      },
+      ["c1", "c2"],
+    ),
+    {
+      lead: {
+        text: "Grid charges are proposed to change from 2029.",
+        claimIds: ["c1"],
+      },
+      points: [
+        {
+          text: "Prosumers pay a basic-price surcharge.",
+          claimIds: ["c2"],
+        },
+      ],
+    },
+  );
+
+  assert.equal(
+    validateAnswerSummaryResponse(
+      {
+        lead: {
+          text: "Grid charges are proposed to change from 2029.",
+          claimIds: ["c1"],
+        },
+        points: [
+          {
+            text: "Grid charges are proposed to change from 2029.",
+            claimIds: ["c1"],
+          },
+        ],
+      },
+      ["c1"],
+    ),
+    null,
+  );
+});
+
+test("answerProceedings enforces canonical validation on custom summaries and omits summary/citedSources when includeSummary is false", async () => {
+  const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+  const longText = `${"Electricity grid charges ".repeat(20)}end.`;
+
+  const validated = await answerProceedings(
+    unusedClient,
+    {
+      question: "How should grid charges change?",
+      language: "en",
+      dossiers: [dossier],
+      matched: 1,
+    },
+    async () => makeBrief("339848"),
+    async ({ sections }) => {
+      const ids = sections.flatMap((section) =>
+        section.claims.map((claim) => claim.id),
+      );
+      return {
+        // Uncited lead should be salvaged by canonical validator when 2+ valid points exist.
+        lead: { text: "Uncited lead.", claimIds: ["unknown"] },
+        points: [
+          { text: longText, claimIds: [ids[0]!] },
+          { text: "Point 1", claimIds: [ids[0]!] },
+          { text: "Point 1", claimIds: [ids[1]!] },
+          { text: "Point 2", claimIds: [ids[1]!] },
+          { text: "Point 3", claimIds: [ids[0]!] },
+          { text: "Point 4", claimIds: [ids[1]!] },
+          { text: "Point 5 (exceeds cap)", claimIds: [ids[0]!] },
+        ],
+      };
+    },
+  );
+
+  assert.equal(validated.summary?.fallback, undefined);
+  assert.ok((validated.summary?.lead.length ?? 0) <= 360);
+  assert.ok(validated.summary?.lead.endsWith("…"));
+  // Salvaging promotes the first point to lead, leaving 4 capped distinct points.
+  assert.deepEqual(
+    validated.summary?.points.map((point) => point.text),
+    ["Point 1", "Point 2", "Point 3", "Point 4"],
+  );
+
+  let summaryCalls = 0;
+  const followUp = await answerProceedings(
+    unusedClient,
+    {
+      question: "How should grid charges change?",
+      language: "en",
+      dossiers: [dossier],
+      matched: 1,
+      includeSummary: false,
+    },
+    async () => makeBrief("339848"),
+    async () => {
+      summaryCalls++;
+      return null;
+    },
+  );
+  assert.equal(summaryCalls, 0);
+  assert.equal(followUp.summary, undefined);
+  assert.equal(followUp.citedSources, undefined);
+});
+
+test("generateAnswerSummary bounds per-section prompt claims and prioritizes direct > context > timeline > unresolved", async () => {
+  const { client } = makeMemorySummaryClient();
+  const makeClaims = (prefix: string) => [
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: `${prefix}-u${i}`,
+      category: "unresolved" as const,
+      text: `Unresolved ${i}`,
+      citationUrl: `/source/step/${prefix}-u${i}`,
+      citationLabel: "Step",
+    })),
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: `${prefix}-t${i}`,
+      category: "timeline" as const,
+      text: `Timeline ${i}`,
+      citationUrl: `/source/step/${prefix}-t${i}`,
+      citationLabel: "Step",
+    })),
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: `${prefix}-c${i}`,
+      category: "context" as const,
+      text: `Context ${i}`,
+      citationUrl: `/source/step/${prefix}-c${i}`,
+      citationLabel: "Step",
+    })),
+    ...Array.from({ length: 3 }, (_, i) => ({
+      id: `${prefix}-d${i}`,
+      category: "direct" as const,
+      text: `Direct ${i}`,
+      citationUrl: `/source/step/${prefix}-d${i}`,
+      citationLabel: "Step",
+    })),
+  ];
+
+  const receivedSmall: string[][] = [];
+  await generateAnswerSummary(
+    client,
+    {
+      question: "How should grid charges change?",
+      language: "en",
+      dossiers: [makeDossier("1")],
+      sections: [
+        {
+          proceedingApiId: "1",
+          reason: "answered",
+          missing: [],
+          claims: makeClaims("s1"),
+        },
+      ],
+    },
+    makeSummaryProvider("bound-v1", async ({ sections }) => {
+      receivedSmall.push(sections[0]!.claims.map((claim) => claim.id));
+      return {
+        lead: { text: "Lead", claimIds: ["s1-d0"] },
+        points: [{ text: "Point", claimIds: ["s1-d1"] }],
+      };
+    }),
+  );
+  assert.deepEqual(receivedSmall[0], [
+    "s1-d0",
+    "s1-d1",
+    "s1-d2",
+    "s1-c0",
+    "s1-c1",
+    "s1-c2",
+    "s1-t0",
+    "s1-t1",
+  ]);
+
+  const receivedLarge: string[][] = [];
+  const fourIds = ["1", "2", "3", "4"];
+  await generateAnswerSummary(
+    client,
+    {
+      question: "How should grid charges change across four proceedings?",
+      language: "en",
+      dossiers: fourIds.map((id) => makeDossier(id)),
+      sections: fourIds.map((id) => ({
+        proceedingApiId: id,
+        reason: "answered",
+        missing: [],
+        claims: makeClaims(`p${id}`),
+      })),
+    },
+    makeSummaryProvider("bound-v1", async ({ sections }) => {
+      receivedLarge.push(sections[0]!.claims.map((claim) => claim.id));
+      return {
+        lead: { text: "Lead", claimIds: ["p1-d0"] },
+        points: [{ text: "Point", claimIds: ["p1-d1"] }],
+      };
+    }),
+  );
+  assert.deepEqual(receivedLarge[0], ["p1-d0", "p1-d1", "p1-d2", "p1-c0"]);
+});
+
+test("countVisibleSectionClaims excludes claims on abstain sections", () => {
+  const claim = {
+    text: "Example claim.",
+    citation: { kind: "step" as const, label: "Step", url: "/source/step/1" },
+  };
+  const proceeding = {
+    apiId: "1",
+    title: "Test",
+    type: null,
+    deliberationState: null,
+    lastActivity: null,
+  };
+  assert.equal(
+    countVisibleSectionClaims([
+      {
+        proceeding,
+        reason: "answered",
+        answer: {
+          language: "en",
+          status: "supported",
+          shortAnswer: [claim],
+          context: [claim],
+          limitation: null,
+        },
+      },
+      {
+        proceeding: { ...proceeding, apiId: "2" },
+        reason: "abstain",
+        answer: {
+          language: "en",
+          status: "abstain",
+          shortAnswer: [claim],
+          unresolved: [claim],
+          limitation: "No answer",
+        },
+      },
+    ]),
+    2,
+  );
 });

@@ -10,6 +10,24 @@ import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
 import styles from "./answer-summary.module.css";
 
+function disambiguateLabels<T extends { label: string; url: string }>(
+  items: readonly T[],
+): (T & { displayLabel: string })[] {
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    totals.set(item.label, (totals.get(item.label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    if ((totals.get(item.label) ?? 0) <= 1) {
+      return { ...item, displayLabel: item.label };
+    }
+    const occurrence = (seen.get(item.label) ?? 0) + 1;
+    seen.set(item.label, occurrence);
+    return { ...item, displayLabel: `${item.label} (${occurrence})` };
+  });
+}
+
 function CitationChips({
   citations,
   sourceLabel,
@@ -18,17 +36,18 @@ function CitationChips({
   sourceLabel: string;
 }) {
   if (!citations.length) return null;
+  const labeled = disambiguateLabels(citations);
   return (
     <div className={styles.statementCitations}>
-      {citations.map((citation) => (
+      {labeled.map((citation) => (
         <a
           key={citation.url}
           className={styles.citationChip}
           href={citation.url}
-          aria-label={`${sourceLabel}: ${citation.label}`}
+          aria-label={`${sourceLabel}: ${citation.displayLabel}`}
         >
           <span className={styles.chipLabel} lang={citation.lang}>
-            {citation.label}
+            {citation.displayLabel}
           </span>
           <ArrowUpRight className={shell.icon} />
         </a>
@@ -109,6 +128,7 @@ export function CitedSourcesStrip({
   messages,
 }: CitedSourcesStripProps) {
   if (!sources.length) return null;
+  const labeled = disambiguateLabels(sources);
   return (
     <div className={styles.sourcesStrip}>
       <div className={styles.sourcesHeader}>
@@ -120,15 +140,15 @@ export function CitedSourcesStrip({
         </span>
       </div>
       <ul className={styles.sourcesList}>
-        {sources.map((source) => (
+        {labeled.map((source) => (
           <li key={source.url} className={styles.sourceListItem}>
             <a
               className={styles.sourceChip}
               href={source.url}
-              aria-label={`${messages.answer.sourceLabel}: ${source.label}`}
+              aria-label={`${messages.answer.sourceLabel}: ${source.displayLabel}`}
             >
               <span className={styles.chipLabel} lang={source.lang}>
-                {source.label}
+                {source.displayLabel}
               </span>
               <ArrowUpRight className={shell.icon} />
             </a>

@@ -7,6 +7,7 @@ import type {
 import type { LocalizedLabel } from "./dip-labels";
 
 export type ReaderCitation = {
+  kind: "document" | "step";
   label: string;
   url: string;
   // Set only when the label contains stored German text.
@@ -77,6 +78,7 @@ function toReaderClaim(
     return {
       text: claim.text,
       citation: {
+        kind: "step",
         // A step with no stored label or title must not produce an empty chip.
         label: step?.text || label.step,
         url: claim.citation.url,
@@ -90,6 +92,7 @@ function toReaderClaim(
   return {
     text: claim.text,
     citation: {
+      kind: "document",
       label: label.page(documentType ?? undefined, claim.citation.page),
       url: claim.citation.url,
       ...(hasDocumentType && documentTypeLang

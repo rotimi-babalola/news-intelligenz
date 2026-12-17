@@ -3,7 +3,7 @@ import missing from "../../../../fixtures/ask/missing.json";
 import multi from "../../../../fixtures/ask/multi.json";
 import supported from "../../../../fixtures/ask/supported.json";
 import unprocessed from "../../../../fixtures/ask/unprocessed.json";
-import type { ReaderAnswerSummary } from "../../../../src/reader/answer-summary";
+import type { GeneratedAnswerSummary } from "../../../../src/dip/explain/index";
 import type { ReaderSectionInput } from "../../../../src/reader/grouped";
 import type { DossierViewItem } from "../../../../src/reader/dossier";
 import type { ProceedingsSummary } from "../../../../src/reader/proceedings-summary";
@@ -17,7 +17,7 @@ export type AskFixture = {
   note?: string;
   dossiers: DossierViewItem[];
   proceedingsSummary?: ProceedingsSummary;
-  answerSummary?: ReaderAnswerSummary;
+  answerSummary?: GeneratedAnswerSummary;
   sections: ReaderSectionInput[];
 };
 
@@ -43,33 +43,25 @@ function isValidProceedingsSummary(
   );
 }
 
-function isValidCitation(value: unknown): boolean {
+function isValidSummaryStatement(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
-  const citation = value as { label?: unknown; url?: unknown };
-  return typeof citation.label === "string" && typeof citation.url === "string";
+  const statement = value as { text?: unknown; claimIds?: unknown };
+  return (
+    typeof statement.text === "string" &&
+    Array.isArray(statement.claimIds) &&
+    statement.claimIds.length > 0 &&
+    statement.claimIds.every((id) => typeof id === "string")
+  );
 }
 
-function isValidAnswerSummary(value: unknown): value is ReaderAnswerSummary {
+function isValidAnswerSummary(value: unknown): value is GeneratedAnswerSummary {
   if (!value || typeof value !== "object") return false;
-  const summary = value as Partial<ReaderAnswerSummary>;
-  if (typeof summary.lead !== "string" || !Array.isArray(summary.points)) {
-    return false;
-  }
-  if (
-    summary.leadCitations !== undefined &&
-    (!Array.isArray(summary.leadCitations) ||
-      !summary.leadCitations.every(isValidCitation))
-  ) {
-    return false;
-  }
-  return summary.points.every(
-    (point) =>
-      point &&
-      typeof point === "object" &&
-      typeof point.text === "string" &&
-      Array.isArray(point.citations) &&
-      point.citations.length > 0 &&
-      point.citations.every(isValidCitation),
+  const summary = value as Partial<GeneratedAnswerSummary>;
+  return (
+    isValidSummaryStatement(summary.lead) &&
+    Array.isArray(summary.points) &&
+    summary.points.length > 0 &&
+    summary.points.every(isValidSummaryStatement)
   );
 }
 

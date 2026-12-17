@@ -32,6 +32,7 @@ const sampleAnswer = (text: string): ReaderGroupedAnswer => ({
           {
             text,
             citation: {
+              kind: "document",
               label: "Document, page 1",
               url: "/source/document/1?page=1",
             },
