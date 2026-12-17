@@ -17,7 +17,6 @@ type AnswerSectionProps = {
   matched: number;
   messages: AskMessages;
   retryHref: string;
-  abstainHref: string;
   sourceContext?: SourceLinkContext;
 };
 
@@ -31,7 +30,6 @@ export async function AnswerSection({
   matched,
   messages,
   retryHref,
-  abstainHref,
   sourceContext,
 }: AnswerSectionProps): Promise<ReactNode> {
   try {
@@ -47,7 +45,6 @@ export async function AnswerSection({
         answer={decorateGroupedAnswer(answer, sourceContext)}
         messages={messages}
         retryHref={retryHref}
-        abstainHref={abstainHref}
       />
     );
   } catch (cause) {

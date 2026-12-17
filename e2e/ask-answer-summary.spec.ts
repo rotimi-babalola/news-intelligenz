@@ -145,9 +145,21 @@ test("Abstain state renders the outcome card directly with no condensed summary 
     }),
   ).toBeVisible();
   await expect(page.locator("#follow-up")).toHaveCount(0);
-  await expect(
-    section.getByRole("link", { name: "Ask another question" }),
-  ).toHaveAttribute("href", "/");
+  const askAnotherLink = section.getByRole("link", {
+    name: "Ask another question",
+  });
+  await expect(askAnotherLink).toHaveAttribute("href", "/");
+
+  // Seed a saved landing draft and verify "Ask another question" clears it via HomeLink.
+  await page.evaluate(() => {
+    window.sessionStorage.setItem(
+      "klarantwort:landing-draft",
+      "Stale abstained question",
+    );
+  });
+  await askAnotherLink.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Your question")).toHaveValue("");
 });
 
 test("Follow-up section stays hidden on /ask missing and overlong query states by default", async ({

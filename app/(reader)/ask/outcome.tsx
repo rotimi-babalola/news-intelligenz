@@ -3,6 +3,7 @@ import type { AskMessages } from "../../../src/i18n";
 import type { SectionReason } from "../../../src/reader/grouped";
 import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
+import { HomeLink } from "./home-link";
 import { ArrowUpRight } from "../../_components/icons";
 
 // The reasons that render a card instead of claims. `partial` and
@@ -26,6 +27,7 @@ export const HEADING_TAG = {
 } as const;
 
 export type OutcomeAction =
+  | { kind: "home" }
   | { kind: "link"; href: string }
   | { kind: "button"; onClick: () => void; disabled?: boolean };
 
@@ -71,7 +73,13 @@ export function presentationFor(
       };
     case "abstain":
       return {
-        outcome: { reason, action: { kind: "link", href: abstainHref } },
+        outcome: {
+          reason,
+          action:
+            abstainHref === "/"
+              ? { kind: "home" }
+              : { kind: "link", href: abstainHref },
+        },
         sectionBadge: null,
         showsPagePartialBadge: true,
         hidesClaims: true,
@@ -138,6 +146,11 @@ export function Outcome({
           >
             {label}
           </button>
+        ) : action.kind === "home" ? (
+          <HomeLink className={styles.outcomeAction}>
+            {label}
+            <ArrowUpRight className={shell.icon} />
+          </HomeLink>
         ) : (
           <Link className={styles.outcomeAction} href={action.href}>
             {label}

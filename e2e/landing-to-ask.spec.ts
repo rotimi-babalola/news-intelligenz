@@ -328,7 +328,7 @@ test("/ask respects hash navigation, active reader focus, and lands focus sensib
   await expect(notice).toBeFocused();
 
   await page.goto(
-    "/ask?q=Which+plans+aim+to+lower+housing+costs%3F&l=en#follow-up",
+    "/ask?q=Which+plans+aim+to+lower+housing+costs%3F&l=en#answer-section",
   );
   await expect(page.locator("#question-heading")).toBeVisible();
   await expect(page.locator("#question-heading")).not.toBeFocused();

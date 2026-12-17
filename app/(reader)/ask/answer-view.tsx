@@ -1,6 +1,10 @@
 import type { AskMessages } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
 import { countVisibleSectionClaims } from "../../../src/reader/answer-summary";
+import {
+  areAskFollowUpsEnabled,
+  askAbstainHref,
+} from "../../../src/reader/follow-up";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import styles from "./ask-reading.module.css";
 import { AnswerSections, answerSummaryBadge } from "./answer-sections";
@@ -12,7 +16,6 @@ type AnswerViewProps = {
   messages: AskMessages;
   // Regenerates the answer after a section could not be generated.
   retryHref?: string;
-  abstainHref: string;
 };
 
 // Condensed Section 02 view: renders a citation-backed answer summary upfront
@@ -20,12 +23,8 @@ type AnswerViewProps = {
 // full per-proceeding claim breakdown. When every section abstains or fails
 // (`answer.summary` is absent), renders the outcome card(s) directly with no
 // summary or expand toggle.
-export function AnswerView({
-  answer,
-  messages,
-  retryHref,
-  abstainHref,
-}: AnswerViewProps) {
+export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
+  const abstainHref = askAbstainHref(areAskFollowUpsEnabled());
   const pageBadge = answerSummaryBadge(answer, messages);
   const claimCount = countVisibleSectionClaims(answer.sections);
   const retryAction = retryHref

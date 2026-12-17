@@ -38,15 +38,17 @@ back-to-top, long-title expansion, and the follow-up thread. Both
 condensed summaries. Each `useState` in those smaller islands is ephemeral and
 carries a comment. The pinned follow-up island follows the
 controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
-`follow-up.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,
-`follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory follow-up turns
+`follow-up-client.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,
+`follow-up-turn.tsx`, `switch-prompt.tsx`) behind a Server Component gate in
+`follow-up.tsx` to hold in-memory follow-up turns
 and explicit switch choices without disturbing the server-rendered first turn.
-On `/ask` (answered pages, error states, and `/ask/fixtures/*`), the follow-up
-section is gated behind the default-off `ASK_FOLLOW_UPS` feature flag
+On `/ask` (answered pages, error states, and `/ask/fixtures/*`), `follow-up.tsx`
+gates the follow-up section behind the default-off `ASK_FOLLOW_UPS` feature flag
 (`areAskFollowUpsEnabled()` in `src/reader/follow-up.ts`; set to `1` or `true`
-to enable). While disabled, abstained answers route their "Ask another
-question" action to `/` instead of `#follow-up`, while the follow-up client
-code, `/api/ask/follow-up` route, and tests stay intact.
+to enable). While disabled, `answer-view.tsx` routes abstained answers' "Ask
+another question" action through `HomeLink` to `/` (clearing the saved landing
+draft) instead of `#follow-up`, while the follow-up client code,
+`/api/ask/follow-up` route, and tests stay intact.
 
 ## Server-rendered cited source pages
 

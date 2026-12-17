@@ -7,7 +7,6 @@ import {
   type Locale,
 } from "../../../src/i18n";
 import { toDossierView } from "../../../src/reader/dossier";
-import { askAbstainHref } from "../../../src/reader/follow-up";
 import { groupedAnswer } from "../../../src/reader/grouped";
 import {
   resolveScopeToggle,
@@ -99,7 +98,6 @@ type AskSelectionContentProps = {
   retryHref: string;
   copyHref: string;
   unpinnedHref: string;
-  followUpsEnabled: boolean;
 };
 
 export async function AskSelectionContent({
@@ -113,10 +111,8 @@ export async function AskSelectionContent({
   retryHref,
   copyHref,
   unpinnedHref,
-  followUpsEnabled,
 }: AskSelectionContentProps) {
   const selection = await selectionPromise;
-  const abstainHref = askAbstainHref(followUpsEnabled);
 
   if (selection.kind === "error") {
     const copy = {
@@ -136,13 +132,11 @@ export async function AskSelectionContent({
             {messages.retry}
           </Link>
         </p>
-        {followUpsEnabled ? (
-          <FollowUp
-            key={`${language}:${question}`}
-            language={language}
-            messages={messages}
-          />
-        ) : null}
+        <FollowUp
+          key={`${language}:${question}`}
+          language={language}
+          messages={messages}
+        />
       </>
     );
   }
@@ -168,16 +162,11 @@ export async function AskSelectionContent({
         matched={selection.matched}
         messages={messages}
         retryHref={retryHref}
-        abstainHref={abstainHref}
         sourceContext={sourceContext}
       />
     </Suspense>
   ) : (
-    <AnswerView
-      answer={groupedAnswer(language, [], 0)}
-      messages={messages}
-      abstainHref={abstainHref}
-    />
+    <AnswerView answer={groupedAnswer(language, [], 0)} messages={messages} />
   );
 
   const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${dossiers.map((item) => item.apiId).join(",")}`;
@@ -212,15 +201,13 @@ export async function AskSelectionContent({
         />
       ) : null}
       {answer}
-      {followUpsEnabled ? (
-        <FollowUp
-          key={`${language}:${question}:${dossiers.map((item) => item.apiId).join(",")}`}
-          language={language}
-          messages={messages}
-          pinnedProceedingIds={dossiers.map((item) => item.apiId)}
-          sourceContext={sourceContext}
-        />
-      ) : null}
+      <FollowUp
+        key={`${language}:${question}:${dossiers.map((item) => item.apiId).join(",")}`}
+        language={language}
+        messages={messages}
+        pinnedProceedingIds={dossiers.map((item) => item.apiId)}
+        sourceContext={sourceContext}
+      />
     </>
   );
 }
