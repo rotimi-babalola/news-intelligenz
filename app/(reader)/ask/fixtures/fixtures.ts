@@ -3,6 +3,7 @@ import missing from "../../../../fixtures/ask/missing.json";
 import multi from "../../../../fixtures/ask/multi.json";
 import supported from "../../../../fixtures/ask/supported.json";
 import unprocessed from "../../../../fixtures/ask/unprocessed.json";
+import type { ReaderAnswerSummary } from "../../../../src/reader/answer-summary";
 import type { ReaderSectionInput } from "../../../../src/reader/grouped";
 import type { DossierViewItem } from "../../../../src/reader/dossier";
 import type { ProceedingsSummary } from "../../../../src/reader/proceedings-summary";
@@ -16,6 +17,7 @@ export type AskFixture = {
   note?: string;
   dossiers: DossierViewItem[];
   proceedingsSummary?: ProceedingsSummary;
+  answerSummary?: ReaderAnswerSummary;
   sections: ReaderSectionInput[];
 };
 
@@ -41,6 +43,36 @@ function isValidProceedingsSummary(
   );
 }
 
+function isValidCitation(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const citation = value as { label?: unknown; url?: unknown };
+  return typeof citation.label === "string" && typeof citation.url === "string";
+}
+
+function isValidAnswerSummary(value: unknown): value is ReaderAnswerSummary {
+  if (!value || typeof value !== "object") return false;
+  const summary = value as Partial<ReaderAnswerSummary>;
+  if (typeof summary.lead !== "string" || !Array.isArray(summary.points)) {
+    return false;
+  }
+  if (
+    summary.leadCitations !== undefined &&
+    (!Array.isArray(summary.leadCitations) ||
+      !summary.leadCitations.every(isValidCitation))
+  ) {
+    return false;
+  }
+  return summary.points.every(
+    (point) =>
+      point &&
+      typeof point === "object" &&
+      typeof point.text === "string" &&
+      Array.isArray(point.citations) &&
+      point.citations.length > 0 &&
+      point.citations.every(isValidCitation),
+  );
+}
+
 // Generated data is still a boundary: a wrong shape should fail at the first
 // fixture request instead of rendering blank sections.
 function asFixture(name: string, value: unknown): AskFixture {
@@ -53,7 +85,9 @@ function asFixture(name: string, value: unknown): AskFixture {
     !Array.isArray(candidate.dossiers) ||
     !Array.isArray(candidate.sections) ||
     (candidate.proceedingsSummary !== undefined &&
-      !isValidProceedingsSummary(candidate.proceedingsSummary))
+      !isValidProceedingsSummary(candidate.proceedingsSummary)) ||
+    (candidate.answerSummary !== undefined &&
+      !isValidAnswerSummary(candidate.answerSummary))
   )
     throw new Error(`Invalid ask fixture: ${name}`);
   return candidate as AskFixture;

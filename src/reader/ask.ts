@@ -151,9 +151,9 @@ const BRIEF_CONCURRENCY = 3;
 function hasSummaryCache(client: PrismaClient): boolean {
   return Boolean(
     client &&
-      typeof client === "object" &&
-      "readerSummary" in client &&
-      client.readerSummary,
+    typeof client === "object" &&
+    "readerSummary" in client &&
+    client.readerSummary,
   );
 }
 

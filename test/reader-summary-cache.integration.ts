@@ -386,7 +386,10 @@ test("answer summary cache hits, coalesces, invalidates on record/brief/language
       },
     });
     assert.equal(await runWith(failingProvider), null);
-    assert.equal(await prisma.readerSummary.count({ where: { kind: "answer" } }), 6);
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "answer" } }),
+      6,
+    );
 
     // 9. Mixed answer with a transient failed section returns output without caching.
     const mixedSections: AnswerSummarySectionRecord[] = [
@@ -402,7 +405,10 @@ test("answer summary cache hits, coalesces, invalidates on record/brief/language
     const mixedResult = await runWith(providerV1, { sections: mixedSections });
     assert.ok(mixedResult);
     assert.equal(calls, 7);
-    assert.equal(await prisma.readerSummary.count({ where: { kind: "answer" } }), 6);
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "answer" } }),
+      6,
+    );
 
     // 10. Corrupt cached row is regenerated and healed via upsert update.
     const baseKey = summaryCacheKey({

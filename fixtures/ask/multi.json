@@ -127,6 +127,61 @@
       }
     ]
   },
+  "answerSummary": {
+    "lead": "The Federal Network Agency's AgNes draft resolution proposes reorganizing electricity grid charges from January 1, 2029, while the Federal Government notes that long-term fee forecasts to 2045 are not reliably possible.",
+    "leadCitations": [
+      {
+        "label": "Minor interpellation, p. 1",
+        "url": "/source/document/291709?page=1&step=701888"
+      },
+      {
+        "label": "Written question, p. 48",
+        "url": "/source/document/291288?page=48&step=701442"
+      }
+    ],
+    "points": [
+      {
+        "text": "The AgNes draft proposes updated basic and usage prices, special prosumer rules, financial contributions from generation plants and storage systems, and potentially time- and location-differentiated charges.",
+        "citations": [
+          {
+            "label": "Minor interpellation, p. 1",
+            "url": "/source/document/291709?page=1&step=701888"
+          }
+        ]
+      },
+      {
+        "text": "Separate rules are proposed for households, prosumers, SMEs, generators, and storage operators, but a blanket financial impact assessment cannot yet be made.",
+        "citations": [
+          {
+            "label": "Minor interpellation, p. 5",
+            "url": "/source/document/291709?page=5&step=701888"
+          }
+        ]
+      },
+      {
+        "text": "In a separate written answer, the Federal Government stated it has no reliable forecast for electricity grid charges through 2045 because outcomes depend on multiple variable factors.",
+        "citations": [
+          {
+            "label": "Written question, p. 48",
+            "url": "/source/document/291288?page=48&step=701442"
+          }
+        ]
+      },
+      {
+        "text": "A related bill to amend the Renewable Energy Sources Act and implement EU electricity-sector rules reached second reading in November 2026.",
+        "citations": [
+          {
+            "label": "Bill",
+            "url": "/source/step/696227"
+          },
+          {
+            "label": "Second reading",
+            "url": "/source/step/703966"
+          }
+        ]
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

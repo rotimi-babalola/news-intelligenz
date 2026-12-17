@@ -47,6 +47,44 @@
       }
     ]
   },
+  "answerSummary": {
+    "lead": "The Federal Network Agency has presented the AgNes draft resolution to reorganize Germany's electricity grid charge system from January 1, 2029.",
+    "leadCitations": [
+      {
+        "label": "Minor interpellation, p. 1",
+        "url": "/source/document/291709?page=1&step=701888"
+      }
+    ],
+    "points": [
+      {
+        "text": "The draft proposes changes to basic and usage prices, special rules for prosumers, financial contributions from generation plants and electricity storage systems, and potentially time- and location-differentiated grid charges.",
+        "citations": [
+          {
+            "label": "Minor interpellation, p. 1",
+            "url": "/source/document/291709?page=1&step=701888"
+          }
+        ]
+      },
+      {
+        "text": "Specific rules are planned across households, prosumers, SMEs, generators, and storage operators, though a blanket assessment of financial impacts is not yet possible at this stage.",
+        "citations": [
+          {
+            "label": "Minor interpellation, p. 5",
+            "url": "/source/document/291709?page=5&step=701888"
+          }
+        ]
+      },
+      {
+        "text": "The Federal Government answered this minor interpellation on 15 October 2026.",
+        "citations": [
+          {
+            "label": "Answer",
+            "url": "/source/step/701888"
+          }
+        ]
+      }
+    ]
+  },
   "sections": [
     {
       "proceeding": {

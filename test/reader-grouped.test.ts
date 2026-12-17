@@ -194,10 +194,7 @@ test("groupedAnswer deduplicates citedSources across sections and orders documen
   const answer = groupedAnswer(
     "en",
     [
-      section(
-        "1",
-        brief("1", [sharedStep, docPage("First doc fact.", 5)]),
-      ),
+      section("1", brief("1", [sharedStep, docPage("First doc fact.", 5)])),
       section(
         "2",
         brief("2", [

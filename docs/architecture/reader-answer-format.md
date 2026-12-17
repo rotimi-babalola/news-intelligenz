@@ -51,6 +51,7 @@ per-proceeding answer intact and adds the answer-level status and limitation:
 type ReaderGroupedAnswer = {
   language: "en" | "de";
   status: "supported" | "partial" | "abstain";
+  matched: number;
   sections: Array<{
     proceeding: {
       apiId: string;
@@ -58,10 +59,32 @@ type ReaderGroupedAnswer = {
       type: string | null;
       deliberationState: string | null;
       lastActivity: string | null;
+      documentUrl?: string;
     };
+    reason: SectionReason;
     answer: ReaderAnswer;
   }>;
   limitation: string | null;
+  // Additive condensed summary synthesized strictly from verified claims.
+  summary?: {
+    lead: string;
+    leadCitations?: ReaderCitation[];
+    points: Array<{ text: string; citations: ReaderCitation[] }>;
+    fallback?: boolean;
+    gap?: {
+      reasons: Array<Exclude<SectionReason, "answered">>;
+      missingFacts?: string[];
+      canRetry: boolean;
+      note: string;
+    };
+  };
+  // Additive deduplicated list of cited documents/pages and steps.
+  citedSources?: Array<{
+    kind: "document" | "step";
+    label: string;
+    url: string;
+    lang?: "de";
+  }>;
 };
 ```
 
@@ -124,3 +147,19 @@ German:
 A partial answer keeps its claims and ends with the incomplete-answer limitation. An abstention renders its own sentence alone, with no short answer, context or timeline. When the question asked for a specific fact the evidence does not hold, the limitation names that fact so the reader knows what is missing rather than merely that something is missing.
 
 The brief already produces these sentences for the reader's language. The mapper forwards the qualification unchanged; it does not choose or translate limitation wording itself.
+
+## Condensed `/ask` default layout and summary grounding
+
+On `/ask` (and additively on `/api/ask`), both sections present a concise, scannable default view above a native `<details>/<summary>` inline disclosure control (collapsed by default, with singular/plural EN and DE copy) instead of sticky header collapse buttons:
+
+1. **`01 / THE PROCEEDING(S)`**: Streams a fast-model plain-language overview of the exact shown parliamentary proceedings (`selection.dossiers`) inside its own `Suspense` boundary independent of Section 02 brief generation. Unknown proceeding IDs are stripped, links are validated `/source/proceeding/...` URLs with active source context, and failures fall back deterministically to localized proceeding metadata. Expanding the inline disclosure reveals the full proceeding cards and step timelines.
+2. **`02 / YOUR CITED ANSWER`**: After the per-proceeding explainer briefs finish, synthesizes a concise cited answer summary (short lead + 1 to 4 concise bullet points) in the reader's language using the fast model (`EXPLAIN_FAST_MODEL`, falling back to `EXPLAIN_MODEL`).
+   - **Strict ID-bound grounding**: The synthesis call consumes exclusively the already-verified claims produced by the per-proceeding briefs (assigned deterministic synthetic IDs `c1`, `c2`, ...) plus section reasons and missing-fact labels, never raw unverified document passages. No second LLM verification pass is run.
+   - **Deterministic citation attachment**: Post-processing resolves each statement's supplied claim IDs back to the exact verified `ReaderCitation` objects (localized labels and active source-context URLs), deduplicates repeated URLs per statement, and drops any generated statement lacking a valid supplied claim ID.
+   - **Deterministic fallback**: If synthesis fails or no valid cited points survive validation, Section 02 falls back deterministically to the top verified direct-answer claims (`shortAnswer`, falling back to `context`/`timeline` only if `shortAnswer` is empty) with localized framing copy and `fallback: true`.
+   - **Partial, mixed, and full-abstention states**: Partial or mixed answers display a brief localized gap note right inside the condensed view highlighting missing facts, unprocessed document text, unknown deliberation stages, abstained proceedings, or a `"Try again"` link when a section failed to generate. When every shown section abstains or fails, summary synthesis is skipped completely and the existing outcome card(s) render directly with no summary or disclosure toggle.
+   - **Expanded breakdown**: Expanding Section 02 reveals a compact, deduplicated strip of the cited parliamentary document pages and proceeding steps (`citedSources`, documents ordered before steps) at the top, followed by the full per-proceeding cited claim cards and `"What remains unknown"` blocks.
+
+### Persistent summary caching
+
+Both Section 01 (`kind: "proceedings"`) and Section 02 (`kind: "answer"`) summaries persist in the shared PostgreSQL `reader_summaries` table via `src/dip/explain/summary-cache.ts`, with process-local single-flight coalescing for concurrent identical requests. Each cache key is a SHA-256 hash of `SUMMARY_ASSEMBLY_VERSION`, summary kind, whitespace-normalized question, language, provider/prompt identity, and a deterministic snapshot fingerprint covering underlying parliamentary proceeding, step, and document versions (and, for Section 02, `BRIEF_ASSEMBLY_VERSION` and the verified brief claims). Fallbacks, salvaged outputs, and mixed answers containing transient section failures (`generation_failed` / `provider_busy`) are never cached.

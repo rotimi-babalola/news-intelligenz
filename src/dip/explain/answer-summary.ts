@@ -144,9 +144,7 @@ export function validateAnswerSummaryResponse(
   raw: unknown,
   allowedClaimIds: readonly string[],
 ): GeneratedAnswerSummary | null {
-  return (
-    validateAnswerSummaryInternal(raw, allowedClaimIds)?.summary ?? null
-  );
+  return validateAnswerSummaryInternal(raw, allowedClaimIds)?.summary ?? null;
 }
 
 function boundSectionsForPrompt(
@@ -161,8 +159,7 @@ function boundSectionsForPrompt(
     if (section.claims.length <= limit) return section;
     const selected = [...section.claims]
       .sort(
-        (a, b) =>
-          CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category],
+        (a, b) => CATEGORY_PRIORITY[a.category] - CATEGORY_PRIORITY[b.category],
       )
       .slice(0, limit);
     return { ...section, claims: selected };

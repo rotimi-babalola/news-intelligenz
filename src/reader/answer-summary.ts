@@ -9,14 +9,14 @@ import { format, messages as catalog, plural } from "../i18n/index";
 import type { ReaderCitation, ReaderClaim } from "./answer";
 import type { ReaderSection, SectionReason } from "./grouped";
 
-export type ReaderAnswerSummaryPoint = {
+type ReaderAnswerSummaryPoint = {
   text: string;
   citations: ReaderCitation[];
 };
 
 type ReaderGapReason = Exclude<SectionReason, "answered">;
 
-export type ReaderAnswerGap = {
+type ReaderAnswerGap = {
   reasons: ReaderGapReason[];
   missingFacts?: string[];
   canRetry: boolean;
