@@ -313,6 +313,7 @@ function explainConfiguration() {
 }
 
 export type {
+  AnswerSummaryPromptSection,
   ExplainerProvider,
   Generate,
   ProceedingsSummaryPromptItem,

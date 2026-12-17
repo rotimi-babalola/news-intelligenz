@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  generateAnswerSummary,
   generateProceedingsSummary,
+  type AnswerSummarySectionRecord,
   type Dossier,
   type ExplainerProvider,
 } from "../src/dip/explain/index.js";
+import { answerSnapshotFingerprint } from "../src/dip/explain/answer-summary.js";
 import { proceedingsSnapshotFingerprint } from "../src/dip/explain/proceedings-summary.js";
 import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { summarizeProceedings } from "../src/reader/ask.js";
@@ -14,13 +17,16 @@ import { makeDossier } from "./dossier-fixture.js";
 function makeProvider({
   identity,
   summarizeProceedings: summarize,
+  summarizeAnswer,
 }: {
   identity: string;
-  summarizeProceedings: ExplainerProvider["summarizeProceedings"];
+  summarizeProceedings?: ExplainerProvider["summarizeProceedings"];
+  summarizeAnswer?: ExplainerProvider["summarizeAnswer"];
 }): ExplainerProvider {
   return {
     identity,
     proceedingsSummaryIdentity: identity,
+    answerSummaryIdentity: identity,
     generate: async () => {
       throw new Error("unused");
     },
@@ -34,6 +40,7 @@ function makeProvider({
       throw new Error("unused");
     },
     summarizeProceedings: summarize,
+    summarizeAnswer,
   };
 }
 
@@ -225,6 +232,196 @@ test("reader summary cache hits, invalidates on record/language/question/provide
     await runWith(providerV1);
     assert.equal(afterHealFirst, beforeHeal + 1);
     assert.equal(calls, afterHealFirst);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("answer summary cache hits, coalesces, invalidates on record/brief/language/question/provider changes, and never caches failures", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    const d1 = makeDossier("339848");
+    const question = "How should electricity grid charges change from 2029?";
+    const baseSections: AnswerSummarySectionRecord[] = [
+      {
+        proceedingApiId: "339848",
+        reason: "answered",
+        missing: [],
+        claims: [
+          {
+            id: "c1",
+            category: "direct",
+            text: "The draft proposes reorganising electricity grid charges from 2029.",
+            citationUrl: "/source/document/291709?page=1&step=701888",
+            citationLabel: "Minor interpellation, p. 1",
+          },
+          {
+            id: "c2",
+            category: "direct",
+            text: "Households remain on basic and usage prices while prosumers pay a surcharge.",
+            citationUrl: "/source/document/291709?page=5&step=701888",
+            citationLabel: "Minor interpellation, p. 5",
+          },
+        ],
+      },
+    ];
+    let calls = 0;
+
+    const providerV1 = makeProvider({
+      identity: "answer-summary-v1",
+      summarizeAnswer: async () => {
+        calls++;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return {
+          lead: {
+            text: `Answer lead #${calls}`,
+            claimIds: ["c1", "unknown-id"],
+          },
+          points: [
+            {
+              text: "Dropped uncited bullet",
+              claimIds: ["unknown-only"],
+            },
+            {
+              text: `Answer detail #${calls}`,
+              claimIds: ["c2"],
+            },
+          ],
+        };
+      },
+    });
+
+    const runWith = (
+      provider: ExplainerProvider,
+      params: {
+        question?: string;
+        language?: "en" | "de";
+        dossiers?: Dossier[];
+        sections?: AnswerSummarySectionRecord[];
+      } = {},
+    ) =>
+      generateAnswerSummary(
+        prisma,
+        {
+          question: params.question ?? question,
+          language: params.language ?? "en",
+          dossiers: params.dossiers ?? [d1],
+          sections: params.sections ?? baseSections,
+        },
+        provider,
+      );
+
+    // 1. Concurrent identical requests coalesce into a single provider call.
+    const [concurrentA, concurrentB] = await Promise.all([
+      runWith(providerV1),
+      runWith(providerV1, {
+        question: `  ${question.replace(" ", "   ")}  `,
+      }),
+    ]);
+    assert.equal(calls, 1);
+    assert.deepEqual(concurrentA, {
+      lead: { text: "Answer lead #1", claimIds: ["c1"] },
+      points: [{ text: "Answer detail #1", claimIds: ["c2"] }],
+    });
+    assert.deepEqual(concurrentB, concurrentA);
+
+    // 2. Subsequent identical request hits Postgres cache.
+    const cachedHit = await runWith(providerV1);
+    assert.equal(calls, 1);
+    assert.deepEqual(cachedHit, concurrentA);
+
+    // 3. Language change misses cache.
+    const german = await runWith(providerV1, { language: "de" });
+    assert.equal(calls, 2);
+    assert.equal(german?.lead.text, "Answer lead #2");
+
+    // 4. Question change misses cache.
+    const diffQuestion = await runWith(providerV1, {
+      question: "What plans affect renewable energy rules?",
+    });
+    assert.equal(calls, 3);
+    assert.equal(diffQuestion?.lead.text, "Answer lead #3");
+
+    // 5. Underlying proceeding version bump invalidates cache.
+    const d1Updated = makeDossier("339848", { proceedingVersionNo: 2 });
+    const afterRecordBump = await runWith(providerV1, {
+      dossiers: [d1Updated],
+    });
+    assert.equal(calls, 4);
+    assert.equal(afterRecordBump?.lead.text, "Answer lead #4");
+
+    // 6. Underlying brief claim change invalidates cache.
+    const updatedSections: AnswerSummarySectionRecord[] = [
+      {
+        ...baseSections[0]!,
+        claims: [
+          {
+            ...baseSections[0]!.claims[0]!,
+            text: "Revised verified claim from an updated brief.",
+          },
+          baseSections[0]!.claims[1]!,
+        ],
+      },
+    ];
+    const afterBriefBump = await runWith(providerV1, {
+      sections: updatedSections,
+    });
+    assert.equal(calls, 5);
+    assert.equal(afterBriefBump?.lead.text, "Answer lead #5");
+
+    // 7. Provider / prompt identity change invalidates cache.
+    const providerV2 = makeProvider({
+      identity: "answer-summary-v2",
+      summarizeAnswer: providerV1.summarizeAnswer,
+    });
+    const afterProviderBump = await runWith(providerV2);
+    assert.equal(calls, 6);
+    assert.equal(afterProviderBump?.lead.text, "Answer lead #6");
+
+    // 8. Provider failure returns null and does NOT cache.
+    const failingProvider = makeProvider({
+      identity: "answer-summary-v3",
+      summarizeAnswer: async () => {
+        throw new Error("simulated provider error");
+      },
+    });
+    assert.equal(await runWith(failingProvider), null);
+    assert.equal(await prisma.readerSummary.count({ where: { kind: "answer" } }), 6);
+
+    // 9. Mixed answer with a transient failed section returns output without caching.
+    const mixedSections: AnswerSummarySectionRecord[] = [
+      ...baseSections,
+      {
+        proceedingApiId: "340178",
+        reason: "provider_busy",
+        missing: [],
+        transientFailure: true,
+        claims: [],
+      },
+    ];
+    const mixedResult = await runWith(providerV1, { sections: mixedSections });
+    assert.ok(mixedResult);
+    assert.equal(calls, 7);
+    assert.equal(await prisma.readerSummary.count({ where: { kind: "answer" } }), 6);
+
+    // 10. Corrupt cached row is regenerated and healed via upsert update.
+    const baseKey = summaryCacheKey({
+      kind: "answer",
+      question,
+      language: "en",
+      snapshot: answerSnapshotFingerprint([d1], baseSections),
+      providerIdentity: "answer-summary-v1",
+    });
+    await prisma.readerSummary.update({
+      where: { key: baseKey },
+      data: { summary: { broken: true } },
+    });
+    const beforeHeal = calls;
+    await runWith(providerV1);
+    const afterHeal = calls;
+    await runWith(providerV1);
+    assert.equal(afterHeal, beforeHeal + 1);
+    assert.equal(calls, afterHeal);
   } finally {
     await prisma.$disconnect();
   }
