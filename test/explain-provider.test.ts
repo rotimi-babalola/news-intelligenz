@@ -76,9 +76,11 @@ test("a provider 429 carries Retry-After instead of a generic failure", async (t
 test("proceedings summary uses fast model, falls back to main model, and tracks identity", async (t) => {
   configure(t);
   const models: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   globalThis.fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { model: string };
     models.push(body.model);
+    signals.push(init?.signal);
     return new Response(
       JSON.stringify({
         choices: [{ message: { content: '{"lead":"ok","items":[]}' } }],
@@ -111,6 +113,7 @@ test("proceedings summary uses fast model, falls back to main model, and tracks 
   });
 
   assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
   assert.equal(withFast.usage?.().calls, 1);
   assert.equal(fallbackMain.usage?.().calls, 1);
 });
@@ -118,9 +121,11 @@ test("proceedings summary uses fast model, falls back to main model, and tracks 
 test("answer summary uses fast model, falls back to main model, and tracks identity", async (t) => {
   configure(t);
   const models: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   globalThis.fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { model: string };
     models.push(body.model);
+    signals.push(init?.signal);
     return new Response(
       JSON.stringify({
         choices: [
@@ -164,6 +169,7 @@ test("answer summary uses fast model, falls back to main model, and tracks ident
   });
 
   assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
   assert.equal(withFast.usage?.().calls, 1);
   assert.equal(fallbackMain.usage?.().calls, 1);
 });

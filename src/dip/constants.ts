@@ -105,6 +105,9 @@ export const REINDEX_DOCUMENT_PAGE_SIZE = 100;
 // Explain
 export const EXPLAIN_DEFAULT_BASE_URL = "https://api.openai.com/v1";
 export const EXPLAIN_TIMEOUT_MS = 120_000;
+// Optional fast-model /ask summaries have deterministic fallbacks; bound them
+// well below reverse-proxy timeouts so a stalled call never blocks briefs.
+export const SUMMARY_TIMEOUT_MS = 15_000;
 // Prompt or model changes already invalidate cached briefs through
 // provider.identity. Bump this only when answer assembly or the stored answer
 // shape changes without a prompt change; it is not a release version.

@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { EXPLAIN_DEFAULT_BASE_URL, EXPLAIN_TIMEOUT_MS } from "../constants";
+import {
+  EXPLAIN_DEFAULT_BASE_URL,
+  EXPLAIN_TIMEOUT_MS,
+  SUMMARY_TIMEOUT_MS,
+} from "../constants";
 import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
 import type { BriefLanguage, Claim, Evidence, Section } from "./types";
 
@@ -65,6 +69,7 @@ async function completeJson(
   system: string,
   input: unknown,
   usage: UsageTotals,
+  timeoutMs = EXPLAIN_TIMEOUT_MS,
 ): Promise<unknown> {
   if (!model) throw new Error("EXPLAIN_MODEL is required");
   const url = new URL("chat/completions", `${baseUrl.replace(/\/$/, "")}/`);
@@ -94,7 +99,7 @@ async function completeJson(
         { role: "user", content: JSON.stringify(input) },
       ],
     }),
-    signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     const message = `Explainer provider failed: HTTP ${response.status}`;
@@ -287,6 +292,7 @@ function chatCompletionsProvider(): ExplainerProvider {
         prompt(PROCEEDINGS_SUMMARY_PROMPT, input.language),
         input,
         usage,
+        SUMMARY_TIMEOUT_MS,
       ),
     summarizeAnswer: (input) =>
       completeJson(
@@ -294,6 +300,7 @@ function chatCompletionsProvider(): ExplainerProvider {
         prompt(ANSWER_SUMMARY_PROMPT, input.language),
         input,
         usage,
+        SUMMARY_TIMEOUT_MS,
       ),
   };
 }

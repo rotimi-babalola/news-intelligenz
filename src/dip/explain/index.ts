@@ -1,5 +1,6 @@
 export {
   generateAnswerSummary,
+  validateAnswerSummaryResponse,
   type AnswerSummaryRequest,
   type AnswerSummarySectionRecord,
   type GeneratedAnswerSummary,

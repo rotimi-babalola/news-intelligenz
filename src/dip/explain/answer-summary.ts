@@ -15,6 +15,7 @@ import {
   type ExplainerProvider,
 } from "./provider";
 import { loadOrCreateReaderSummary, summaryCacheKey } from "./summary-cache";
+import { cleanSummaryText } from "./summary-text";
 import type { BriefLanguage, Dossier } from "./types";
 
 type GeneratedAnswerStatement = {
@@ -63,27 +64,13 @@ const CATEGORY_PRIORITY: Record<AnswerSummaryClaimRecord["category"], number> =
     unresolved: 3,
   };
 
-function cleanStatementText(value: unknown, maxLength: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim().replace(/\s+/g, " ");
-  if (!trimmed) return null;
-  if (trimmed.length <= maxLength) return trimmed;
-  const slice = trimmed.slice(0, maxLength - 1);
-  const lastSpace = slice.lastIndexOf(" ");
-  const cut =
-    lastSpace >= Math.floor(maxLength * 0.55)
-      ? slice.slice(0, lastSpace)
-      : slice;
-  return `${cut.replace(/[,;:\-–—\s]+$/, "").trimEnd()}…`;
-}
-
 function validateStatement(
   raw: unknown,
   allowed: ReadonlySet<string>,
 ): GeneratedAnswerStatement | null {
   if (!raw || typeof raw !== "object") return null;
   const candidate = raw as { text?: unknown; claimIds?: unknown };
-  const text = cleanStatementText(candidate.text, SUMMARY_MAX_POINT_LENGTH);
+  const text = cleanSummaryText(candidate.text, SUMMARY_MAX_POINT_LENGTH);
   if (!text || !Array.isArray(candidate.claimIds)) return null;
 
   const seen = new Set<string>();
@@ -110,7 +97,7 @@ function validateAnswerSummaryInternal(
   const allowed = new Set(allowedClaimIds);
   const lead = validateStatement(record.lead, allowed);
 
-  const seenText = new Set<string>();
+  const seenText = new Set<string>(lead ? [lead.text.toLowerCase()] : []);
   const points: GeneratedAnswerStatement[] = [];
   for (const entry of record.points) {
     const validated = validateStatement(entry, allowed);
