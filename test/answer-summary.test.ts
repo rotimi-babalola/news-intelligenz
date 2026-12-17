@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
-import type { ExplainerProvider } from "../src/dip/explain/index.js";
+import type {
+  Claim,
+  ExplainerProvider,
+  ProceedingBrief,
+} from "../src/dip/explain/index.js";
 import {
   answerSnapshotFingerprint,
   generateAnswerSummary,
   validateAnswerSummaryResponse,
   type AnswerSummarySectionRecord,
 } from "../src/dip/explain/answer-summary.js";
+import { RateLimitedError } from "../src/jobs/index.js";
+import { answerProceedings } from "../src/reader/ask.js";
+import { decorateGroupedAnswer } from "../src/reader/source-context.js";
 import { makeDossier } from "./dossier-fixture.js";
+
+const unusedClient = {} as PrismaClient;
 
 function makeMemorySummaryClient(options: { failWrite?: boolean } = {}) {
   const rows = new Map<string, { summary: unknown }>();
@@ -258,4 +267,284 @@ test("answerSnapshotFingerprint changes when dossier versions or brief claims ch
 
   assert.notEqual(base, versionChanged);
   assert.notEqual(base, claimChanged);
+});
+
+function pageClaim(
+  text: string,
+  referenceId: string,
+  page: number,
+  stepId: string,
+): Claim {
+  return {
+    text,
+    quote: text,
+    citation: {
+      kind: "page",
+      stepId,
+      referenceId,
+      page,
+      url: `/source/document/${referenceId}?page=${page}&step=${stepId}`,
+    },
+  };
+}
+
+function stepClaim(text: string, stepId: string): Claim {
+  return {
+    text,
+    quote: text,
+    citation: {
+      kind: "step",
+      stepId,
+      url: `/source/step/${stepId}`,
+    },
+  };
+}
+
+function makeBrief(
+  proceedingApiId: string,
+  overrides: Partial<ProceedingBrief> = {},
+): ProceedingBrief {
+  return {
+    proceedingApiId,
+    question: "How should electricity grid charges be reorganised from 2029?",
+    language: "en",
+    answerConfidence: "supported",
+    retrievalRelevance: 0.85,
+    missing: [],
+    claims: {
+      answer: [
+        pageClaim(
+          "The draft proposes reorganising grid charges from 2029.",
+          "291709",
+          1,
+          `step-${proceedingApiId}`,
+        ),
+        pageClaim(
+          "Prosumers pay a basic-price surcharge under the draft.",
+          "291709",
+          5,
+          `step-${proceedingApiId}`,
+        ),
+      ],
+      matter: [
+        stepClaim(
+          "The proceeding concerns grid charge reform.",
+          `step-${proceedingApiId}`,
+        ),
+      ],
+      stage: [],
+      steps: [],
+      documents: [],
+      unresolved: [],
+    },
+    qualification: null,
+    ...overrides,
+  };
+}
+
+test("answerProceedings resolves claim IDs to verified citations, decorates URLs, and deduplicates citedSources", async () => {
+  const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+  const answer = await answerProceedings(
+    unusedClient,
+    {
+      question: "How should electricity grid charges be reorganised from 2029?",
+      language: "en",
+      dossiers: [dossier],
+      matched: 1,
+    },
+    async () => makeBrief("339848"),
+    async ({ sections }) => {
+      const ids = sections.flatMap((section) =>
+        section.claims.map((claim) => claim.id),
+      );
+      return {
+        lead: {
+          text: "A draft resolution proposes reorganising electricity grid charges from 2029.",
+          claimIds: [ids[0]!, ids[0]!],
+        },
+        points: [
+          {
+            text: "Prosumers would pay a basic-price surcharge.",
+            claimIds: [ids[1]!, "non-existent"],
+          },
+          {
+            text: "Uncited claim must be dropped.",
+            claimIds: ["bogus"],
+          },
+        ],
+      };
+    },
+  );
+
+  assert.equal(answer.summary?.fallback, undefined);
+  assert.equal(answer.summary?.gap, undefined);
+  assert.equal(
+    answer.summary?.lead,
+    "A draft resolution proposes reorganising electricity grid charges from 2029.",
+  );
+  assert.deepEqual(answer.summary?.leadCitations, [
+    {
+      label: "Minor interpellation, p. 1",
+      url: "/source/document/291709?page=1&step=step-339848",
+    },
+  ]);
+  assert.deepEqual(answer.summary?.points, [
+    {
+      text: "Prosumers would pay a basic-price surcharge.",
+      citations: [
+        {
+          label: "Minor interpellation, p. 5",
+          url: "/source/document/291709?page=5&step=step-339848",
+        },
+      ],
+    },
+  ]);
+  assert.deepEqual(answer.citedSources, [
+    {
+      kind: "document",
+      label: "Minor interpellation, p. 1",
+      url: "/source/document/291709?page=1&step=step-339848",
+    },
+    {
+      kind: "document",
+      label: "Minor interpellation, p. 5",
+      url: "/source/document/291709?page=5&step=step-339848",
+    },
+    {
+      kind: "step",
+      label: "Proceeding step",
+      url: "/source/step/step-339848",
+    },
+  ]);
+
+  const decorated = decorateGroupedAnswer(answer, {
+    language: "en",
+    question: "How should electricity grid charges be reorganised from 2029?",
+    proceedingApiIds: ["339848"],
+  });
+  assert.match(
+    decorated.summary?.leadCitations?.[0]?.url ?? "",
+    /^\/source\/document\/291709\?page=1&step=step-339848&l=en&q=.*&p=339848$/,
+  );
+  assert.match(
+    decorated.summary?.points[0]?.citations[0]?.url ?? "",
+    /^\/source\/document\/291709\?page=5&step=step-339848&l=en&q=.*&p=339848$/,
+  );
+  assert.match(
+    decorated.citedSources?.[0]?.url ?? "",
+    /^\/source\/document\/291709\?page=1&step=step-339848&l=en&q=.*&p=339848$/,
+  );
+});
+
+test("answerProceedings falls back deterministically to top verified direct-answer claims on summary error or empty output", async () => {
+  const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+  const failed = await answerProceedings(
+    unusedClient,
+    {
+      question: "How should grid charges change?",
+      language: "en",
+      dossiers: [dossier],
+      matched: 1,
+    },
+    async () => makeBrief("339848"),
+    async () => {
+      throw new Error("summary provider offline");
+    },
+  );
+
+  assert.equal(failed.summary?.fallback, true);
+  assert.equal(failed.summary?.leadCitations, undefined);
+  assert.equal(
+    failed.summary?.points[0]?.text,
+    "The draft proposes reorganising grid charges from 2029.",
+  );
+  assert.equal(
+    failed.summary?.points[0]?.citations[0]?.url,
+    "/source/document/291709?page=1&step=step-339848",
+  );
+});
+
+test("answerProceedings skips summary synthesis completely when every section abstains or fails", async () => {
+  let summaryCalls = 0;
+  const d1 = makeDossier("1");
+  const d2 = makeDossier("2");
+
+  const allAbstainOrFail = await answerProceedings(
+    unusedClient,
+    {
+      question: "Unmatched question",
+      language: "en",
+      dossiers: [d1, d2],
+      matched: 2,
+    },
+    async ({ dossier }) => {
+      if (dossier.apiId === "2") throw new RateLimitedError("busy", 1_000);
+      return makeBrief("1", {
+        answerConfidence: "abstain",
+        claims: {
+          answer: [],
+          matter: [],
+          stage: [],
+          steps: [],
+          documents: [],
+          unresolved: [],
+        },
+      });
+    },
+    async () => {
+      summaryCalls++;
+      return null;
+    },
+  );
+
+  assert.equal(summaryCalls, 0);
+  assert.equal(allAbstainOrFail.summary, undefined);
+  assert.equal(allAbstainOrFail.citedSources, undefined);
+});
+
+test("answerProceedings builds condensed gap notes for mixed partial answers including retry flag", async () => {
+  const d1 = makeDossier("1", {
+    hasDocumentReference: true,
+    hasPageEvidence: false,
+  });
+  const d2 = makeDossier("2", { deliberationState: null });
+  const d3 = makeDossier("3");
+
+  const answer = await answerProceedings(
+    unusedClient,
+    {
+      question: "How should grid charges change?",
+      language: "en",
+      dossiers: [d1, d2, d3],
+      matched: 3,
+    },
+    async ({ dossier }) => {
+      if (dossier.apiId === "3") throw new Error("provider crashed");
+      if (dossier.apiId === "1") {
+        return makeBrief("1", {
+          answerConfidence: "partial",
+          missing: ["exact tariff rates"],
+        });
+      }
+      return makeBrief("2", {
+        claims: {
+          answer: [stepClaim("Committee noted grid fees.", "step-2")],
+          matter: [],
+          stage: [],
+          steps: [],
+          documents: [],
+          unresolved: [],
+        },
+      });
+    },
+    async () => null,
+  );
+
+  assert.ok(answer.summary?.gap);
+  assert.equal(answer.summary?.gap?.canRetry, true);
+  assert.deepEqual(answer.summary?.gap?.missingFacts, ["exact tariff rates"]);
+  assert.match(answer.summary?.gap?.note ?? "", /not stored/);
+  assert.match(answer.summary?.gap?.note ?? "", /deliberation stage/);
+  assert.match(answer.summary?.gap?.note ?? "", /exact tariff rates/);
+  assert.match(answer.summary?.gap?.note ?? "", /could not be generated/);
 });

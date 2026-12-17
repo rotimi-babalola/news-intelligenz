@@ -164,7 +164,47 @@
         "one": "1 claim",
         "other": "{count} claims"
       },
-      "more": "More claims"
+      "more": "More claims",
+      "showBreakdown": {
+        "one": "View cited breakdown and sources",
+        "other": "View cited breakdown across {count} proceedings"
+      },
+      "hideBreakdown": {
+        "one": "Hide cited breakdown and sources",
+        "other": "Hide cited breakdown across {count} proceedings"
+      },
+      "citedSourcesHeading": "Cited sources",
+      "citedSourcesCount": {
+        "one": "1 source",
+        "other": "{count} sources"
+      },
+      "summaryFallbackLead": {
+        "one": "Verified statements from the matched parliamentary proceeding:",
+        "other": "Verified statements across the {count} matched parliamentary proceedings:"
+      },
+      "gap": {
+        "label": "Note on coverage",
+        "unprocessedSingle": "Linked document text is not yet stored for this proceeding.",
+        "unprocessedMany": {
+          "one": "1 proceeding references a document whose text is not stored.",
+          "other": "{count} proceedings reference documents whose text is not stored."
+        },
+        "unknownStageSingle": "No deliberation stage is recorded.",
+        "unknownStageMany": {
+          "one": "1 proceeding has no recorded deliberation stage.",
+          "other": "{count} proceedings have no recorded deliberation stage."
+        },
+        "missingFacts": "Not stated in the stored records: {facts}.",
+        "abstainMany": {
+          "one": "1 matched proceeding contained no supported answer.",
+          "other": "{count} matched proceedings contained no supported answer."
+        },
+        "failedMany": {
+          "one": "1 proceeding answer could not be generated.",
+          "other": "{count} proceeding answers could not be generated."
+        },
+        "partialFallback": "The stored records establish only part of the answer."
+      }
     },
     "pending": {
       "section": "02 / YOUR CITED ANSWER",

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { PrismaClient } from "../src/generated/prisma/client.js";
+import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST } from "../app/api/ask/route.js";
+import { makeDossier } from "./dossier-fixture.js";
 
 const request = (
   origin: string,
@@ -104,3 +107,108 @@ for (const { name, url, message } of [
     });
   });
 }
+
+test("ask exposes condensed summary and citedSources additively without breaking existing API fields", async () => {
+  let disconnected = false;
+  const fakeClient = {
+    $disconnect: async () => {
+      disconnected = true;
+    },
+  } as unknown as PrismaClient;
+
+  const response = await handleAskPost(
+    request("http://localhost:3000", {
+      question: "How should electricity grid charges be reorganised from 2029?",
+      language: "en",
+    }),
+    {
+      database: () => fakeClient,
+      authorize: async () => ({ status: "allowed", inviteId: null }),
+      selectForAnswer: async () => ({
+        kind: "selected",
+        matched: 1,
+        dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
+      }),
+      answerProceedings: async () => ({
+        language: "en",
+        status: "supported",
+        matched: 1,
+        limitation: null,
+        sections: [
+          {
+            proceeding: {
+              apiId: "339848",
+              title: "Reform der Stromnetzentgelte",
+              type: "Minor interpellation",
+              deliberationState: "Answered",
+              lastActivity: "2026-10-15T00:00:00.000Z",
+            },
+            reason: "answered",
+            answer: {
+              language: "en",
+              status: "supported",
+              shortAnswer: [
+                {
+                  text: "Draft proposes new grid charges from 2029.",
+                  citation: {
+                    label: "Minor interpellation, p. 1",
+                    url: "/source/document/291709?page=1&step=701888",
+                  },
+                },
+              ],
+              limitation: null,
+            },
+          },
+        ],
+        summary: {
+          lead: "A draft proposes reorganising electricity grid charges from 2029.",
+          leadCitations: [
+            {
+              label: "Minor interpellation, p. 1",
+              url: "/source/document/291709?page=1&step=701888",
+            },
+          ],
+          points: [
+            {
+              text: "The reform is proposed to take effect from 2029.",
+              citations: [
+                {
+                  label: "Minor interpellation, p. 1",
+                  url: "/source/document/291709?page=1&step=701888",
+                },
+              ],
+            },
+          ],
+        },
+        citedSources: [
+          {
+            kind: "document",
+            label: "Minor interpellation, p. 1",
+            url: "/source/document/291709?page=1&step=701888",
+          },
+        ],
+      }),
+    },
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(disconnected, true);
+  const payload = (await response.json()) as {
+    kind: string;
+    answer: {
+      status: string;
+      sections: unknown[];
+      summary?: { lead: string; points: unknown[] };
+      citedSources?: { kind: string; url: string }[];
+    };
+  };
+  assert.equal(payload.kind, "answer");
+  assert.equal(payload.answer.status, "supported");
+  assert.equal(payload.answer.sections.length, 1);
+  assert.equal(
+    payload.answer.summary?.lead,
+    "A draft proposes reorganising electricity grid charges from 2029.",
+  );
+  assert.equal(payload.answer.summary?.points.length, 1);
+  assert.equal(payload.answer.citedSources?.length, 1);
+});

@@ -3,9 +3,16 @@ import {
   type AnswerConfidence,
   type BriefLanguage,
   type Dossier,
+  type GeneratedAnswerSummary,
   type ProceedingBrief,
 } from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
+import {
+  assembleAnswerSummary,
+  collectCitedSources,
+  type ReaderAnswerSummary,
+  type ReaderCitedSource,
+} from "./answer-summary";
 import {
   localizeDeliberationState,
   localizeProceedingType,
@@ -73,6 +80,10 @@ export type ReaderGroupedAnswer = {
   matched: number;
   sections: ReaderSection[];
   limitation: string | null;
+  // Condensed cited answer summary synthesized strictly from verified claims.
+  summary?: ReaderAnswerSummary;
+  // Deduplicated cited parliamentary documents/pages and steps across sections.
+  citedSources?: ReaderCitedSource[];
 };
 
 export type ReaderSectionInput =
@@ -154,6 +165,7 @@ export function groupedAnswer(
   language: BriefLanguage,
   items: ReaderSectionInput[],
   matched: number,
+  generatedSummary: GeneratedAnswerSummary | null = null,
 ): ReaderGroupedAnswer {
   // No cross-section deduplication: each section is labelled with its own
   // proceeding, so a source both proceedings cite belongs under both. Only
@@ -180,11 +192,20 @@ export function groupedAnswer(
         )
       ? "supported"
       : "partial";
+  const summary = assembleAnswerSummary(
+    generatedSummary,
+    sections,
+    status,
+    language,
+  );
+  const citedSources = collectCitedSources(sections);
   return {
     language,
     status,
     matched,
     sections,
     limitation: status === "supported" ? null : limitationFor(language, status),
+    ...(summary ? { summary } : {}),
+    ...(citedSources.length ? { citedSources } : {}),
   };
 }

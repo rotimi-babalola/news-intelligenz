@@ -2,10 +2,13 @@ import type { PrismaClient } from "../generated/prisma/client";
 import { mapConcurrent } from "../concurrency";
 import { PROCEEDING_SELECTION_LIMIT } from "../dip/constants";
 import {
+  generateAnswerSummary,
   generateProceedingBrief,
   generateProceedingsSummary,
+  type AnswerSummaryRequest,
   type BriefLanguage,
   type Dossier,
+  type GeneratedAnswerSummary,
   type GeneratedProceedingsSummary,
   type ProceedingBrief,
   type ProceedingsSummaryRequest,
@@ -15,6 +18,10 @@ import {
   searchProceedingDossiers,
 } from "../dip/search/dossiers";
 import { RateLimitedError } from "../jobs/index";
+import {
+  buildAnswerSummaryCatalog,
+  shouldSummarizeAnswer,
+} from "./answer-summary";
 import { decideFollowUp, type FollowUpDecision } from "./follow-up";
 import {
   groupedAnswer,
@@ -132,10 +139,23 @@ type BriefRequest = {
 
 type GenerateBrief = (request: BriefRequest) => Promise<ProceedingBrief>;
 
+type GenerateAnswerSummaryFn = (
+  request: AnswerSummaryRequest,
+) => Promise<GeneratedAnswerSummary | null>;
+
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per
 // match; results keep the input order.
 const BRIEF_CONCURRENCY = 3;
+
+function hasSummaryCache(client: PrismaClient): boolean {
+  return Boolean(
+    client &&
+      typeof client === "object" &&
+      "readerSummary" in client &&
+      client.readerSummary,
+  );
+}
 
 // Generate one brief per included proceeding and assemble the grouped reader
 // answer. A failed brief stays as a section with its failure reason instead of
@@ -147,14 +167,17 @@ export async function answerProceedings(
     language,
     dossiers,
     matched,
+    includeSummary = true,
   }: {
     question: string;
     language: BriefLanguage;
     dossiers: Dossier[];
     matched: number;
+    includeSummary?: boolean;
   },
   generateBrief: GenerateBrief = (request) =>
     generateProceedingBrief(client, request),
+  generateSummary?: GenerateAnswerSummaryFn,
 ): Promise<ReaderGroupedAnswer> {
   const sections = await mapConcurrent<Dossier, GeneratedSection>(
     dossiers,
@@ -175,11 +198,41 @@ export async function answerProceedings(
       }
     },
   );
-  return groupedAnswer(
-    language,
-    sections.map((section) => toSectionInput(section, language)),
-    matched,
+  const sectionInputs = sections.map((section) =>
+    toSectionInput(section, language),
   );
+  const base = groupedAnswer(language, sectionInputs, matched);
+
+  if (!includeSummary) {
+    const { summary: _omitted, ...withoutSummary } = base;
+    void _omitted;
+    return withoutSummary;
+  }
+
+  if (!shouldSummarizeAnswer(base.sections)) {
+    return base;
+  }
+
+  const runSummary: GenerateAnswerSummaryFn =
+    generateSummary ??
+    (hasSummaryCache(client)
+      ? (request) => generateAnswerSummary(client, request)
+      : async () => null);
+
+  let generatedSummary: GeneratedAnswerSummary | null = null;
+  try {
+    const { sectionRecords } = buildAnswerSummaryCatalog(base.sections);
+    generatedSummary = await runSummary({
+      question,
+      language,
+      dossiers,
+      sections: sectionRecords,
+    });
+  } catch (cause) {
+    console.error("Answer summary failed", cause);
+  }
+
+  return groupedAnswer(language, sectionInputs, matched, generatedSummary);
 }
 
 type GenerateProceedingsSummaryFn = (
