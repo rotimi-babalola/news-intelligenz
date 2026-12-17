@@ -74,7 +74,26 @@ test("Single-proceeding supported fixture uses singular disclosure copy with no 
   await expect(details).toHaveAttribute("open", "");
   await expect(toggle).toContainText("Hide cited breakdown and sources");
   await expect(details.getByText("Cited sources")).toBeVisible();
-  await expect(details.getByText("What remains unknown")).toBeVisible();
+  await expect(details.locator("article")).toHaveCount(1);
+});
+
+test("Unprocessed and long fixtures render condensed summaries with upfront gap notes", async ({
+  page,
+}) => {
+  await page.goto("/ask/fixtures/unprocessed");
+  const unprocessedSection = page.locator("#answer-section");
+  await expect(unprocessedSection.locator('[role="note"]')).toContainText(
+    "Linked document text is not yet stored",
+  );
+
+  await page.goto("/ask/fixtures/long");
+  const longSection = page.locator("#answer-section");
+  await expect(longSection.locator('[role="note"]')).toContainText(
+    "Reorganization plan for electricity grid charges from 2029",
+  );
+  await expect(longSection.locator("details summary")).toContainText(
+    "View cited breakdown and sources",
+  );
 });
 
 test("Section 02 inline disclosure works without client JavaScript hydration", async ({
