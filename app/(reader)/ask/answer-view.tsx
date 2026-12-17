@@ -12,6 +12,7 @@ type AnswerViewProps = {
   messages: AskMessages;
   // Regenerates the answer after a section could not be generated.
   retryHref?: string;
+  abstainHref: string;
 };
 
 // Condensed Section 02 view: renders a citation-backed answer summary upfront
@@ -19,7 +20,12 @@ type AnswerViewProps = {
 // full per-proceeding claim breakdown. When every section abstains or fails
 // (`answer.summary` is absent), renders the outcome card(s) directly with no
 // summary or expand toggle.
-export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
+export function AnswerView({
+  answer,
+  messages,
+  retryHref,
+  abstainHref,
+}: AnswerViewProps) {
   const pageBadge = answerSummaryBadge(answer, messages);
   const claimCount = countVisibleSectionClaims(answer.sections);
   const retryAction = retryHref
@@ -41,7 +47,7 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
           messages={messages}
           baseHeadingLevel={3}
           sectionElement="article"
-          abstainHref="#follow-up"
+          abstainHref={abstainHref}
           retry={retryAction}
         />
       </AskSection>
@@ -91,7 +97,7 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
         messages={messages}
         baseHeadingLevel={3}
         sectionElement="article"
-        abstainHref="#follow-up"
+        abstainHref={abstainHref}
         retry={retryAction}
       />
     </InlineDisclosure>

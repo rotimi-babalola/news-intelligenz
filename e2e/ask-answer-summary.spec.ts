@@ -55,6 +55,7 @@ test("Section 02 shows condensed cited summary collapsed by default, gap note on
 
   await toggle.click();
   await expect(details).not.toHaveAttribute("open", "");
+  await expect(page.locator("#follow-up")).toHaveCount(0);
 });
 
 test("Single-proceeding supported fixture uses singular disclosure copy with no gap note", async ({
@@ -143,4 +144,20 @@ test("Abstain state renders the outcome card directly with no condensed summary 
       name: "The stored evidence cannot answer this question",
     }),
   ).toBeVisible();
+  await expect(page.locator("#follow-up")).toHaveCount(0);
+  await expect(
+    section.getByRole("link", { name: "Ask another question" }),
+  ).toHaveAttribute("href", "/");
+});
+
+test("Follow-up section stays hidden on /ask missing and overlong query states by default", async ({
+  page,
+}) => {
+  await page.goto("/ask");
+  await expect(page.locator("#ask-notice")).toBeVisible();
+  await expect(page.locator("#follow-up")).toHaveCount(0);
+
+  await page.goto(`/ask?q=${"a".repeat(1001)}&l=en`);
+  await expect(page.locator("#question-heading")).toBeVisible();
+  await expect(page.locator("#follow-up")).toHaveCount(0);
 });

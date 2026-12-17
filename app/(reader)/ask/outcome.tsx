@@ -46,7 +46,7 @@ export function presentationFor(
   {
     documentUrl,
     retry,
-    abstainHref = "#follow-up",
+    abstainHref = "/",
   }: {
     documentUrl?: string;
     retry?: OutcomeAction;

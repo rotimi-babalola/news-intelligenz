@@ -19,6 +19,7 @@ import {
   evaluatePreDbAccess,
 } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
+import { areAskFollowUpsEnabled } from "../../../src/reader/follow-up";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
 import {
@@ -104,6 +105,7 @@ export default async function AskPage({
   // records, so the count and the sections always describe the same set.
   const ids = parseProceedingApiIds(params.p);
   const retrying = single(params.r) === "1";
+  const followUpsEnabled = areAskFollowUpsEnabled();
 
   const href = (next: Locale, retry = false, pins = ids, everything = all) => {
     const query = new URLSearchParams({ q: question, l: next });
@@ -205,11 +207,13 @@ export default async function AskPage({
           {messages.missing}
         </p>
         <AskFocus targetId="ask-notice" />
-        <FollowUp
-          key={`${language}:${question}`}
-          language={language}
-          messages={messages}
-        />
+        {followUpsEnabled ? (
+          <FollowUp
+            key={`${language}:${question}`}
+            language={language}
+            messages={messages}
+          />
+        ) : null}
       </AskView>
     );
   }
@@ -238,11 +242,13 @@ export default async function AskPage({
         <p className={styles.notice}>
           {format(messages.questionTooLong, { max: MAX_BRIEF_QUESTION_LENGTH })}
         </p>
-        <FollowUp
-          key={`${language}:${question}`}
-          language={language}
-          messages={messages}
-        />
+        {followUpsEnabled ? (
+          <FollowUp
+            key={`${language}:${question}`}
+            language={language}
+            messages={messages}
+          />
+        ) : null}
       </AskView>
     );
   }
@@ -305,6 +311,7 @@ export default async function AskPage({
           retryHref={retryHref}
           copyHref={copyHref}
           unpinnedHref={unpinnedHref}
+          followUpsEnabled={followUpsEnabled}
         />
       </Suspense>
     </AskView>

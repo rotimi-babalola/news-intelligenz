@@ -22,6 +22,19 @@ export const FOLLOW_UP_API_ERROR_CODES = [
 
 export type FollowUpApiErrorCode = (typeof FOLLOW_UP_API_ERROR_CODES)[number];
 
+// /ask follow-ups stay hidden by default until real reader feedback guides a
+// dedicated follow-up experience; set ASK_FOLLOW_UPS=1 (or "true") to enable.
+export function areAskFollowUpsEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.ASK_FOLLOW_UPS?.trim().toLowerCase();
+  return raw === "1" || raw === "true";
+}
+
+export function askAbstainHref(followUpsEnabled: boolean): string {
+  return followUpsEnabled ? "#follow-up" : "/";
+}
+
 export type SwitchCandidate = {
   apiId: string;
   // The DIP title is German until a reviewed translation exists.

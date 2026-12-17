@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { messages as catalog } from "../../../../../src/i18n";
 import { withAnswerSummary } from "../../../../../src/reader/answer-summary";
+import {
+  areAskFollowUpsEnabled,
+  askAbstainHref,
+} from "../../../../../src/reader/follow-up";
 import { inferLanguage } from "../../../../../src/reader/language";
 import { groupedAnswer } from "../../../../../src/reader/grouped";
 import { fallbackProceedingsSummaryFromViews } from "../../../../../src/reader/proceedings-summary";
@@ -72,6 +76,8 @@ export default async function FixturePage({
   );
   const loading = state === "loading";
   const abstain = state === "abstain";
+  const followUpsEnabled = areAskFollowUpsEnabled();
+  const abstainHref = askAbstainHref(followUpsEnabled);
   const copyHref = `/ask?q=${encodeURIComponent(fixture.question)}&l=${fixture.language}`;
   const sourceContext: SourceLinkContext = {
     language: fixture.language,
@@ -142,20 +148,24 @@ export default async function FixturePage({
             <AnswerView
               answer={groupedAnswer(fixture.language, [], 0)}
               messages={messages}
+              abstainHref={abstainHref}
             />
           ) : (
             <AnswerView
               answer={decoratedAnswer}
               messages={messages}
               retryHref={copyHref}
+              abstainHref={abstainHref}
             />
           )}
-          <FollowUp
-            key={`${fixture.language}:${fixture.question}`}
-            language={fixture.language}
-            messages={messages}
-            sourceContext={sourceContext}
-          />
+          {followUpsEnabled ? (
+            <FollowUp
+              key={`${fixture.language}:${fixture.question}`}
+              language={fixture.language}
+              messages={messages}
+              sourceContext={sourceContext}
+            />
+          ) : null}
         </>
       )}
     </AskView>

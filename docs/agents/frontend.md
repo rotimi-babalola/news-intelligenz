@@ -41,6 +41,12 @@ controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
 `follow-up.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,
 `follow-up-turn.tsx`, `switch-prompt.tsx`) to hold in-memory follow-up turns
 and explicit switch choices without disturbing the server-rendered first turn.
+On `/ask` (answered pages, error states, and `/ask/fixtures/*`), the follow-up
+section is gated behind the default-off `ASK_FOLLOW_UPS` feature flag
+(`areAskFollowUpsEnabled()` in `src/reader/follow-up.ts`; set to `1` or `true`
+to enable). While disabled, abstained answers route their "Ask another
+question" action to `/` instead of `#follow-up`, while the follow-up client
+code, `/api/ask/follow-up` route, and tests stay intact.
 
 ## Server-rendered cited source pages
 
