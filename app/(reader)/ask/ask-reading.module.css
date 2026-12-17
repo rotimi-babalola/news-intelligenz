@@ -488,55 +488,6 @@
   animation: skeletonPulse 1.6s ease-in-out infinite;
 }
 
-.skeletonTitle {
-  width: min(560px, 85%);
-  height: 28px;
-}
-
-.skeletonTitleShort {
-  width: min(320px, 55%);
-  height: 28px;
-  margin-top: 10px;
-}
-
-.skeletonLabel {
-  width: 72px;
-  height: 10px;
-}
-
-.skeletonValue {
-  width: min(180px, 80%);
-  height: 18px;
-  margin-top: 8px;
-}
-
-.skeletonTimeline {
-  margin-top: 32px;
-  padding-top: 22px;
-  border-top: 1px solid color-mix(in oklab, var(--ka-ink) 12%, transparent);
-}
-
-.skeletonCircle {
-  display: inline-block;
-  width: 27px;
-  height: 27px;
-  margin-top: 2px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--ka-ink) 12%, transparent);
-  animation: skeletonPulse 1.6s ease-in-out infinite;
-}
-
-.skeletonDate {
-  width: 96px;
-  height: 12px;
-}
-
-.skeletonStepTitle {
-  width: min(440px, 90%);
-  height: 18px;
-  margin-top: 8px;
-}
-
 .skeletonAnswerHeading {
   width: min(340px, 70%);
   height: 32px;
@@ -570,8 +521,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeletonLine,
-  .skeletonCircle {
+  .skeletonLine {
     animation: none;
     opacity: 0.65;
   }

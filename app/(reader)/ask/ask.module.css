@@ -3,7 +3,6 @@
 
 .page {
   --ask-nav: 72px;
-  --ask-body-max: min(70vh, 900px);
   --ask-timeline-max: min(48vh, 480px);
   min-height: 100dvh;
   background: var(--ka-ask-bg);
@@ -663,7 +662,6 @@
 @media (max-width: 760px) {
   .page {
     --ask-nav: 64px;
-    --ask-body-max: min(64vh, 720px);
     --ask-timeline-max: min(46vh, 420px);
   }
   .nav {

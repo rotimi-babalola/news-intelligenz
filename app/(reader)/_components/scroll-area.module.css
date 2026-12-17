@@ -10,16 +10,8 @@
   position: relative;
 }
 
-.scrollWrap[hidden] {
-  display: none;
-}
-
 .scrollWrap[data-tone="card"] {
   --scroll-fade: var(--ka-ask-card);
-}
-
-.scrollWrap[data-tone="page"] {
-  --scroll-fade: var(--ka-ask-bg);
 }
 
 .scrollWrap[data-tone="surface"] {

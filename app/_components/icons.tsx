@@ -79,11 +79,3 @@ export function ChevronDown(props: IconProps) {
     </Icon>
   );
 }
-
-export function ChevronUp(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M4 10l4-4 4 4" />
-    </Icon>
-  );
-}
