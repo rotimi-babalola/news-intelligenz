@@ -307,7 +307,7 @@ export default async function AskPage({
       />
       <Suspense
         key={`body:${selectionKey}:${mode}`}
-        fallback={<AskLoadingSkeleton messages={messages} />}
+        fallback={<AskLoadingSkeleton messages={messages} mode={mode} />}
       >
         <AskSelectionContent
           selectionPromise={selectionPromise}

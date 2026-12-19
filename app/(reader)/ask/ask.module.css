@@ -4,6 +4,8 @@
 .page {
   --ask-nav: 72px;
   --ask-timeline-max: min(48vh, 480px);
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
   background: var(--ka-ask-bg);
   color: var(--ka-ink);
@@ -122,7 +124,8 @@
 }
 
 .main {
-  padding-bottom: 0;
+  flex: 1 0 auto;
+  padding-bottom: 56px;
 }
 
 .question {
@@ -642,21 +645,22 @@
 }
 
 .footer {
+  margin-top: auto;
   border-top: 1px solid var(--ka-hairline);
-  padding: 28px 0 48px;
+  padding: 16px 0 20px;
 }
 
 .footerBrand {
   font-family: var(--font-space-grotesk), var(--ka-font-display);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 
 .footerCopy {
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--ka-muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 @media (max-width: 760px) {
@@ -669,6 +673,9 @@
   }
   .brand {
     font-size: 18px;
+  }
+  .main {
+    padding-bottom: 40px;
   }
   .question {
     padding: 24px 0 40px;

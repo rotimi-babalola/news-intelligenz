@@ -202,7 +202,7 @@ export default async function FixturePage({
         exampleNote={fixture.note}
       />
       {loading ? (
-        <AskLoadingSkeleton messages={messages} />
+        <AskLoadingSkeleton messages={messages} mode={mode} />
       ) : (
         <>
           {abstain ? null : (

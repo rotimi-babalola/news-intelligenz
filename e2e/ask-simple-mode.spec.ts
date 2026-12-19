@@ -152,6 +152,38 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
       .locator('[role="status"][aria-busy="true"]'),
   ).toContainText("Preparing your answer");
 
+  // Pending card has clear breathing room above a compact footer pinned to the viewport bottom.
+  const pendingBox = await page.locator("#answer-section").boundingBox();
+  const footerBox = await page.locator("footer").boundingBox();
+  const viewport = page.viewportSize();
+  expect(pendingBox).not.toBeNull();
+  expect(footerBox).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(
+    footerBox!.y - (pendingBox!.y + pendingBox!.height),
+  ).toBeGreaterThanOrEqual(40);
+  expect(footerBox!.y + footerBox!.height).toBeGreaterThanOrEqual(
+    viewport!.height - 2,
+  );
+  expect(footerBox!.height).toBeLessThanOrEqual(100);
+
+  // Loading skeleton mirrors Simple mode by default and Detailed mode when m=detailed.
+  await page.goto("/ask/fixtures/supported?state=loading");
+  const simpleSkeleton = page.locator('[data-ask-skeleton="true"]');
+  await expect(simpleSkeleton).toHaveAttribute(
+    "data-ask-skeleton-mode",
+    "simple",
+  );
+  await expect(simpleSkeleton).not.toContainText("01 / THE PROCEEDING");
+
+  await page.goto("/ask/fixtures/supported?m=detailed&state=loading");
+  const detailedSkeleton = page.locator('[data-ask-skeleton="true"]');
+  await expect(detailedSkeleton).toHaveAttribute(
+    "data-ask-skeleton-mode",
+    "detailed",
+  );
+  await expect(detailedSkeleton).toContainText("01 / THE PROCEEDING");
+
   await page.goto("/ask/fixtures/multi?state=retrying");
   await expect(page.getByRole("group", { name: "Reading mode" })).toBeVisible();
   await expect(

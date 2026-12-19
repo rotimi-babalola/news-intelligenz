@@ -371,6 +371,100 @@
   text-decoration: none;
 }
 
+.skeletonModePill {
+  width: 158px;
+  height: 42px;
+  border-radius: 999px;
+}
+
+.skeletonLeadGroup {
+  display: grid;
+  gap: 10px;
+  max-width: 68ch;
+}
+
+.skeletonLeadLine {
+  width: 92%;
+  height: 22px;
+}
+
+.skeletonLeadShort {
+  width: 64%;
+  height: 22px;
+}
+
+.skeletonPoints {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+  max-width: 68ch;
+}
+
+.skeletonPointFull {
+  width: 96%;
+  height: 16px;
+}
+
+.skeletonPointMid {
+  width: 82%;
+  height: 16px;
+}
+
+.skeletonPointShort {
+  width: 70%;
+  height: 16px;
+}
+
+.skeletonStatusBox {
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 10px;
+  background: var(--ka-ask-note);
+  display: grid;
+  gap: 8px;
+}
+
+.skeletonStatusLabel {
+  width: 120px;
+  height: 12px;
+}
+
+.skeletonStatusLine {
+  width: 74%;
+  height: 15px;
+}
+
+.skeletonFooterChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.skeletonChip {
+  width: 152px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.skeletonChipShort {
+  width: 112px;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.skeletonCtaButton {
+  width: 132px;
+  height: 40px;
+  border-radius: 999px;
+}
+
+.skeletonCtaHint {
+  width: min(280px, 75%);
+  height: 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .modePill,
   .sourceChip,

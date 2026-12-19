@@ -149,10 +149,11 @@ test("German landing submission renders the German /ask skeleton while loading",
   ).toBeVisible();
   const skeleton = page.locator('[data-ask-skeleton="true"]');
   await expect(skeleton).toBeVisible();
+  await expect(skeleton).toHaveAttribute("data-ask-skeleton-mode", "simple");
   await expect(skeleton).toContainText(
     "Parlamentarische Vorgänge zu Ihrer Frage werden geladen…",
   );
-  await expect(skeleton).toContainText("01 / DER VORGANG");
+  await expect(skeleton).not.toContainText("01 / DER VORGANG");
 
   releaseAsk();
   await expect(skeleton).toBeHidden();

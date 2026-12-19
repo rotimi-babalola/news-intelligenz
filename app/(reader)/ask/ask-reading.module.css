@@ -478,7 +478,7 @@
 }
 
 .skeletonWrap {
-  padding-bottom: 56px;
+  min-width: 0;
 }
 
 .skeletonLine {
