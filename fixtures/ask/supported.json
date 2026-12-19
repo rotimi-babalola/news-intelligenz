@@ -67,6 +67,26 @@
       }
     ]
   },
+  "simpleSummary": {
+    "lead": {
+      "text": "Germany's electricity regulator has published a draft plan (AgNes) to redesign electricity grid charges starting on January 1, 2029.",
+      "claimIds": ["c1"]
+    },
+    "points": [
+      {
+        "text": "The draft would update basic and usage prices, add special rules for households that also generate power, and introduce contributions from power plants and storage operators.",
+        "claimIds": ["c1"]
+      },
+      {
+        "text": "Separate rules are planned for households, small businesses, generators, and storage operators, though overall financial impacts cannot be assessed yet.",
+        "claimIds": ["c2"]
+      }
+    ],
+    "statusNote": {
+      "text": "This record is an answered parliamentary inquiry about a regulator's draft proposal, not an enacted law.",
+      "claimIds": ["c4", "c1"]
+    }
+  },
   "sections": [
     {
       "proceeding": {

@@ -6,12 +6,16 @@ import type { DossierViewItem } from "./dossier";
 import type { ReaderGroupedAnswer } from "./grouped";
 import type { ProceedingsSummary } from "./proceedings-summary";
 import { parseProceedingApiIds, PROCEEDING_API_ID_PATTERN } from "./selection";
+import type { ReaderSimpleSummary } from "./simple-summary";
+
+export type AskReadingMode = "simple" | "detailed";
 
 export type SourceLinkContext = {
   language: Locale;
   question?: string;
   proceedingApiIds?: readonly string[];
   all?: boolean;
+  mode?: "detailed";
 };
 
 export type SourceQueryParams = {
@@ -19,6 +23,7 @@ export type SourceQueryParams = {
   q?: string | string[];
   p?: string | string[];
   a?: string | string[];
+  m?: string | string[];
 };
 
 export type SourceBackTarget =
@@ -26,6 +31,12 @@ export type SourceBackTarget =
 
 function single(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
+}
+
+export function parseAskReadingMode(
+  value: string | string[] | undefined,
+): AskReadingMode {
+  return single(value) === "detailed" ? "detailed" : "simple";
 }
 
 function validQuestion(raw: string | undefined): string | undefined {
@@ -51,6 +62,7 @@ function appendContextParams(
   const question = validQuestion(context.question);
   if (question) {
     params.set("q", question);
+    if (context.mode === "detailed") params.set("m", "detailed");
     if (context.all) params.set("a", "1");
     for (const id of validProceedingIds(context.proceedingApiIds)) {
       params.append("p", id);
@@ -70,6 +82,7 @@ export function decorateSourceHref(
   const params = new URLSearchParams(existingQuery ?? "");
   params.delete("l");
   params.delete("q");
+  params.delete("m");
   params.delete("a");
   params.delete("p");
   appendContextParams(params, context);
@@ -137,6 +150,26 @@ function decorateAnswerSummary(
   };
 }
 
+function decorateSimpleSummary(
+  summary: ReaderSimpleSummary,
+  context: SourceLinkContext,
+): ReaderSimpleSummary {
+  return {
+    ...summary,
+    ...(summary.leadCitations
+      ? { leadCitations: decorateCitations(summary.leadCitations, context) }
+      : {}),
+    points: summary.points.map((point) => ({
+      ...point,
+      citations: decorateCitations(point.citations, context),
+    })),
+    ...(summary.statusCitations
+      ? { statusCitations: decorateCitations(summary.statusCitations, context) }
+      : {}),
+    sources: decorateCitations(summary.sources, context),
+  };
+}
+
 export function decorateGroupedAnswer(
   answer: ReaderGroupedAnswer,
   context?: SourceLinkContext,
@@ -161,6 +194,9 @@ export function decorateGroupedAnswer(
     })),
     ...(answer.summary
       ? { summary: decorateAnswerSummary(answer.summary, context) }
+      : {}),
+    ...(answer.simpleSummary
+      ? { simpleSummary: decorateSimpleSummary(answer.simpleSummary, context) }
       : {}),
     ...(answer.citedSources
       ? {
@@ -232,6 +268,8 @@ export function parseSourceReturnContext(query: SourceQueryParams): {
   const question = validQuestion(single(query.q));
   const proceedingApiIds = parseProceedingApiIds(query.p);
   const all = single(query.a) === "1";
+  const mode =
+    parseAskReadingMode(query.m) === "detailed" ? "detailed" : undefined;
 
   if (!question) {
     return {
@@ -242,6 +280,7 @@ export function parseSourceReturnContext(query: SourceQueryParams): {
   }
 
   const backParams = new URLSearchParams({ q: question, l: language });
+  if (mode === "detailed") backParams.set("m", "detailed");
   if (all) backParams.set("a", "1");
   for (const id of proceedingApiIds) backParams.append("p", id);
 
@@ -252,6 +291,7 @@ export function parseSourceReturnContext(query: SourceQueryParams): {
       question,
       ...(proceedingApiIds.length ? { proceedingApiIds } : {}),
       ...(all ? { all: true } : {}),
+      ...(mode ? { mode } : {}),
     },
     back: { kind: "answer", href: `/ask?${backParams.toString()}` },
   };

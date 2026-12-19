@@ -263,6 +263,108 @@ test("source return context builds /ask return links, language switchers, and co
   assert.deepEqual(oversized.back, { kind: "home", href: "/" });
 });
 
+test("source return context round-trips m=detailed cleanly, omits m for simple/unknown modes, and decorates simpleSummary links", () => {
+  const detailed = parseSourceReturnContext({
+    l: "en",
+    q: "Grid charges?",
+    m: "detailed",
+    a: "1",
+    p: ["339848"],
+  });
+  assert.equal(detailed.context.mode, "detailed");
+  assert.deepEqual(detailed.back, {
+    kind: "answer",
+    href: "/ask?q=Grid+charges%3F&l=en&m=detailed&a=1&p=339848",
+  });
+  const detailedLangHrefs = buildSourceLanguageHrefs(
+    "/source/document/291709",
+    detailed.context,
+    { page: 1, step: "701888" },
+  );
+  assert.equal(
+    detailedLangHrefs.de,
+    "/source/document/291709?page=1&step=701888&l=de&q=Grid+charges%3F&m=detailed&a=1&p=339848",
+  );
+
+  // Simple and unrecognized modes keep clean URLs without m.
+  for (const modeValue of [undefined, "simple", "unknown"]) {
+    const simple = parseSourceReturnContext({
+      l: "de",
+      q: "Netzentgelte?",
+      ...(modeValue !== undefined ? { m: modeValue } : {}),
+    });
+    assert.equal(simple.context.mode, undefined);
+    assert.deepEqual(simple.back, {
+      kind: "answer",
+      href: "/ask?q=Netzentgelte%3F&l=de",
+    });
+  }
+
+  const groupedWithSimple: ReaderGroupedAnswer = {
+    language: "en",
+    status: "supported",
+    matched: 1,
+    limitation: null,
+    sections: [],
+    simpleSummary: {
+      lead: "Regulators proposed new grid charges.",
+      leadCitations: [
+        {
+          kind: "document",
+          label: "Minor interpellation, p. 1",
+          url: "/source/document/291709?page=1&step=701888",
+        },
+      ],
+      points: [
+        {
+          text: "Households keep basic and usage prices.",
+          citations: [
+            {
+              kind: "document",
+              label: "Minor interpellation, p. 5",
+              url: "/source/document/291709?page=5&step=701888",
+            },
+          ],
+        },
+      ],
+      statusLine: "This was answered in October 2026.",
+      statusCitations: [
+        { kind: "step", label: "Answer", url: "/source/step/701888" },
+      ],
+      sources: [
+        {
+          kind: "document",
+          label: "Minor interpellation, p. 1",
+          url: "/source/document/291709?page=1&step=701888",
+        },
+        { kind: "step", label: "Answer", url: "/source/step/701888" },
+      ],
+      recordCount: 1,
+    },
+  };
+
+  const decoratedSimple = decorateGroupedAnswer(groupedWithSimple, {
+    language: "en",
+    question: "Grid charges?",
+  });
+  assert.equal(
+    decoratedSimple.simpleSummary?.leadCitations?.[0]?.url,
+    "/source/document/291709?page=1&step=701888&l=en&q=Grid+charges%3F",
+  );
+  assert.equal(
+    decoratedSimple.simpleSummary?.points[0]?.citations[0]?.url,
+    "/source/document/291709?page=5&step=701888&l=en&q=Grid+charges%3F",
+  );
+  assert.equal(
+    decoratedSimple.simpleSummary?.statusCitations?.[0]?.url,
+    "/source/step/701888?l=en&q=Grid+charges%3F",
+  );
+  assert.equal(
+    decoratedSimple.simpleSummary?.sources[0]?.url,
+    "/source/document/291709?page=1&step=701888&l=en&q=Grid+charges%3F",
+  );
+});
+
 test("step view projection localizes EN/DE metadata, marks German text, and decorates links", async () => {
   const stepWithGermanLabel = {
     apiId: "2",

@@ -79,6 +79,26 @@
       }
     ]
   },
+  "simpleSummary": {
+    "lead": {
+      "text": "Parliamentary steps record a bill amending the Renewable Energy Sources Act and EU electricity rules, though the full text of the linked document is not yet stored.",
+      "claimIds": ["c1", "c2"]
+    },
+    "points": [
+      {
+        "text": "The bill amending the Renewable Energy Sources Act and related electricity rules was introduced in July 2026.",
+        "claimIds": ["c1"]
+      },
+      {
+        "text": "After committee review on 11 November 2026, the Bundestag held the second reading on 12 November 2026.",
+        "claimIds": ["c5", "c2"]
+      }
+    ],
+    "statusNote": {
+      "text": "This was a legislative bill that reached second reading in November 2026 and was rejected.",
+      "claimIds": ["c2"]
+    }
+  },
   "sections": [
     {
       "proceeding": {

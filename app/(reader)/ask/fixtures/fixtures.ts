@@ -3,7 +3,10 @@ import missing from "../../../../fixtures/ask/missing.json";
 import multi from "../../../../fixtures/ask/multi.json";
 import supported from "../../../../fixtures/ask/supported.json";
 import unprocessed from "../../../../fixtures/ask/unprocessed.json";
-import type { GeneratedAnswerSummary } from "../../../../src/dip/explain/index";
+import type {
+  GeneratedAnswerSummary,
+  GeneratedSimpleSummary,
+} from "../../../../src/dip/explain/index";
 import type { ReaderSectionInput } from "../../../../src/reader/grouped";
 import type { DossierViewItem } from "../../../../src/reader/dossier";
 import type { ProceedingsSummary } from "../../../../src/reader/proceedings-summary";
@@ -18,6 +21,7 @@ export type AskFixture = {
   dossiers: DossierViewItem[];
   proceedingsSummary?: ProceedingsSummary;
   answerSummary?: GeneratedAnswerSummary;
+  simpleSummary?: GeneratedSimpleSummary;
   sections: ReaderSectionInput[];
 };
 
@@ -65,6 +69,15 @@ function isValidAnswerSummary(value: unknown): value is GeneratedAnswerSummary {
   );
 }
 
+function isValidSimpleSummary(value: unknown): value is GeneratedSimpleSummary {
+  if (!isValidAnswerSummary(value)) return false;
+  const summary = value as Partial<GeneratedSimpleSummary>;
+  return (
+    summary.statusNote === undefined ||
+    isValidSummaryStatement(summary.statusNote)
+  );
+}
+
 // Generated data is still a boundary: a wrong shape should fail at the first
 // fixture request instead of rendering blank sections.
 function asFixture(name: string, value: unknown): AskFixture {
@@ -79,7 +92,9 @@ function asFixture(name: string, value: unknown): AskFixture {
     (candidate.proceedingsSummary !== undefined &&
       !isValidProceedingsSummary(candidate.proceedingsSummary)) ||
     (candidate.answerSummary !== undefined &&
-      !isValidAnswerSummary(candidate.answerSummary))
+      !isValidAnswerSummary(candidate.answerSummary)) ||
+    (candidate.simpleSummary !== undefined &&
+      !isValidSimpleSummary(candidate.simpleSummary))
   )
     throw new Error(`Invalid ask fixture: ${name}`);
   return candidate as AskFixture;

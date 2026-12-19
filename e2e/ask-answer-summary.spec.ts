@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("Section 02 shows condensed cited summary collapsed by default, gap note on mixed answers, and cited-sources strip on expand", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/multi");
+  await page.goto("/ask/fixtures/multi?m=detailed");
 
   const section = page.locator("#answer-section");
   await expect(section).toBeVisible();
@@ -24,7 +24,7 @@ test("Section 02 shows condensed cited summary collapsed by default, gap note on
     .first();
   await expect(leadCite).toHaveAttribute(
     "href",
-    /\/source\/document\/291709\?page=1&step=701888&l=en&q=/,
+    /\/source\/document\/291709\?page=1&step=701888&l=en&q=.*&m=detailed/,
   );
 
   // Partial/mixed answer shows the condensed gap note upfront.
@@ -61,7 +61,7 @@ test("Section 02 shows condensed cited summary collapsed by default, gap note on
 test("Single-proceeding supported fixture uses singular disclosure copy with no gap note", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/supported");
+  await page.goto("/ask/fixtures/supported?m=detailed");
 
   const section = page.locator("#answer-section");
   await expect(section.locator('[role="note"]')).toHaveCount(0);
@@ -81,13 +81,13 @@ test("Single-proceeding supported fixture uses singular disclosure copy with no 
 test("Unprocessed and long fixtures render condensed summaries with upfront gap notes", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/unprocessed");
+  await page.goto("/ask/fixtures/unprocessed?m=detailed");
   const unprocessedSection = page.locator("#answer-section");
   await expect(unprocessedSection.locator('[role="note"]')).toContainText(
     "Linked document text is not yet stored",
   );
 
-  await page.goto("/ask/fixtures/long");
+  await page.goto("/ask/fixtures/long?m=detailed");
   const longSection = page.locator("#answer-section");
   await expect(longSection.locator('[role="note"]')).toContainText(
     "Reorganization plan for electricity grid charges from 2029",
@@ -116,7 +116,7 @@ test("Section 02 inline disclosure works without client JavaScript hydration", a
 }) => {
   await page.route("**/*.js", (route) => route.abort());
 
-  await page.goto("/ask/fixtures/missing");
+  await page.goto("/ask/fixtures/missing?m=detailed");
 
   const section = page.locator("#answer-section");
   const details = section.locator("details");
@@ -134,7 +134,7 @@ test("Section 02 inline disclosure works without client JavaScript hydration", a
 test("Abstain state renders the outcome card directly with no condensed summary or disclosure toggle", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/supported?state=abstain");
+  await page.goto("/ask/fixtures/supported?m=detailed&state=abstain");
 
   const section = page.locator("#answer-section");
   await expect(section).toBeVisible();

@@ -22,20 +22,29 @@ Localization is not owned by a route group. It lives in `src/i18n` so other rout
 
 ## Server-rendered answer page
 
-`/ask` is not a client flow: the URL (`q`, `l`, repeated `p`) plus the server
+`/ask` is not a client flow: the URL (`q`, `l`, `m`, `a`, repeated `p`) plus the server
 answer are the page state. `app/(reader)/ask/page.tsx` resolves the record on
-the server and renders the cited answer inside a Suspense boundary. It has no
+the server and renders the answer inside a Suspense boundary. It has no
 controller, reducer or client page state. Selection and generation are shared
 with `/api/ask` through `src/reader/ask.ts` (`selectForAnswer`,
 `answerProceedings`); selection itself lives in the pure
 `src/reader/selection.ts` so it is testable without a database.
 
+`/ask` opens in **Simple** mode by default (clean URL omitting `m`), rendering
+a zero-JS segmented `Simple | Detailed` (`Einfach | Ausführlich`) switcher
+(`mode-switcher.tsx`) above a single plain-language answer card
+(`simple-answer.tsx`) with a compact deduplicated sources footer strip and a
+`"Dig deeper"` link to Detailed mode (`m=detailed`). Simple mode skips both
+Section 01 and Section 02 summary LLM calls. In **Detailed** mode
+(`m=detailed`), `01 / THE PROCEEDING(S)` and `02 / YOUR CITED ANSWER` use
+zero-JS native `<details>/<summary>` inline disclosures
+(`inline-disclosure.tsx`) below their condensed summaries. `m=detailed` is
+preserved across `/ask` navigation controls and `/source/*` return links via
+`src/reader/source-context.ts`.
+
 The page is a set of server components plus small client islands for UI that
 genuinely needs the browser: the scroll affordance, copy-link, theme,
-back-to-top, long-title expansion, and the follow-up thread. Both
-`01 / THE PROCEEDING(S)` and `02 / YOUR CITED ANSWER` use zero-JS native
-`<details>/<summary>` inline disclosures (`inline-disclosure.tsx`) below their
-condensed summaries. Each `useState` in those smaller islands is ephemeral and
+back-to-top, long-title expansion, and the follow-up thread. Each `useState` in those smaller islands is ephemeral and
 carries a comment. The pinned follow-up island follows the
 controller/state/view split (`use-follow-up.ts`, `follow-up-state.ts`,
 `follow-up-client.tsx`, `unpinned-follow-up.tsx`, `follow-up-form.tsx`,

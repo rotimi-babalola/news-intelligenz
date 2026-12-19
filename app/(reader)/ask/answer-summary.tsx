@@ -10,7 +10,7 @@ import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
 import styles from "./answer-summary.module.css";
 
-function disambiguateLabels<T extends { label: string; url: string }>(
+export function disambiguateLabels<T extends { label: string; url: string }>(
   items: readonly T[],
 ): (T & { displayLabel: string })[] {
   const totals = new Map<string, number>();

@@ -25,6 +25,10 @@ import {
   parseProceedingApiIds,
   type AskSelection,
 } from "../../../src/reader/selection";
+import {
+  parseAskReadingMode,
+  type AskReadingMode,
+} from "../../../src/reader/source-context";
 import { AskFocus } from "./ask-focus";
 import { AskLoadingSkeleton } from "./ask-skeleton";
 import { AskSelectionContent, QuestionContext } from "./ask-selection-content";
@@ -89,6 +93,7 @@ export default async function AskPage({
     l?: string | string[];
     r?: string | string[];
     a?: string | string[];
+    m?: string | string[];
   }>;
 }) {
   const params = await searchParams;
@@ -100,13 +105,21 @@ export default async function AskPage({
   const messages = catalog[language].ask;
   const questionLanguage = inferLanguage(question);
   const all = single(params.a) === "1";
+  const mode = parseAskReadingMode(params.m);
   // Pins survive "show all": the page shows the union of pinned and matched
   // records, so the count and the sections always describe the same set.
   const ids = parseProceedingApiIds(params.p);
   const retrying = single(params.r) === "1";
 
-  const href = (next: Locale, retry = false, pins = ids, everything = all) => {
+  const href = (
+    next: Locale,
+    retry = false,
+    pins = ids,
+    everything = all,
+    nextMode: AskReadingMode = mode,
+  ) => {
     const query = new URLSearchParams({ q: question, l: next });
+    if (nextMode === "detailed") query.set("m", "detailed");
     if (retry) query.set("r", "1");
     if (everything) query.set("a", "1");
     for (const id of pins) query.append("p", id);
@@ -115,6 +128,8 @@ export default async function AskPage({
   const languageHrefs = { en: href("en"), de: href("de") };
   const retryHref = href(language, true);
   const copyHref = href(language);
+  const simpleHref = href(language, false, ids, all, "simple");
+  const detailedHref = href(language, false, ids, all, "detailed");
   // A stale pin cannot survive the same URL, so retry its question unpinned.
   const unpinnedHref = href(language, false, []);
 
@@ -291,7 +306,7 @@ export default async function AskPage({
         }
       />
       <Suspense
-        key={`body:${selectionKey}`}
+        key={`body:${selectionKey}:${mode}`}
         fallback={<AskLoadingSkeleton messages={messages} />}
       >
         <AskSelectionContent
@@ -300,11 +315,14 @@ export default async function AskPage({
           language={language}
           ids={ids}
           all={all}
+          mode={mode}
           retrying={retrying}
           messages={messages}
           retryHref={retryHref}
           copyHref={copyHref}
           unpinnedHref={unpinnedHref}
+          simpleHref={simpleHref}
+          detailedHref={detailedHref}
         />
       </Suspense>
     </AskView>

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("Section 01 shows condensed summary collapsed by default and expands matched proceedings inline", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/multi");
+  await page.goto("/ask/fixtures/multi?m=detailed");
 
   const section = page.locator("#proceeding-section");
   await expect(section).toBeVisible();
@@ -36,7 +36,7 @@ test("Section 01 inline disclosure works without client JavaScript hydration", a
   // still allowing Next.js's SSR stream to flush the fixture route shell.
   await page.route("**/*.js", (route) => route.abort());
 
-  await page.goto("/ask/fixtures/multi");
+  await page.goto("/ask/fixtures/multi?m=detailed");
 
   const section = page.locator("#proceeding-section");
   const details = section.locator("details");
@@ -59,7 +59,7 @@ test("Section 01 inline disclosure works without client JavaScript hydration", a
 test("summary-pending fixture renders pending status while keeping the disclosure control clickable", async ({
   page,
 }) => {
-  await page.goto("/ask/fixtures/multi?state=summary-pending");
+  await page.goto("/ask/fixtures/multi?m=detailed&state=summary-pending");
 
   const section = page.locator("#proceeding-section");
   const pending = section.locator('[role="status"][aria-busy="true"]');
