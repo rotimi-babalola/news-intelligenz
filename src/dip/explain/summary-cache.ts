@@ -5,7 +5,7 @@ import { SUMMARY_ASSEMBLY_VERSION } from "../constants";
 import { findReaderSummary, saveReaderSummary } from "../db/index";
 import type { BriefLanguage } from "./types";
 
-type ReaderSummaryKind = "proceedings" | "answer";
+type ReaderSummaryKind = "proceedings" | "answer" | "simple";
 
 const coalesceSummary = createSingleFlight();
 

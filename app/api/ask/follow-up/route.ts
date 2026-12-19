@@ -98,7 +98,7 @@ export async function POST(request: Request) {
       language,
       dossiers: decision.dossiers,
       matched: decision.matched,
-      includeSummary: false,
+      summaryMode: "none",
     });
     return Response.json({
       kind: "answer",

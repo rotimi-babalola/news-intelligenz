@@ -20,6 +20,7 @@ import {
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
   language: z.enum(["en", "de"]).optional(),
+  mode: z.enum(["simple", "detailed"]).optional(),
   // Omitted means the server resolves the capped set. Repeated `p` parameters
   // on /ask resolve to this array.
   proceedingApiIds: z
@@ -61,11 +62,16 @@ export async function handleAskPost(
       (issue) =>
         issue.path[0] === "proceedingApiIds" && issue.code === "too_big",
     );
+    const invalidMode = parsed.error.issues.some(
+      (issue) => issue.path[0] === "mode",
+    );
     return failure(
       "invalid_request",
       tooMany
         ? `Choose at most ${MULTI_PROCEEDING_LIMIT} proceedings.`
-        : "Enter a question of up to 1,000 characters.",
+        : invalidMode
+          ? "Mode must be 'simple' or 'detailed'."
+          : "Enter a question of up to 1,000 characters.",
       400,
     );
   }
@@ -99,6 +105,7 @@ export async function handleAskPost(
       language,
       dossiers: selection.dossiers,
       matched: selection.matched,
+      summaryMode: parsed.data.mode ?? "detailed",
     });
     return Response.json({
       kind: "answer",

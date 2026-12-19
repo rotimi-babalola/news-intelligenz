@@ -1,0 +1,220 @@
+import { SIMPLE_SUMMARY_FALLBACK_MAX_POINTS } from "../dip/constants";
+import {
+  validateSimpleSummaryResponse,
+  type BriefLanguage,
+  type GeneratedSimpleSummary,
+  type SimpleSummaryProceedingRecord,
+} from "../dip/explain/index";
+import { format, formatDate, messages as catalog, plural } from "../i18n/index";
+import type { ReaderCitation } from "./answer";
+import {
+  buildAnswerSummaryCatalog,
+  collectCitedSources,
+  collectFallbackSummaryPoints,
+  deriveAnswerGap,
+  resolveValidatedSummaryStatements,
+  shouldSummarizeAnswer,
+  type ReaderAnswerGap,
+  type ReaderCitedSource,
+} from "./answer-summary";
+import type { ReaderGroupedAnswer, ReaderSection } from "./grouped";
+
+type ReaderSimpleSummaryPoint = {
+  text: string;
+  citations: ReaderCitation[];
+};
+
+export type ReaderSimpleSummary = {
+  lead: string;
+  // Present on model-synthesized summaries; omitted on deterministic fallback lead.
+  leadCitations?: ReaderCitation[];
+  points: ReaderSimpleSummaryPoint[];
+  statusLine: string;
+  statusCitations?: ReaderCitation[];
+  sources: ReaderCitedSource[];
+  recordCount: number;
+  fallback?: boolean;
+  gap?: ReaderAnswerGap;
+};
+
+const MAX_LISTED_STATUS_VALUES = 3;
+
+function uniqueNonEmpty(values: readonly (string | null)[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of values) {
+    const trimmed = raw?.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function formatLimitedList(items: readonly string[], max: number): string {
+  if (items.length <= max) return items.join(", ");
+  return `${items.slice(0, max).join(", ")} (+${items.length - max})`;
+}
+
+// Builds compact localized proceeding metadata records for the simple summary
+// prompt and snapshot fingerprint from already-localized grouped sections.
+export function buildSimpleSummaryProceedings(
+  sections: readonly ReaderSection[],
+): SimpleSummaryProceedingRecord[] {
+  return sections.map(({ proceeding }) => ({
+    proceedingApiId: proceeding.apiId,
+    title: proceeding.title,
+    type: proceeding.type,
+    deliberationState: proceeding.deliberationState,
+    lastActivity: proceeding.lastActivity,
+  }));
+}
+
+// Builds a deterministic localized plain-language parliamentary status line
+// from stored localized proceeding metadata, never inventing enacted-law status.
+function buildDeterministicStatusLine(
+  sections: readonly ReaderSection[],
+  language: BriefLanguage,
+): string {
+  const copy = catalog[language].ask.simple;
+  if (sections.length === 1) {
+    const {
+      type,
+      deliberationState: stage,
+      lastActivity,
+    } = sections[0]!.proceeding;
+    const date = lastActivity ? formatDate(lastActivity, language) : null;
+    if (type && stage && date) {
+      return format(copy.statusSingleTypeStageDate, { type, stage, date });
+    }
+    if (type && stage) {
+      return format(copy.statusSingleTypeStage, { type, stage });
+    }
+    if (stage && date) {
+      return format(copy.statusSingleStageDate, { stage, date });
+    }
+    if (stage) {
+      return format(copy.statusSingleStage, { stage });
+    }
+    if (type && date) {
+      return format(copy.statusSingleTypeNoStageDate, { type, date });
+    }
+    if (type) {
+      return format(copy.statusSingleTypeNoStage, { type });
+    }
+    return copy.statusSingleUnknown;
+  }
+
+  const stages = uniqueNonEmpty(
+    sections.map((section) => section.proceeding.deliberationState),
+  );
+  if (stages.length) {
+    return format(copy.statusManyStages, {
+      count: sections.length,
+      stages: formatLimitedList(stages, MAX_LISTED_STATUS_VALUES),
+    });
+  }
+
+  const types = uniqueNonEmpty(
+    sections.map((section) => section.proceeding.type),
+  );
+  if (types.length) {
+    return format(copy.statusManyTypes, {
+      count: sections.length,
+      types: formatLimitedList(types, MAX_LISTED_STATUS_VALUES),
+    });
+  }
+
+  return format(copy.statusManyUnknown, { count: sections.length });
+}
+
+function fallbackSimpleSummary(
+  answer: ReaderGroupedAnswer,
+  sources: ReaderCitedSource[],
+): ReaderSimpleSummary {
+  const { sections, status, language } = answer;
+  const points = collectFallbackSummaryPoints(
+    sections,
+    SIMPLE_SUMMARY_FALLBACK_MAX_POINTS,
+  );
+  const gap = deriveAnswerGap(sections, status, language);
+  return {
+    lead: plural(
+      language,
+      sections.length,
+      catalog[language].ask.simple.fallbackLead,
+    ),
+    points,
+    statusLine: buildDeterministicStatusLine(sections, language),
+    sources,
+    recordCount: sections.length,
+    fallback: true,
+    ...(gap ? { gap } : {}),
+  };
+}
+
+function assembleSimpleSummary(
+  generated: GeneratedSimpleSummary | null,
+  answer: ReaderGroupedAnswer,
+  sources: ReaderCitedSource[],
+  existingCitationsById?: ReadonlyMap<string, ReaderCitation>,
+): ReaderSimpleSummary | undefined {
+  const { sections, status, language } = answer;
+  if (!shouldSummarizeAnswer(sections)) return undefined;
+  if (!generated) {
+    return fallbackSimpleSummary(answer, sources);
+  }
+
+  const citationsById =
+    existingCitationsById ?? buildAnswerSummaryCatalog(sections).citationsById;
+  const validated = validateSimpleSummaryResponse(generated, [
+    ...citationsById.keys(),
+  ]);
+  if (!validated) {
+    return fallbackSimpleSummary(answer, sources);
+  }
+
+  const resolved = resolveValidatedSummaryStatements(validated, citationsById);
+  if (!resolved) {
+    return fallbackSimpleSummary(answer, sources);
+  }
+
+  const statusLine =
+    resolved.statusLine ?? buildDeterministicStatusLine(sections, language);
+  const gap = deriveAnswerGap(sections, status, language);
+  return {
+    lead: resolved.lead,
+    leadCitations: resolved.leadCitations,
+    points: resolved.points,
+    statusLine,
+    ...(resolved.statusCitations
+      ? { statusCitations: resolved.statusCitations }
+      : {}),
+    sources,
+    recordCount: sections.length,
+    ...(gap ? { gap } : {}),
+  };
+}
+
+// Attaches the unified Simple mode summary and deduplicated cited-sources list
+// to a grouped reader answer in one pass.
+export function withSimpleSummary(
+  answer: ReaderGroupedAnswer,
+  generated: GeneratedSimpleSummary | null,
+  citationsById?: ReadonlyMap<string, ReaderCitation>,
+): ReaderGroupedAnswer {
+  const citedSources = collectCitedSources(answer.sections);
+  const simpleSummary = assembleSimpleSummary(
+    generated,
+    answer,
+    citedSources,
+    citationsById,
+  );
+  return {
+    ...answer,
+    ...(simpleSummary ? { simpleSummary } : {}),
+    ...(citedSources.length ? { citedSources } : {}),
+  };
+}

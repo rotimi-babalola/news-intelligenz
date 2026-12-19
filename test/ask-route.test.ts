@@ -131,10 +131,8 @@ test("ask exposes condensed summary and citedSources additively without breaking
         dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
       }),
       answerProceedings: (client, params) =>
-        answerProceedings(
-          client,
-          params,
-          async ({ dossier }) => ({
+        answerProceedings(client, params, {
+          generateBrief: async ({ dossier }) => ({
             proceedingApiId: dossier.apiId,
             question: params.question,
             language: params.language,
@@ -163,7 +161,7 @@ test("ask exposes condensed summary and citedSources additively without breaking
             },
             qualification: null,
           }),
-          async ({ sections }) => {
+          generateSummary: async ({ sections }) => {
             const firstId = sections[0]?.claims[0]?.id;
             return firstId
               ? {
@@ -180,7 +178,7 @@ test("ask exposes condensed summary and citedSources additively without breaking
                 }
               : null;
           },
-        ),
+        }),
     },
   );
 
@@ -203,5 +201,126 @@ test("ask exposes condensed summary and citedSources additively without breaking
     "A draft proposes reorganising electricity grid charges from 2029.",
   );
   assert.equal(payload.answer.summary?.points.length, 1);
+  assert.equal(payload.answer.citedSources?.length, 1);
+});
+
+test("ask supports mode='simple' additively and rejects unknown mode values", async () => {
+  const invalid = await POST(
+    request("http://localhost:3000", {
+      question: "Housing costs?",
+      mode: "compact",
+    }),
+  );
+  assert.equal(invalid.status, 400);
+  const invalidPayload = (await invalid.json()) as {
+    error: { code: string; message: string };
+  };
+  assert.equal(invalidPayload.error.code, "invalid_request");
+  assert.match(invalidPayload.error.message, /simple.*detailed/i);
+  assert.doesNotMatch(invalidPayload.error.message, /1,000 characters/i);
+
+  const fakeClient = {
+    $disconnect: async () => {},
+  } as unknown as PrismaClient;
+
+  let receivedMode: string | undefined;
+  const response = await handleAskPost(
+    request("http://localhost:3000", {
+      question: "How should electricity grid charges be reorganised from 2029?",
+      language: "en",
+      mode: "simple",
+    }),
+    {
+      database: () => fakeClient,
+      authorize: async () => ({ status: "allowed", inviteId: null }),
+      selectForAnswer: async () => ({
+        kind: "selected",
+        matched: 1,
+        dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
+      }),
+      answerProceedings: (client, params) => {
+        receivedMode = params.summaryMode;
+        return answerProceedings(client, params, {
+          generateBrief: async ({ dossier }) => ({
+            proceedingApiId: dossier.apiId,
+            question: params.question,
+            language: params.language,
+            answerConfidence: "supported",
+            retrievalRelevance: 0.9,
+            missing: [],
+            claims: {
+              answer: [
+                {
+                  text: "Draft proposes new grid charges from 2029.",
+                  quote: "Draft proposes new grid charges from 2029.",
+                  citation: {
+                    kind: "page",
+                    stepId: "701888",
+                    referenceId: "291709",
+                    page: 1,
+                    url: "/source/document/291709?page=1&step=701888",
+                  },
+                },
+              ],
+              matter: [],
+              stage: [],
+              steps: [],
+              documents: [],
+              unresolved: [],
+            },
+            qualification: null,
+          }),
+          generateSummary: async () => {
+            throw new Error(
+              "detailed answer summary must not run in simple mode",
+            );
+          },
+          generateSimple: async ({ sections }) => {
+            const firstId = sections[0]?.claims[0]?.id;
+            return firstId
+              ? {
+                  lead: {
+                    text: "Regulators proposed reorganising electricity grid charges from 2029.",
+                    claimIds: [firstId],
+                  },
+                  points: [
+                    {
+                      text: "Changes are planned to start in 2029.",
+                      claimIds: [firstId],
+                    },
+                  ],
+                }
+              : null;
+          },
+        });
+      },
+    },
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(receivedMode, "simple");
+  const payload = (await response.json()) as {
+    kind: string;
+    answer: {
+      summary?: unknown;
+      simpleSummary?: {
+        lead: string;
+        points: unknown[];
+        statusLine: string;
+        sources: unknown[];
+        recordCount: number;
+      };
+      citedSources?: unknown[];
+    };
+  };
+  assert.equal(payload.kind, "answer");
+  assert.equal(payload.answer.summary, undefined);
+  assert.equal(
+    payload.answer.simpleSummary?.lead,
+    "Regulators proposed reorganising electricity grid charges from 2029.",
+  );
+  assert.equal(payload.answer.simpleSummary?.points.length, 1);
+  assert.equal(payload.answer.simpleSummary?.recordCount, 1);
+  assert.equal(payload.answer.simpleSummary?.sources.length, 1);
   assert.equal(payload.answer.citedSources?.length, 1);
 });

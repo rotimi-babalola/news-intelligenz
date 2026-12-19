@@ -21,7 +21,7 @@ type ReaderAnswerSummaryPoint = {
 
 type ReaderGapReason = Exclude<SectionReason, "answered">;
 
-type ReaderAnswerGap = {
+export type ReaderAnswerGap = {
   reasons: ReaderGapReason[];
   missingFacts?: string[];
   canRetry: boolean;
@@ -94,7 +94,7 @@ export function shouldSummarizeAnswer(
 
 // Extracts and deduplicates all cited parliamentary documents/pages and
 // proceeding steps across the grouped sections, ordering documents first.
-function collectCitedSources(
+export function collectCitedSources(
   sections: readonly ReaderSection[],
 ): ReaderCitedSource[] {
   const seen = new Set<string>();
@@ -118,7 +118,7 @@ function collectCitedSources(
 // Builds a concise localized gap note for partial or mixed grouped answers so
 // important limitations (and a retry affordance on failed sections) stay visible
 // in the condensed view.
-function deriveAnswerGap(
+export function deriveAnswerGap(
   sections: readonly ReaderSection[],
   status: AnswerConfidence,
   language: BriefLanguage,
@@ -286,28 +286,77 @@ function collectRoundRobinClaims(
   return points;
 }
 
+export function collectFallbackSummaryPoints(
+  sections: readonly ReaderSection[],
+  maxPoints: number,
+): ReaderAnswerSummaryPoint[] {
+  const active = sections.filter(
+    (section) => !NON_ANSWER_REASONS.has(section.reason),
+  );
+  const primary = active.map((section) => section.answer.shortAnswer ?? []);
+  const points = collectRoundRobinClaims(primary, maxPoints);
+  if (points.length) return points;
+
+  const fallbackPools = active.map((section) => [
+    ...(section.answer.context ?? []),
+    ...(section.answer.timeline ?? []),
+    ...(section.answer.unresolved ?? []),
+  ]);
+  return collectRoundRobinClaims(fallbackPools, maxPoints);
+}
+
+export function resolveValidatedSummaryStatements(
+  validated: {
+    lead: { text: string; claimIds: string[] };
+    points: readonly { text: string; claimIds: string[] }[];
+    statusNote?: { text: string; claimIds: string[] };
+  },
+  citationsById: ReadonlyMap<string, ReaderCitation>,
+): {
+  lead: string;
+  leadCitations: ReaderCitation[];
+  points: ReaderAnswerSummaryPoint[];
+  statusLine?: string;
+  statusCitations?: ReaderCitation[];
+} | null {
+  const leadCitations = resolveCitations(
+    validated.lead.claimIds,
+    citationsById,
+  );
+  const points: ReaderAnswerSummaryPoint[] = [];
+  for (const point of validated.points) {
+    const citations = resolveCitations(point.claimIds, citationsById);
+    if (!citations.length) continue;
+    points.push({ text: point.text, citations });
+  }
+  if (!leadCitations.length || !points.length) return null;
+
+  const statusCitations = validated.statusNote
+    ? resolveCitations(validated.statusNote.claimIds, citationsById)
+    : [];
+  const hasGroundedStatus = Boolean(
+    validated.statusNote && statusCitations.length,
+  );
+
+  return {
+    lead: validated.lead.text,
+    leadCitations,
+    points,
+    ...(hasGroundedStatus
+      ? { statusLine: validated.statusNote!.text, statusCitations }
+      : {}),
+  };
+}
+
 function fallbackAnswerSummary(
   sections: readonly ReaderSection[],
   status: AnswerConfidence,
   language: BriefLanguage,
 ): ReaderAnswerSummary {
-  const active = sections.filter(
-    (section) => !NON_ANSWER_REASONS.has(section.reason),
+  const points = collectFallbackSummaryPoints(
+    sections,
+    SUMMARY_FALLBACK_MAX_POINTS,
   );
-  const primary = active.map((section) => section.answer.shortAnswer ?? []);
-  let points = collectRoundRobinClaims(primary, SUMMARY_FALLBACK_MAX_POINTS);
-
-  if (!points.length) {
-    const fallbackPools = active.map((section) => [
-      ...(section.answer.context ?? []),
-      ...(section.answer.timeline ?? []),
-      ...(section.answer.unresolved ?? []),
-    ]);
-    points = collectRoundRobinClaims(
-      fallbackPools,
-      SUMMARY_FALLBACK_MAX_POINTS,
-    );
-  }
 
   const gap = deriveAnswerGap(sections, status, language);
   return {
@@ -346,27 +395,16 @@ function assembleAnswerSummary(
     return fallbackAnswerSummary(sections, status, language);
   }
 
-  const leadCitations = resolveCitations(
-    validated.lead.claimIds,
-    citationsById,
-  );
-
-  const points: ReaderAnswerSummaryPoint[] = [];
-  for (const point of validated.points) {
-    const citations = resolveCitations(point.claimIds, citationsById);
-    if (!citations.length) continue;
-    points.push({ text: point.text, citations });
-  }
-
-  if (!leadCitations.length || !points.length) {
+  const resolved = resolveValidatedSummaryStatements(validated, citationsById);
+  if (!resolved) {
     return fallbackAnswerSummary(sections, status, language);
   }
 
   const gap = deriveAnswerGap(sections, status, language);
   return {
-    lead: validated.lead.text,
-    leadCitations,
-    points,
+    lead: resolved.lead,
+    leadCitations: resolved.leadCitations,
+    points: resolved.points,
     ...(gap ? { gap } : {}),
   };
 }

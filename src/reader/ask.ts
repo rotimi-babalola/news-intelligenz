@@ -5,13 +5,16 @@ import {
   generateAnswerSummary,
   generateProceedingBrief,
   generateProceedingsSummary,
+  generateSimpleSummary,
   type AnswerSummaryRequest,
   type BriefLanguage,
   type Dossier,
   type GeneratedAnswerSummary,
   type GeneratedProceedingsSummary,
+  type GeneratedSimpleSummary,
   type ProceedingBrief,
   type ProceedingsSummaryRequest,
+  type SimpleSummaryRequest,
 } from "../dip/explain/index";
 import {
   searchFollowUpDossiers,
@@ -36,6 +39,10 @@ import {
   type ProceedingsSummary,
 } from "./proceedings-summary";
 import { selectAnswer, type AskSelection } from "./selection";
+import {
+  buildSimpleSummaryProceedings,
+  withSimpleSummary,
+} from "./simple-summary";
 
 type SelectionRequest = {
   question: string;
@@ -144,6 +151,18 @@ type GenerateAnswerSummaryFn = (
   request: AnswerSummaryRequest,
 ) => Promise<GeneratedAnswerSummary | null>;
 
+type GenerateSimpleSummaryFn = (
+  request: SimpleSummaryRequest,
+) => Promise<GeneratedSimpleSummary | null>;
+
+type SummaryMode = "simple" | "detailed" | "none";
+
+type AnswerProceedingsDeps = {
+  generateBrief?: GenerateBrief;
+  generateSummary?: GenerateAnswerSummaryFn;
+  generateSimple?: GenerateSimpleSummaryFn;
+};
+
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per
 // match; results keep the input order.
@@ -159,19 +178,26 @@ export async function answerProceedings(
     language,
     dossiers,
     matched,
-    includeSummary = true,
+    summaryMode = "detailed",
   }: {
     question: string;
     language: BriefLanguage;
     dossiers: Dossier[];
     matched: number;
-    includeSummary?: boolean;
+    summaryMode?: SummaryMode;
   },
-  generateBrief: GenerateBrief = (request) =>
-    generateProceedingBrief(client, request),
-  generateSummary: GenerateAnswerSummaryFn = (request) =>
-    generateAnswerSummary(client, request),
+  deps: AnswerProceedingsDeps = {},
 ): Promise<ReaderGroupedAnswer> {
+  const generateBrief =
+    deps.generateBrief ??
+    ((request) => generateProceedingBrief(client, request));
+  const generateSummary =
+    deps.generateSummary ??
+    ((request) => generateAnswerSummary(client, request));
+  const generateSimple =
+    deps.generateSimple ??
+    ((request) => generateSimpleSummary(client, request));
+
   const sections = await mapConcurrent<Dossier, GeneratedSection>(
     dossiers,
     BRIEF_CONCURRENCY,
@@ -196,13 +222,30 @@ export async function answerProceedings(
   );
   const base = groupedAnswer(language, sectionInputs, matched);
 
-  if (!includeSummary || !shouldSummarizeAnswer(base.sections)) {
+  if (summaryMode === "none" || !shouldSummarizeAnswer(base.sections)) {
     return base;
   }
 
   const { sectionRecords, citationsById } = buildAnswerSummaryCatalog(
     base.sections,
   );
+
+  if (summaryMode === "simple") {
+    let generatedSimple: GeneratedSimpleSummary | null = null;
+    try {
+      generatedSimple = await generateSimple({
+        question,
+        language,
+        dossiers,
+        proceedings: buildSimpleSummaryProceedings(base.sections),
+        sections: sectionRecords,
+      });
+    } catch (cause) {
+      console.error("Simple summary failed", cause);
+    }
+    return withSimpleSummary(base, generatedSimple, citationsById);
+  }
+
   let generatedSummary: GeneratedAnswerSummary | null = null;
   try {
     generatedSummary = await generateSummary({
