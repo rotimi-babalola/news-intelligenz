@@ -353,27 +353,29 @@ test("answerProceedings resolves claim IDs to verified citations, decorates URLs
       dossiers: [dossier],
       matched: 1,
     },
-    async () => makeBrief("339848"),
-    async ({ sections }) => {
-      const ids = sections.flatMap((section) =>
-        section.claims.map((claim) => claim.id),
-      );
-      return {
-        lead: {
-          text: "A draft resolution proposes reorganising electricity grid charges from 2029.",
-          claimIds: [ids[0]!, ids[0]!],
-        },
-        points: [
-          {
-            text: "Prosumers would pay a basic-price surcharge.",
-            claimIds: [ids[1]!, "non-existent"],
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSummary: async ({ sections }) => {
+        const ids = sections.flatMap((section) =>
+          section.claims.map((claim) => claim.id),
+        );
+        return {
+          lead: {
+            text: "A draft resolution proposes reorganising electricity grid charges from 2029.",
+            claimIds: [ids[0]!, ids[0]!],
           },
-          {
-            text: "Uncited claim must be dropped.",
-            claimIds: ["bogus"],
-          },
-        ],
-      };
+          points: [
+            {
+              text: "Prosumers would pay a basic-price surcharge.",
+              claimIds: [ids[1]!, "non-existent"],
+            },
+            {
+              text: "Uncited claim must be dropped.",
+              claimIds: ["bogus"],
+            },
+          ],
+        };
+      },
     },
   );
 
@@ -449,9 +451,11 @@ test("answerProceedings falls back deterministically to top verified direct-answ
       dossiers: [dossier],
       matched: 1,
     },
-    async () => makeBrief("339848"),
-    async () => {
-      throw new Error("summary provider offline");
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSummary: async () => {
+        throw new Error("summary provider offline");
+      },
     },
   );
 
@@ -480,23 +484,25 @@ test("answerProceedings skips summary synthesis completely when every section ab
       dossiers: [d1, d2],
       matched: 2,
     },
-    async ({ dossier }) => {
-      if (dossier.apiId === "2") throw new RateLimitedError("busy", 1_000);
-      return makeBrief("1", {
-        answerConfidence: "abstain",
-        claims: {
-          answer: [],
-          matter: [],
-          stage: [],
-          steps: [],
-          documents: [],
-          unresolved: [],
-        },
-      });
-    },
-    async () => {
-      summaryCalls++;
-      return null;
+    {
+      generateBrief: async ({ dossier }) => {
+        if (dossier.apiId === "2") throw new RateLimitedError("busy", 1_000);
+        return makeBrief("1", {
+          answerConfidence: "abstain",
+          claims: {
+            answer: [],
+            matter: [],
+            stage: [],
+            steps: [],
+            documents: [],
+            unresolved: [],
+          },
+        });
+      },
+      generateSummary: async () => {
+        summaryCalls++;
+        return null;
+      },
     },
   );
 
@@ -521,26 +527,28 @@ test("answerProceedings builds condensed gap notes for mixed partial answers inc
       dossiers: [d1, d2, d3],
       matched: 3,
     },
-    async ({ dossier }) => {
-      if (dossier.apiId === "3") throw new Error("provider crashed");
-      if (dossier.apiId === "1") {
-        return makeBrief("1", {
-          answerConfidence: "partial",
-          missing: ["exact tariff rates"],
+    {
+      generateBrief: async ({ dossier }) => {
+        if (dossier.apiId === "3") throw new Error("provider crashed");
+        if (dossier.apiId === "1") {
+          return makeBrief("1", {
+            answerConfidence: "partial",
+            missing: ["exact tariff rates"],
+          });
+        }
+        return makeBrief("2", {
+          claims: {
+            answer: [stepClaim("Committee noted grid fees.", "step-2")],
+            matter: [],
+            stage: [],
+            steps: [],
+            documents: [],
+            unresolved: [],
+          },
         });
-      }
-      return makeBrief("2", {
-        claims: {
-          answer: [stepClaim("Committee noted grid fees.", "step-2")],
-          matter: [],
-          stage: [],
-          steps: [],
-          documents: [],
-          unresolved: [],
-        },
-      });
+      },
+      generateSummary: async () => null,
     },
-    async () => null,
   );
 
   assert.ok(answer.summary?.gap);
@@ -607,7 +615,7 @@ test("validateAnswerSummaryResponse drops points repeating lead verbatim and ret
   );
 });
 
-test("answerProceedings enforces canonical validation on custom summaries and omits summary/citedSources when includeSummary is false", async () => {
+test("answerProceedings enforces canonical validation on custom summaries and omits summary/citedSources when summaryMode is none", async () => {
   const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
   const longText = `${"Electricity grid charges ".repeat(20)}end.`;
 
@@ -619,24 +627,26 @@ test("answerProceedings enforces canonical validation on custom summaries and om
       dossiers: [dossier],
       matched: 1,
     },
-    async () => makeBrief("339848"),
-    async ({ sections }) => {
-      const ids = sections.flatMap((section) =>
-        section.claims.map((claim) => claim.id),
-      );
-      return {
-        // Uncited lead should be salvaged by canonical validator when 2+ valid points exist.
-        lead: { text: "Uncited lead.", claimIds: ["unknown"] },
-        points: [
-          { text: longText, claimIds: [ids[0]!] },
-          { text: "Point 1", claimIds: [ids[0]!] },
-          { text: "Point 1", claimIds: [ids[1]!] },
-          { text: "Point 2", claimIds: [ids[1]!] },
-          { text: "Point 3", claimIds: [ids[0]!] },
-          { text: "Point 4", claimIds: [ids[1]!] },
-          { text: "Point 5 (exceeds cap)", claimIds: [ids[0]!] },
-        ],
-      };
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSummary: async ({ sections }) => {
+        const ids = sections.flatMap((section) =>
+          section.claims.map((claim) => claim.id),
+        );
+        return {
+          // Uncited lead should be salvaged by canonical validator when 2+ valid points exist.
+          lead: { text: "Uncited lead.", claimIds: ["unknown"] },
+          points: [
+            { text: longText, claimIds: [ids[0]!] },
+            { text: "Point 1", claimIds: [ids[0]!] },
+            { text: "Point 1", claimIds: [ids[1]!] },
+            { text: "Point 2", claimIds: [ids[1]!] },
+            { text: "Point 3", claimIds: [ids[0]!] },
+            { text: "Point 4", claimIds: [ids[1]!] },
+            { text: "Point 5 (exceeds cap)", claimIds: [ids[0]!] },
+          ],
+        };
+      },
     },
   );
 
@@ -657,12 +667,14 @@ test("answerProceedings enforces canonical validation on custom summaries and om
       language: "en",
       dossiers: [dossier],
       matched: 1,
-      includeSummary: false,
+      summaryMode: "none",
     },
-    async () => makeBrief("339848"),
-    async () => {
-      summaryCalls++;
-      return null;
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSummary: async () => {
+        summaryCalls++;
+        return null;
+      },
     },
   );
   assert.equal(summaryCalls, 0);

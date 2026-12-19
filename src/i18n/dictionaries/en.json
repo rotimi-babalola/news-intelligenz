@@ -213,6 +213,7 @@
       "statusSingleTypeStage": "Current status: {type}, {stage}.",
       "statusSingleStageDate": "Current status: {stage} (last activity: {date}).",
       "statusSingleStage": "Current status: {stage}.",
+      "statusSingleTypeNoStageDate": "Current status: {type} (no deliberation stage recorded yet; last activity: {date}).",
       "statusSingleTypeNoStage": "Current status: {type} (no deliberation stage recorded yet).",
       "statusSingleUnknown": "Current status: No deliberation stage is recorded in the available parliamentary records.",
       "statusManyStages": "Status across {count} parliamentary proceedings: {stages}.",

@@ -131,10 +131,8 @@ test("ask exposes condensed summary and citedSources additively without breaking
         dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
       }),
       answerProceedings: (client, params) =>
-        answerProceedings(
-          client,
-          params,
-          async ({ dossier }) => ({
+        answerProceedings(client, params, {
+          generateBrief: async ({ dossier }) => ({
             proceedingApiId: dossier.apiId,
             question: params.question,
             language: params.language,
@@ -163,7 +161,7 @@ test("ask exposes condensed summary and citedSources additively without breaking
             },
             qualification: null,
           }),
-          async ({ sections }) => {
+          generateSummary: async ({ sections }) => {
             const firstId = sections[0]?.claims[0]?.id;
             return firstId
               ? {
@@ -180,7 +178,7 @@ test("ask exposes condensed summary and citedSources additively without breaking
                 }
               : null;
           },
-        ),
+        }),
     },
   );
 
@@ -214,7 +212,12 @@ test("ask supports mode='simple' additively and rejects unknown mode values", as
     }),
   );
   assert.equal(invalid.status, 400);
-  assert.equal(await code(invalid), "invalid_request");
+  const invalidPayload = (await invalid.json()) as {
+    error: { code: string; message: string };
+  };
+  assert.equal(invalidPayload.error.code, "invalid_request");
+  assert.match(invalidPayload.error.message, /simple.*detailed/i);
+  assert.doesNotMatch(invalidPayload.error.message, /1,000 characters/i);
 
   const fakeClient = {
     $disconnect: async () => {},
@@ -237,10 +240,8 @@ test("ask supports mode='simple' additively and rejects unknown mode values", as
       }),
       answerProceedings: (client, params) => {
         receivedMode = params.summaryMode;
-        return answerProceedings(
-          client,
-          params,
-          async ({ dossier }) => ({
+        return answerProceedings(client, params, {
+          generateBrief: async ({ dossier }) => ({
             proceedingApiId: dossier.apiId,
             question: params.question,
             language: params.language,
@@ -269,12 +270,12 @@ test("ask supports mode='simple' additively and rejects unknown mode values", as
             },
             qualification: null,
           }),
-          async () => {
+          generateSummary: async () => {
             throw new Error(
               "detailed answer summary must not run in simple mode",
             );
           },
-          async ({ sections }) => {
+          generateSimple: async ({ sections }) => {
             const firstId = sections[0]?.claims[0]?.id;
             return firstId
               ? {
@@ -291,7 +292,7 @@ test("ask supports mode='simple' additively and rejects unknown mode values", as
                 }
               : null;
           },
-        );
+        });
       },
     },
   );

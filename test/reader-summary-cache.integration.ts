@@ -687,6 +687,23 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
     await runWith(providerV1);
     assert.equal(afterHeal, beforeHeal + 1);
     assert.equal(calls, afterHeal);
+
+    // 13. simpleSnapshotFingerprint normalizes long (>120-char) titles to match generateSimpleSummary.
+    const longTitle = `Gesetz zur umfassenden Neuordnung der Stromnetzentgelte ${"und weiterer energiewirtschaftlicher Vorschriften ".repeat(4)}`;
+    const longProceedings: SimpleSummaryProceedingRecord[] = [
+      { ...baseProceedings[0]!, title: longTitle },
+    ];
+    await runWith(providerV1, { proceedings: longProceedings });
+    const longKey = summaryCacheKey({
+      kind: "simple",
+      question,
+      language: "en",
+      snapshot: simpleSnapshotFingerprint([d1], longProceedings, baseSections),
+      providerIdentity: "simple-summary-v1",
+    });
+    assert.ok(
+      await prisma.readerSummary.findUnique({ where: { key: longKey } }),
+    );
   } finally {
     await prisma.$disconnect();
   }

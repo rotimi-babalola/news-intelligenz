@@ -157,6 +157,12 @@ type GenerateSimpleSummaryFn = (
 
 type SummaryMode = "simple" | "detailed" | "none";
 
+type AnswerProceedingsDeps = {
+  generateBrief?: GenerateBrief;
+  generateSummary?: GenerateAnswerSummaryFn;
+  generateSimple?: GenerateSimpleSummaryFn;
+};
+
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per
 // match; results keep the input order.
@@ -172,23 +178,26 @@ export async function answerProceedings(
     language,
     dossiers,
     matched,
-    includeSummary = true,
-    summaryMode,
+    summaryMode = "detailed",
   }: {
     question: string;
     language: BriefLanguage;
     dossiers: Dossier[];
     matched: number;
-    includeSummary?: boolean;
     summaryMode?: SummaryMode;
   },
-  generateBrief: GenerateBrief = (request) =>
-    generateProceedingBrief(client, request),
-  generateSummary: GenerateAnswerSummaryFn = (request) =>
-    generateAnswerSummary(client, request),
-  generateSimple: GenerateSimpleSummaryFn = (request) =>
-    generateSimpleSummary(client, request),
+  deps: AnswerProceedingsDeps = {},
 ): Promise<ReaderGroupedAnswer> {
+  const generateBrief =
+    deps.generateBrief ??
+    ((request) => generateProceedingBrief(client, request));
+  const generateSummary =
+    deps.generateSummary ??
+    ((request) => generateAnswerSummary(client, request));
+  const generateSimple =
+    deps.generateSimple ??
+    ((request) => generateSimpleSummary(client, request));
+
   const sections = await mapConcurrent<Dossier, GeneratedSection>(
     dossiers,
     BRIEF_CONCURRENCY,
@@ -213,9 +222,7 @@ export async function answerProceedings(
   );
   const base = groupedAnswer(language, sectionInputs, matched);
 
-  const resolvedMode: SummaryMode =
-    summaryMode ?? (includeSummary ? "detailed" : "none");
-  if (resolvedMode === "none" || !shouldSummarizeAnswer(base.sections)) {
+  if (summaryMode === "none" || !shouldSummarizeAnswer(base.sections)) {
     return base;
   }
 
@@ -223,7 +230,7 @@ export async function answerProceedings(
     base.sections,
   );
 
-  if (resolvedMode === "simple") {
+  if (summaryMode === "simple") {
     let generatedSimple: GeneratedSimpleSummary | null = null;
     try {
       generatedSimple = await generateSimple({

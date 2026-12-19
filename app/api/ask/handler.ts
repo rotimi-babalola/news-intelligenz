@@ -62,11 +62,16 @@ export async function handleAskPost(
       (issue) =>
         issue.path[0] === "proceedingApiIds" && issue.code === "too_big",
     );
+    const invalidMode = parsed.error.issues.some(
+      (issue) => issue.path[0] === "mode",
+    );
     return failure(
       "invalid_request",
       tooMany
         ? `Choose at most ${MULTI_PROCEEDING_LIMIT} proceedings.`
-        : "Enter a question of up to 1,000 characters.",
+        : invalidMode
+          ? "Mode must be 'simple' or 'detailed'."
+          : "Enter a question of up to 1,000 characters.",
       400,
     );
   }

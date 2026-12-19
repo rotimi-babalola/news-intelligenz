@@ -13,6 +13,7 @@ import {
   simpleSnapshotFingerprint,
   validateSimpleSummaryResponse,
 } from "../src/dip/explain/simple-summary.js";
+import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { RateLimitedError } from "../src/jobs/index.js";
 import { answerProceedings } from "../src/reader/ask.js";
 import { makeDossier } from "./dossier-fixture.js";
@@ -444,29 +445,31 @@ test("answerProceedings in simple mode skips Section 02 answer summary, resolves
       matched: 1,
       summaryMode: "simple",
     },
-    async () => makeBrief("339848"),
-    async () => {
-      answerSummaryCalled = true;
-      return null;
-    },
-    async () => {
-      simpleSummaryCalled = true;
-      return {
-        lead: {
-          text: "Regulators proposed reorganising electricity grid charges from 2029.",
-          claimIds: ["c1"],
-        },
-        points: [
-          {
-            text: "Households would keep basic and usage prices.",
-            claimIds: ["c3"],
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSummary: async () => {
+        answerSummaryCalled = true;
+        return null;
+      },
+      generateSimple: async () => {
+        simpleSummaryCalled = true;
+        return {
+          lead: {
+            text: "Regulators proposed reorganising electricity grid charges from 2029.",
+            claimIds: ["c1"],
           },
-          {
-            text: "The inquiry asks how household bills are affected.",
-            claimIds: ["c2"],
-          },
-        ],
-      };
+          points: [
+            {
+              text: "Households would keep basic and usage prices.",
+              claimIds: ["c3"],
+            },
+            {
+              text: "The inquiry asks how household bills are affected.",
+              claimIds: ["c2"],
+            },
+          ],
+        };
+      },
     },
   );
 
@@ -513,31 +516,32 @@ test("answerProceedings in simple mode falls back deterministically on failure a
       matched: 2,
       summaryMode: "simple",
     },
-    async ({ dossier }) => {
-      if (dossier.apiId === "2") throw new RateLimitedError("busy", 1000);
-      return makeBrief("1", {
-        answerConfidence: "partial",
-        missing: ["2027 budget amount"],
-        claims: {
-          answer: [
-            pageClaim(
-              "The draft bill simplifies building permit rules.",
-              "9001",
-              1,
-              "101",
-            ),
-          ],
-          matter: [],
-          stage: [],
-          steps: [],
-          documents: [],
-          unresolved: [],
-        },
-      });
-    },
-    async () => null,
-    async () => {
-      throw new Error("simple summary provider offline");
+    {
+      generateBrief: async ({ dossier }) => {
+        if (dossier.apiId === "2") throw new RateLimitedError("busy", 1000);
+        return makeBrief("1", {
+          answerConfidence: "partial",
+          missing: ["2027 budget amount"],
+          claims: {
+            answer: [
+              pageClaim(
+                "The draft bill simplifies building permit rules.",
+                "9001",
+                1,
+                "101",
+              ),
+            ],
+            matter: [],
+            stage: [],
+            steps: [],
+            documents: [],
+            unresolved: [],
+          },
+        });
+      },
+      generateSimple: async () => {
+        throw new Error("simple summary provider offline");
+      },
     },
   );
 
@@ -569,29 +573,225 @@ test("answerProceedings in simple mode skips synthesis completely when every sec
       matched: 2,
       summaryMode: "simple",
     },
-    async ({ dossier }) => {
-      if (dossier.apiId === "2") throw new Error("provider failure");
-      return makeBrief("1", {
-        answerConfidence: "abstain",
-        claims: {
-          answer: [],
-          matter: [],
-          stage: [],
-          steps: [],
-          documents: [],
-          unresolved: [],
-        },
-        missing: [],
-        qualification: "The stored evidence does not answer this question.",
-      });
-    },
-    async () => null,
-    async () => {
-      simpleCalled = true;
-      return null;
+    {
+      generateBrief: async ({ dossier }) => {
+        if (dossier.apiId === "2") throw new Error("provider failure");
+        return makeBrief("1", {
+          answerConfidence: "abstain",
+          claims: {
+            answer: [],
+            matter: [],
+            stage: [],
+            steps: [],
+            documents: [],
+            unresolved: [],
+          },
+          missing: [],
+          qualification: "The stored evidence does not answer this question.",
+        });
+      },
+      generateSimple: async () => {
+        simpleCalled = true;
+        return null;
+      },
     },
   );
 
   assert.equal(simpleCalled, false);
   assert.equal(answer.simpleSummary, undefined);
+});
+
+test("simpleSnapshotFingerprint matches generateSimpleSummary cache key even with >120-char titles and >8 claims", async () => {
+  const dossier = makeDossier("339848");
+  const longTitle = `Gesetz zur umfassenden Neuordnung der Stromnetzentgelte ${"und weiterer energiewirtschaftlicher Vorschriften ".repeat(4)}`;
+  assert.ok(longTitle.length > 120);
+  const proceedings = sampleProceedings({ title: longTitle });
+  const claims = Array.from({ length: 10 }, (_, index) => ({
+    id: `c${index + 1}`,
+    category: index < 2 ? ("direct" as const) : ("context" as const),
+    text: `Verified finding ${index + 1}.`,
+    citationUrl: `/source/document/291709?page=${index + 1}&step=701888`,
+    citationLabel: `Minor interpellation, p. ${index + 1}`,
+  }));
+  const sections: AnswerSummarySectionRecord[] = [
+    {
+      proceedingApiId: "339848",
+      reason: "answered",
+      missing: [],
+      claims,
+    },
+  ];
+  const question = "How will electricity grid charges change?";
+  const { client, rows } = makeMemorySummaryClient();
+  const provider = makeSimpleProvider("simple-long-title", async () => ({
+    lead: { text: "Direct lead.", claimIds: ["c1"] },
+    points: [{ text: "Key finding.", claimIds: ["c2"] }],
+  }));
+
+  const generated = await generateSimpleSummary(
+    client,
+    { question, language: "en", dossiers: [dossier], proceedings, sections },
+    provider,
+  );
+  assert.ok(generated);
+
+  const expectedKey = summaryCacheKey({
+    kind: "simple",
+    question,
+    language: "en",
+    snapshot: simpleSnapshotFingerprint([dossier], proceedings, sections),
+    providerIdentity: "simple-long-title",
+  });
+  assert.ok(rows.has(expectedKey));
+});
+
+test("answerProceedings in simple mode resolves grounded statusNote citations and covers deterministic status-line edge cases", async () => {
+  const dossier = makeDossier("339848", {
+    type: "Kleine Anfrage",
+    deliberationState: "Beantwortet",
+  });
+  const grounded = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [dossier],
+      matched: 1,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async () => makeBrief("339848"),
+      generateSimple: async () => ({
+        lead: { text: "Direct answer.", claimIds: ["c1"] },
+        points: [{ text: "Key point.", claimIds: ["c2"] }],
+        statusNote: {
+          text: "Answered inquiry about a regulator draft.",
+          claimIds: ["c1", "c999"],
+        },
+      }),
+    },
+  );
+  assert.equal(
+    grounded.simpleSummary?.statusLine,
+    "Answered inquiry about a regulator draft.",
+  );
+  assert.equal(grounded.simpleSummary?.statusCitations?.length, 1);
+
+  const typeAndDateOnly = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [
+        makeDossier("339849", {
+          type: "Gesetzentwurf",
+          deliberationState: null,
+          lastActivity: "2026-10-14",
+        }),
+      ],
+      matched: 1,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async () => makeBrief("339849"),
+      generateSimple: async () => null,
+    },
+  );
+  assert.match(typeAndDateOnly.simpleSummary?.statusLine ?? "", /Bill/);
+  assert.match(typeAndDateOnly.simpleSummary?.statusLine ?? "", /2026/);
+  assert.match(
+    typeAndDateOnly.simpleSummary?.statusLine ?? "",
+    /no deliberation stage recorded yet/i,
+  );
+
+  const singleUnknown = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [
+        makeDossier("339850", {
+          type: null,
+          deliberationState: null,
+          lastActivity: null,
+        }),
+      ],
+      matched: 1,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async () => makeBrief("339850"),
+      generateSimple: async () => null,
+    },
+  );
+  assert.match(
+    singleUnknown.simpleSummary?.statusLine ?? "",
+    /No deliberation stage is recorded/i,
+  );
+
+  const manyStages = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [
+        makeDossier("1", { deliberationState: "Stage A" }),
+        makeDossier("2", { deliberationState: "Stage B" }),
+        makeDossier("3", { deliberationState: "Stage C" }),
+        makeDossier("4", { deliberationState: "Stage D" }),
+      ],
+      matched: 4,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async ({ dossier }) => makeBrief(dossier.apiId),
+      generateSimple: async () => null,
+    },
+  );
+  assert.match(
+    manyStages.simpleSummary?.statusLine ?? "",
+    /Stage A, Stage B, Stage C \(\+1\)/,
+  );
+
+  const manyTypes = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [
+        makeDossier("1", { type: "Gesetzentwurf", deliberationState: null }),
+        makeDossier("2", { type: "Antrag", deliberationState: null }),
+      ],
+      matched: 2,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async ({ dossier }) => makeBrief(dossier.apiId),
+      generateSimple: async () => null,
+    },
+  );
+  assert.match(manyTypes.simpleSummary?.statusLine ?? "", /Covers 2/);
+  assert.match(manyTypes.simpleSummary?.statusLine ?? "", /Bill, Motion/);
+
+  const manyUnknown = await answerProceedings(
+    unusedClient,
+    {
+      question: "How will grid charges change?",
+      language: "en",
+      dossiers: [
+        makeDossier("1", { type: null, deliberationState: null }),
+        makeDossier("2", { type: null, deliberationState: null }),
+      ],
+      matched: 2,
+      summaryMode: "simple",
+    },
+    {
+      generateBrief: async ({ dossier }) => makeBrief(dossier.apiId),
+      generateSimple: async () => null,
+    },
+  );
+  assert.match(
+    manyUnknown.simpleSummary?.statusLine ?? "",
+    /Status across 2 parliamentary proceedings: no deliberation stage/i,
+  );
 });

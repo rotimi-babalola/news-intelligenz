@@ -10,10 +10,9 @@ import type { ReaderCitation } from "./answer";
 import {
   buildAnswerSummaryCatalog,
   collectCitedSources,
-  collectRoundRobinClaims,
+  collectFallbackSummaryPoints,
   deriveAnswerGap,
-  NON_ANSWER_REASONS,
-  resolveCitations,
+  resolveValidatedSummaryStatements,
   shouldSummarizeAnswer,
   type ReaderAnswerGap,
   type ReaderCitedSource,
@@ -52,6 +51,11 @@ function uniqueNonEmpty(values: readonly (string | null)[]): string[] {
     result.push(trimmed);
   }
   return result;
+}
+
+function formatLimitedList(items: readonly string[], max: number): string {
+  if (items.length <= max) return items.join(", ");
+  return `${items.slice(0, max).join(", ")} (+${items.length - max})`;
 }
 
 // Builds compact localized proceeding metadata records for the simple summary
@@ -94,6 +98,9 @@ function buildDeterministicStatusLine(
     if (stage) {
       return format(copy.statusSingleStage, { stage });
     }
+    if (type && date) {
+      return format(copy.statusSingleTypeNoStageDate, { type, date });
+    }
     if (type) {
       return format(copy.statusSingleTypeNoStage, { type });
     }
@@ -106,7 +113,7 @@ function buildDeterministicStatusLine(
   if (stages.length) {
     return format(copy.statusManyStages, {
       count: sections.length,
-      stages: stages.slice(0, MAX_LISTED_STATUS_VALUES).join(", "),
+      stages: formatLimitedList(stages, MAX_LISTED_STATUS_VALUES),
     });
   }
 
@@ -116,7 +123,7 @@ function buildDeterministicStatusLine(
   if (types.length) {
     return format(copy.statusManyTypes, {
       count: sections.length,
-      types: types.slice(0, MAX_LISTED_STATUS_VALUES).join(", "),
+      types: formatLimitedList(types, MAX_LISTED_STATUS_VALUES),
     });
   }
 
@@ -128,27 +135,10 @@ function fallbackSimpleSummary(
   sources: ReaderCitedSource[],
 ): ReaderSimpleSummary {
   const { sections, status, language } = answer;
-  const active = sections.filter(
-    (section) => !NON_ANSWER_REASONS.has(section.reason),
-  );
-  const primary = active.map((section) => section.answer.shortAnswer ?? []);
-  let points = collectRoundRobinClaims(
-    primary,
+  const points = collectFallbackSummaryPoints(
+    sections,
     SIMPLE_SUMMARY_FALLBACK_MAX_POINTS,
   );
-
-  if (!points.length) {
-    const fallbackPools = active.map((section) => [
-      ...(section.answer.context ?? []),
-      ...(section.answer.timeline ?? []),
-      ...(section.answer.unresolved ?? []),
-    ]);
-    points = collectRoundRobinClaims(
-      fallbackPools,
-      SIMPLE_SUMMARY_FALLBACK_MAX_POINTS,
-    );
-  }
-
   const gap = deriveAnswerGap(sections, status, language);
   return {
     lead: plural(
@@ -186,39 +176,22 @@ function assembleSimpleSummary(
     return fallbackSimpleSummary(answer, sources);
   }
 
-  const leadCitations = resolveCitations(
-    validated.lead.claimIds,
-    citationsById,
-  );
-
-  const points: ReaderSimpleSummaryPoint[] = [];
-  for (const point of validated.points) {
-    const citations = resolveCitations(point.claimIds, citationsById);
-    if (!citations.length) continue;
-    points.push({ text: point.text, citations });
-  }
-
-  if (!leadCitations.length || !points.length) {
+  const resolved = resolveValidatedSummaryStatements(validated, citationsById);
+  if (!resolved) {
     return fallbackSimpleSummary(answer, sources);
   }
 
-  const statusCitations = validated.statusNote
-    ? resolveCitations(validated.statusNote.claimIds, citationsById)
-    : [];
-  const hasGroundedStatus = Boolean(
-    validated.statusNote && statusCitations.length,
-  );
-  const statusLine = hasGroundedStatus
-    ? validated.statusNote!.text
-    : buildDeterministicStatusLine(sections, language);
-
+  const statusLine =
+    resolved.statusLine ?? buildDeterministicStatusLine(sections, language);
   const gap = deriveAnswerGap(sections, status, language);
   return {
-    lead: validated.lead.text,
-    leadCitations,
-    points,
+    lead: resolved.lead,
+    leadCitations: resolved.leadCitations,
+    points: resolved.points,
     statusLine,
-    ...(hasGroundedStatus ? { statusCitations } : {}),
+    ...(resolved.statusCitations
+      ? { statusCitations: resolved.statusCitations }
+      : {}),
     sources,
     recordCount: sections.length,
     ...(gap ? { gap } : {}),

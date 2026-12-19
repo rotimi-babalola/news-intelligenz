@@ -1,28 +1,24 @@
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
-  MAX_BRIEF_QUESTION_LENGTH,
   SIMPLE_SUMMARY_MAX_POINTS,
-  SIMPLE_SUMMARY_MAX_STATUS_LENGTH,
   SUMMARY_MAX_LEAD_LENGTH,
-  SUMMARY_MAX_POINT_LENGTH,
   SUMMARY_MAX_TOPIC_LENGTH,
 } from "../constants";
+import { answerSnapshotFingerprint } from "./answer-summary";
 import {
-  answerSnapshotFingerprint,
   boundSectionsForPrompt,
   buildAnswerPromptSections,
-  validateSummaryStatement,
+  runClaimSummary,
+  validateClaimSummaryInternal,
   type AnswerSummarySectionRecord,
   type GeneratedAnswerStatement,
-} from "./answer-summary";
+} from "./claim-summary";
 import { shortenOfficialTitle } from "./proceedings-summary";
 import {
   chatCompletionsProvider,
-  emptyUsage,
   type ExplainerProvider,
   type SimpleSummaryPromptProceeding,
 } from "./provider";
-import { loadOrCreateReaderSummary, summaryCacheKey } from "./summary-cache";
 import type { BriefLanguage, Dossier } from "./types";
 
 export type GeneratedSimpleSummary = {
@@ -45,73 +41,11 @@ function validateSimpleSummaryInternal(
   raw: unknown,
   allowedClaimIds: readonly string[],
 ): { summary: GeneratedSimpleSummary; complete: boolean } | null {
-  if (!raw || typeof raw !== "object") return null;
-  const record = raw as {
-    lead?: unknown;
-    points?: unknown;
-    statusNote?: unknown;
-  };
-  if (!Array.isArray(record.points)) return null;
-
-  const allowed = new Set(allowedClaimIds);
-  const lead = validateSummaryStatement(
-    record.lead,
-    allowed,
-    SUMMARY_MAX_LEAD_LENGTH,
-  );
-
-  const seenText = new Set<string>(lead ? [lead.text.toLowerCase()] : []);
-  const points: GeneratedAnswerStatement[] = [];
-  for (const entry of record.points) {
-    const validated = validateSummaryStatement(
-      entry,
-      allowed,
-      SUMMARY_MAX_POINT_LENGTH,
-    );
-    if (!validated) continue;
-    const key = validated.text.toLowerCase();
-    if (seenText.has(key)) continue;
-    seenText.add(key);
-    points.push(validated);
-    if (points.length >= SIMPLE_SUMMARY_MAX_POINTS) break;
-  }
-
-  const candidateStatus = validateSummaryStatement(
-    record.statusNote,
-    allowed,
-    SIMPLE_SUMMARY_MAX_STATUS_LENGTH,
-  );
-  const statusNote =
-    candidateStatus && !seenText.has(candidateStatus.text.toLowerCase())
-      ? candidateStatus
-      : undefined;
-
-  if (lead) {
-    if (!points.length) return null;
-    return {
-      summary: {
-        lead,
-        points,
-        ...(statusNote ? { statusNote } : {}),
-      },
-      complete: true,
-    };
-  }
-
-  // Salvage from surviving cited points when the lead lacked valid claim IDs,
-  // marking incomplete so salvaged outputs are never persisted in cache.
-  if (points.length >= 2) {
-    const [promoted, ...rest] = points;
-    return {
-      summary: {
-        lead: promoted!,
-        points: rest,
-        ...(statusNote ? { statusNote } : {}),
-      },
-      complete: false,
-    };
-  }
-  return null;
+  return validateClaimSummaryInternal(raw, allowedClaimIds, {
+    maxPoints: SIMPLE_SUMMARY_MAX_POINTS,
+    leadMaxLength: SUMMARY_MAX_LEAD_LENGTH,
+    includeStatusNote: true,
+  });
 }
 
 // Validates model or cached simple summary output strictly against supplied
@@ -138,16 +72,18 @@ function buildSimplePromptProceedings(
 }
 
 // Deterministic snapshot covering underlying dossier/step/document versions,
-// localized proceeding metadata, and verified brief claims so any source,
-// metadata, or brief change invalidates the cached simple summary.
+// normalized compact proceeding metadata, and bounded verified brief claims so
+// callers and generateSimpleSummary always derive the exact same cache key.
 export function simpleSnapshotFingerprint(
   dossiers: readonly Dossier[],
   proceedings: readonly SimpleSummaryProceedingRecord[],
   sections: readonly AnswerSummarySectionRecord[],
 ) {
+  const compactProceedings = buildSimplePromptProceedings(proceedings);
+  const boundedSections = boundSectionsForPrompt(sections);
   return [
-    answerSnapshotFingerprint(dossiers, sections),
-    proceedings.map((item) => [
+    answerSnapshotFingerprint(dossiers, boundedSections),
+    compactProceedings.map((item) => [
       item.proceedingApiId,
       item.title,
       item.type,
@@ -161,79 +97,35 @@ export function simpleSnapshotFingerprint(
 // unified plain-language summary strictly from already-verified brief claims
 // and compact localized proceeding metadata. Never caches fallbacks, salvaged
 // outputs, or mixed answers containing transient section failures.
-export async function generateSimpleSummary(
+export function generateSimpleSummary(
   prisma: PrismaClient,
   { question, language, dossiers, proceedings, sections }: SimpleSummaryRequest,
   provider: ExplainerProvider = chatCompletionsProvider(),
 ): Promise<GeneratedSimpleSummary | null> {
-  if (!dossiers.length || !sections.length) return null;
-  if (!question.trim() || question.length > MAX_BRIEF_QUESTION_LENGTH)
-    return null;
-  if (language !== "en" && language !== "de") return null;
-
-  const boundedSections = boundSectionsForPrompt(sections);
-  const allowedIds = boundedSections.flatMap((section) =>
-    section.claims.map((claim) => claim.id),
-  );
-  if (!allowedIds.length) return null;
-
   const compactProceedings = buildSimplePromptProceedings(proceedings);
-  const hasTransientFailure = boundedSections.some(
-    (section) => section.transientFailure,
-  );
-  const key = summaryCacheKey({
+  return runClaimSummary<GeneratedSimpleSummary>(prisma, {
     kind: "simple",
+    event: "simple_summary",
+    errorLabel: "Simple summary generation failed",
     question,
     language,
-    snapshot: simpleSnapshotFingerprint(
-      dossiers,
-      compactProceedings,
-      boundedSections,
-    ),
+    dossiers,
+    sections,
+    provider,
     providerIdentity: provider.simpleSummaryIdentity ?? provider.identity,
-  });
-
-  return loadOrCreateReaderSummary<GeneratedSimpleSummary>(prisma, {
-    key,
-    kind: "simple",
-    language,
-    parseCached: (raw) => {
-      const parsed = validateSimpleSummaryInternal(raw, allowedIds);
-      return parsed && parsed.complete ? parsed.summary : null;
-    },
-    generate: async () => {
-      if (!provider.summarizeSimple) return null;
-      const startedAt = Date.now();
-      try {
-        const raw = await provider.summarizeSimple({
-          question: question.trim(),
-          language,
-          proceedings: compactProceedings,
-          sections: buildAnswerPromptSections(boundedSections),
-        });
-        const validated = validateSimpleSummaryInternal(raw, allowedIds);
-        if (!validated) return null;
-        const cacheable = validated.complete && !hasTransientFailure;
-        const usage = provider.usage?.() ?? emptyUsage();
-        console.info(
-          JSON.stringify({
-            event: "simple_summary",
-            sections: boundedSections.length,
-            points: validated.summary.points.length,
-            hasStatusNote: Boolean(validated.summary.statusNote),
-            complete: validated.complete,
-            cacheable,
-            language,
-            questionHash: key.slice(0, 12),
-            durationMs: Date.now() - startedAt,
-            ...usage,
-          }),
-        );
-        return { value: validated.summary, cacheable };
-      } catch (cause) {
-        console.error("Simple summary generation failed", cause);
-        return null;
-      }
-    },
+    buildSnapshot: (boundedSections) =>
+      simpleSnapshotFingerprint(dossiers, compactProceedings, boundedSections),
+    validate: validateSimpleSummaryInternal,
+    canCallProvider: Boolean(provider.summarizeSimple),
+    callProvider: (boundedSections) =>
+      provider.summarizeSimple!({
+        question: question.trim(),
+        language,
+        proceedings: compactProceedings,
+        sections: buildAnswerPromptSections(boundedSections),
+      }),
+    extraLogFields: (summary) => ({
+      hasStatusNote: Boolean(summary.statusNote),
+    }),
   });
 }

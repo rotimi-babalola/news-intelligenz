@@ -213,6 +213,7 @@
       "statusSingleTypeStage": "Aktueller Stand: {type}, {stage}.",
       "statusSingleStageDate": "Aktueller Stand: {stage} (letzte Aktivität: {date}).",
       "statusSingleStage": "Aktueller Stand: {stage}.",
+      "statusSingleTypeNoStageDate": "Aktueller Stand: {type} (noch kein Beratungsstand dokumentiert; letzte Aktivität: {date}).",
       "statusSingleTypeNoStage": "Aktueller Stand: {type} (noch kein Beratungsstand dokumentiert).",
       "statusSingleUnknown": "Aktueller Stand: In den verfügbaren Parlamentsdatensätzen ist kein Beratungsstand dokumentiert.",
       "statusManyStages": "Stand über {count} parlamentarische Vorgänge: {stages}.",
