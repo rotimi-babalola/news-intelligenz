@@ -152,6 +152,14 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
       .locator('[role="status"][aria-busy="true"]'),
   ).toContainText("Preparing your answer");
 
+  await page.goto("/ask/fixtures/multi?state=retrying");
+  await expect(page.getByRole("group", { name: "Reading mode" })).toBeVisible();
+  await expect(
+    page
+      .locator("#answer-section")
+      .locator('[role="status"][aria-busy="true"]'),
+  ).toContainText("Trying again…");
+
   await page.goto("/ask/fixtures/multi?state=failed");
   await expect(
     page.locator("#answer-section").locator('[role="alert"]'),
@@ -159,6 +167,24 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
   await expect(
     page.locator("#answer-section").getByRole("link", { name: "Dig deeper" }),
   ).toHaveAttribute("href", "/ask/fixtures/multi?m=detailed&state=failed");
+
+  // Matched proceedings that all abstain render outcome cards directly while
+  // keeping the reading-mode switcher accessible so Detailed mode stays reachable.
+  await page.goto("/ask/fixtures/supported?state=abstain-matched");
+  const matchedAbstainSwitcher = page.getByRole("group", {
+    name: "Reading mode",
+  });
+  await expect(matchedAbstainSwitcher).toBeVisible();
+  await expect(
+    page.locator("#answer-section").getByRole("heading", {
+      name: "The stored evidence cannot answer this question",
+    }),
+  ).toBeVisible();
+  await matchedAbstainSwitcher.getByRole("link", { name: "Detailed" }).click();
+  await expect(page).toHaveURL(
+    /\/ask\/fixtures\/supported\?m=detailed&state=abstain-matched$/,
+  );
+  await expect(page.locator("#proceeding-section")).toBeVisible();
 
   await page.goto("/ask/fixtures/supported?state=abstain");
   await expect(page.getByRole("group", { name: "Reading mode" })).toHaveCount(

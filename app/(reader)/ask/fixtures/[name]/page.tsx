@@ -49,6 +49,7 @@ const states = [
   "retrying",
   "failed",
   "abstain",
+  "abstain-matched",
 ] as const;
 type FixtureState = (typeof states)[number];
 
@@ -77,17 +78,43 @@ export default async function FixturePage({
   if (!fixture) notFound();
 
   const messages = catalog[fixture.language].ask;
-  const baseAnswer = groupedAnswer(
-    fixture.language,
-    fixture.sections,
-    fixture.matched,
-  );
-  const answer =
-    mode === "simple"
-      ? withSimpleSummary(baseAnswer, fixture.simpleSummary ?? null)
-      : withAnswerSummary(baseAnswer, fixture.answerSummary ?? null);
   const loading = state === "loading";
   const abstain = state === "abstain";
+  const abstainMatched = state === "abstain-matched";
+  const sections = abstainMatched
+    ? fixture.sections.map((section) => ({
+        proceeding: section.proceeding,
+        reason: "abstain" as const,
+        brief: {
+          proceedingApiId: section.proceeding.apiId,
+          question: fixture.question,
+          language: fixture.language,
+          answerConfidence: "abstain" as const,
+          retrievalRelevance: 0.5,
+          claims: {
+            answer: [],
+            matter: [],
+            stage: [],
+            steps: [],
+            documents: [],
+            unresolved: [],
+          },
+          missing: [],
+          qualification: null,
+        },
+      }))
+    : fixture.sections;
+  const baseAnswer = groupedAnswer(fixture.language, sections, fixture.matched);
+  const answer =
+    mode === "simple"
+      ? withSimpleSummary(
+          baseAnswer,
+          abstainMatched ? null : (fixture.simpleSummary ?? null),
+        )
+      : withAnswerSummary(
+          baseAnswer,
+          abstainMatched ? null : (fixture.answerSummary ?? null),
+        );
   const fixtureHref = (nextMode: AskReadingMode) => {
     const search = new URLSearchParams();
     if (nextMode === "detailed") search.set("m", "detailed");
@@ -118,6 +145,43 @@ export default async function FixturePage({
     sourceContext,
   );
   const decoratedAnswer = decorateGroupedAnswer(answer, sourceContext);
+  const emptyAbstainAnswer = groupedAnswer(fixture.language, [], 0);
+  const isSimple = mode === "simple";
+
+  const answerSlot =
+    state === "pending" || state === "retrying" ? (
+      isSimple ? (
+        <SimpleAnswerPending
+          messages={messages}
+          retrying={state === "retrying"}
+        />
+      ) : (
+        <AnswerPending messages={messages} retrying={state === "retrying"} />
+      )
+    ) : state === "failed" ? (
+      isSimple ? (
+        <SimpleAnswerFailed
+          messages={messages}
+          retryHref={copyHref}
+          detailedHref={detailedHref}
+        />
+      ) : (
+        <AnswerFailed messages={messages} retryHref={copyHref} />
+      )
+    ) : isSimple ? (
+      <SimpleAnswerView
+        answer={abstain ? emptyAbstainAnswer : decoratedAnswer}
+        messages={messages}
+        detailedHref={detailedHref}
+        retryHref={abstain ? undefined : copyHref}
+      />
+    ) : (
+      <AnswerView
+        answer={abstain ? emptyAbstainAnswer : decoratedAnswer}
+        messages={messages}
+        retryHref={abstain ? undefined : copyHref}
+      />
+    );
 
   return (
     <AskView
@@ -149,75 +213,29 @@ export default async function FixturePage({
               messages={messages}
             />
           )}
-          {mode === "simple" ? (
-            state === "pending" ? (
-              <SimpleAnswerPending messages={messages} />
-            ) : state === "retrying" ? (
-              <SimpleAnswerPending messages={messages} retrying />
-            ) : state === "failed" ? (
-              <SimpleAnswerFailed
-                messages={messages}
-                retryHref={copyHref}
-                detailedHref={detailedHref}
-              />
-            ) : abstain ? (
-              <SimpleAnswerView
-                answer={groupedAnswer(fixture.language, [], 0)}
-                messages={messages}
-                detailedHref={detailedHref}
-              />
-            ) : (
-              <SimpleAnswerView
-                answer={decoratedAnswer}
-                messages={messages}
-                detailedHref={detailedHref}
-                retryHref={copyHref}
-              />
-            )
-          ) : (
-            <>
-              {abstain ? null : (
-                <DossierSection
-                  items={dossiers}
-                  summary={
-                    state === "summary-pending" ? (
-                      <ProceedingsSummaryPending
-                        count={dossiers.length}
-                        language={fixture.language}
-                        messages={messages}
-                      />
-                    ) : (
-                      <ProceedingsSummaryView
-                        summary={proceedingsSummary}
-                        language={fixture.language}
-                        messages={messages}
-                      />
-                    )
-                  }
-                  language={fixture.language}
-                  messages={messages}
-                />
-              )}
-              {state === "pending" ? (
-                <AnswerPending messages={messages} />
-              ) : state === "retrying" ? (
-                <AnswerPending messages={messages} retrying />
-              ) : state === "failed" ? (
-                <AnswerFailed messages={messages} retryHref={copyHref} />
-              ) : abstain ? (
-                <AnswerView
-                  answer={groupedAnswer(fixture.language, [], 0)}
-                  messages={messages}
-                />
-              ) : (
-                <AnswerView
-                  answer={decoratedAnswer}
-                  messages={messages}
-                  retryHref={copyHref}
-                />
-              )}
-            </>
-          )}
+          {!isSimple && !abstain ? (
+            <DossierSection
+              items={dossiers}
+              summary={
+                state === "summary-pending" ? (
+                  <ProceedingsSummaryPending
+                    count={dossiers.length}
+                    language={fixture.language}
+                    messages={messages}
+                  />
+                ) : (
+                  <ProceedingsSummaryView
+                    summary={proceedingsSummary}
+                    language={fixture.language}
+                    messages={messages}
+                  />
+                )
+              }
+              language={fixture.language}
+              messages={messages}
+            />
+          ) : null}
+          {answerSlot}
           <FollowUp
             key={`${fixture.language}:${fixture.question}`}
             language={fixture.language}
