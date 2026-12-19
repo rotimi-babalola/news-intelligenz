@@ -155,7 +155,7 @@ type GenerateSimpleSummaryFn = (
   request: SimpleSummaryRequest,
 ) => Promise<GeneratedSimpleSummary | null>;
 
-export type SummaryMode = "simple" | "detailed" | "none";
+type SummaryMode = "simple" | "detailed" | "none";
 
 // "Show all" can match every dossier in the search window. Briefs are paid
 // provider calls, so run a few at a time instead of opening one call per

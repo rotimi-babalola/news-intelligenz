@@ -1,7 +1,6 @@
 import { SIMPLE_SUMMARY_FALLBACK_MAX_POINTS } from "../dip/constants";
 import {
   validateSimpleSummaryResponse,
-  type AnswerConfidence,
   type BriefLanguage,
   type GeneratedSimpleSummary,
   type SimpleSummaryProceedingRecord,
@@ -125,11 +124,10 @@ function buildDeterministicStatusLine(
 }
 
 function fallbackSimpleSummary(
-  sections: readonly ReaderSection[],
-  status: AnswerConfidence,
-  language: BriefLanguage,
+  answer: ReaderGroupedAnswer,
   sources: ReaderCitedSource[],
 ): ReaderSimpleSummary {
+  const { sections, status, language } = answer;
   const active = sections.filter(
     (section) => !NON_ANSWER_REASONS.has(section.reason),
   );
@@ -169,15 +167,14 @@ function fallbackSimpleSummary(
 
 function assembleSimpleSummary(
   generated: GeneratedSimpleSummary | null,
-  sections: readonly ReaderSection[],
-  status: AnswerConfidence,
-  language: BriefLanguage,
+  answer: ReaderGroupedAnswer,
   sources: ReaderCitedSource[],
   existingCitationsById?: ReadonlyMap<string, ReaderCitation>,
 ): ReaderSimpleSummary | undefined {
+  const { sections, status, language } = answer;
   if (!shouldSummarizeAnswer(sections)) return undefined;
   if (!generated) {
-    return fallbackSimpleSummary(sections, status, language, sources);
+    return fallbackSimpleSummary(answer, sources);
   }
 
   const citationsById =
@@ -186,7 +183,7 @@ function assembleSimpleSummary(
     ...citationsById.keys(),
   ]);
   if (!validated) {
-    return fallbackSimpleSummary(sections, status, language, sources);
+    return fallbackSimpleSummary(answer, sources);
   }
 
   const leadCitations = resolveCitations(
@@ -202,7 +199,7 @@ function assembleSimpleSummary(
   }
 
   if (!leadCitations.length || !points.length) {
-    return fallbackSimpleSummary(sections, status, language, sources);
+    return fallbackSimpleSummary(answer, sources);
   }
 
   const statusCitations = validated.statusNote
@@ -238,9 +235,7 @@ export function withSimpleSummary(
   const citedSources = collectCitedSources(answer.sections);
   const simpleSummary = assembleSimpleSummary(
     generated,
-    answer.sections,
-    answer.status,
-    answer.language,
+    answer,
     citedSources,
     citationsById,
   );

@@ -550,7 +550,7 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
     assert.equal(calls, 3);
     assert.equal(otherQuestion?.lead.text, "Simple lead #3");
 
-    // 5. Underlying proceeding version change invalidates cache.
+    // 5. Underlying proceeding, step, and document evidence version changes invalidate cache.
     const bumpedDossier = makeDossier("339848", { proceedingVersionNo: 9 });
     const afterRecordBump = await runWith(providerV1, {
       dossiers: [bumpedDossier],
@@ -558,12 +558,32 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
     assert.equal(calls, 4);
     assert.equal(afterRecordBump?.lead.text, "Simple lead #4");
 
+    const bumpedStepDossier = makeDossier("339848", {
+      steps: [{ ...d1.steps[0]!, versionNo: d1.steps[0]!.versionNo + 1 }],
+    });
+    const afterStepBump = await runWith(providerV1, {
+      dossiers: [bumpedStepDossier],
+    });
+    assert.equal(calls, 5);
+    assert.equal(afterStepBump?.lead.text, "Simple lead #5");
+
+    const bumpedDocDossier = makeDossier("339848", {
+      evidence: [
+        { ...d1.evidence[0]!, versionNo: d1.evidence[0]!.versionNo + 1 },
+      ],
+    });
+    const afterDocBump = await runWith(providerV1, {
+      dossiers: [bumpedDocDossier],
+    });
+    assert.equal(calls, 6);
+    assert.equal(afterDocBump?.lead.text, "Simple lead #6");
+
     // 6. Localized proceeding metadata change invalidates cache.
     const afterMetaBump = await runWith(providerV1, {
       proceedings: [{ ...baseProceedings[0]!, deliberationState: "Concluded" }],
     });
-    assert.equal(calls, 5);
-    assert.equal(afterMetaBump?.lead.text, "Simple lead #5");
+    assert.equal(calls, 7);
+    assert.equal(afterMetaBump?.lead.text, "Simple lead #7");
 
     // 7. Underlying brief claim change invalidates cache.
     const updatedSections: AnswerSummarySectionRecord[] = [
@@ -581,8 +601,8 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
     const afterBriefBump = await runWith(providerV1, {
       sections: updatedSections,
     });
-    assert.equal(calls, 6);
-    assert.equal(afterBriefBump?.lead.text, "Simple lead #6");
+    assert.equal(calls, 8);
+    assert.equal(afterBriefBump?.lead.text, "Simple lead #8");
 
     // 8. Provider / prompt identity change invalidates cache.
     const providerV2 = makeProvider({
@@ -590,8 +610,10 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
       summarizeSimple: providerV1.summarizeSimple,
     });
     const afterProviderBump = await runWith(providerV2);
-    assert.equal(calls, 7);
-    assert.equal(afterProviderBump?.lead.text, "Simple lead #7");
+    assert.equal(calls, 9);
+    assert.equal(afterProviderBump?.lead.text, "Simple lead #9");
+
+    const expectedCachedCount = 9;
 
     // 9. Provider failure returns null and does NOT cache.
     const failingProvider = makeProvider({
@@ -603,29 +625,51 @@ test("simple summary cache hits, invalidates on proceeding/record/brief/language
     assert.equal(await runWith(failingProvider), null);
     assert.equal(
       await prisma.readerSummary.count({ where: { kind: "simple" } }),
-      7,
+      expectedCachedCount,
     );
 
-    // 10. Mixed answer with a transient failed section returns output without caching.
-    const mixedSections: AnswerSummarySectionRecord[] = [
-      ...baseSections,
-      {
-        proceedingApiId: "340178",
-        reason: "provider_busy",
-        missing: [],
-        transientFailure: true,
-        claims: [],
-      },
-    ];
-    const mixedResult = await runWith(providerV1, { sections: mixedSections });
-    assert.ok(mixedResult);
-    assert.equal(calls, 8);
+    // 10. Salvaged output (uncited lead promoted from 2+ valid points) returns output without caching.
+    const salvageProvider = makeProvider({
+      identity: "simple-summary-salvage",
+      summarizeSimple: async () => ({
+        lead: { text: "Uncited lead", claimIds: ["bogus"] },
+        points: [
+          { text: "Promoted lead finding.", claimIds: ["c1"] },
+          { text: "Second verified finding.", claimIds: ["c2"] },
+        ],
+      }),
+    });
+    const salvaged = await runWith(salvageProvider);
+    assert.equal(salvaged?.lead.text, "Promoted lead finding.");
     assert.equal(
       await prisma.readerSummary.count({ where: { kind: "simple" } }),
-      7,
+      expectedCachedCount,
     );
 
-    // 11. Corrupt cached row is regenerated and healed via upsert update.
+    // 11. Mixed answers with transient failures (provider_busy and generation_failed) never cache.
+    for (const reason of ["provider_busy", "generation_failed"] as const) {
+      const mixedSections: AnswerSummarySectionRecord[] = [
+        ...baseSections,
+        {
+          proceedingApiId: "340178",
+          reason,
+          missing: [],
+          transientFailure: true,
+          claims: [],
+        },
+      ];
+      const mixedResult = await runWith(providerV1, {
+        sections: mixedSections,
+      });
+      assert.ok(mixedResult);
+    }
+    assert.equal(calls, 11);
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "simple" } }),
+      expectedCachedCount,
+    );
+
+    // 12. Corrupt cached row is regenerated and healed via upsert update.
     const baseKey = summaryCacheKey({
       kind: "simple",
       question,
