@@ -99,12 +99,15 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px 20px;
-  margin-top: 18px;
   padding: 14px 18px;
   border: 1px solid var(--ka-hairline);
   border-radius: 10px;
   background: var(--ka-ask-note);
   color: var(--ka-ink);
+}
+
+.summaryGapNote {
+  margin-top: 18px;
 }
 
 .gapCopy {

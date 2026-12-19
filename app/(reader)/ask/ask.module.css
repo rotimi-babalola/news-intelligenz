@@ -123,6 +123,53 @@
   color: var(--ka-on-dark);
 }
 
+.modeBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 24px;
+}
+
+.modeGroup {
+  display: inline-flex;
+  background: var(--ka-surface);
+}
+
+.modePill {
+  padding: 0 16px;
+  font-size: 13px;
+  letter-spacing: normal;
+  touch-action: manipulation;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modePill:hover {
+  color: var(--ka-ink);
+}
+
+.modePill[aria-current="true"]:hover {
+  color: var(--ka-on-dark);
+}
+
+.modePill:focus-visible {
+  outline: 2px solid var(--ka-focus);
+  outline-offset: 2px;
+}
+
+.skeletonModePill {
+  width: 158px;
+  height: 42px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modePill {
+    transition: none;
+  }
+}
+
 .main {
   flex: 1 0 auto;
   padding-bottom: 56px;

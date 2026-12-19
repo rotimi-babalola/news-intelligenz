@@ -100,6 +100,32 @@ function asFixture(name: string, value: unknown): AskFixture {
   return candidate as AskFixture;
 }
 
+export function toAbstainedFixtureSections(
+  fixture: AskFixture,
+): ReaderSectionInput[] {
+  return fixture.sections.map((section) => ({
+    proceeding: section.proceeding,
+    reason: "abstain" as const,
+    brief: {
+      proceedingApiId: section.proceeding.apiId,
+      question: fixture.question,
+      language: fixture.language,
+      answerConfidence: "abstain" as const,
+      retrievalRelevance: 0.5,
+      claims: {
+        answer: [],
+        matter: [],
+        stage: [],
+        steps: [],
+        documents: [],
+        unresolved: [],
+      },
+      missing: [],
+      qualification: null,
+    },
+  }));
+}
+
 export const fixtures: Record<string, AskFixture> = {
   long: asFixture("long", long),
   missing: asFixture("missing", missing),

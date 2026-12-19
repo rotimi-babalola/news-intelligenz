@@ -30,10 +30,8 @@ export function AskLoadingSkeleton({
       >
         <p className={shell.srOnly}>{messages.loading.status}</p>
 
-        <div className={simpleStyles.modeBar} aria-hidden="true">
-          <div
-            className={`${styles.skeletonLine} ${simpleStyles.skeletonModePill}`}
-          />
+        <div className={shell.modeBar} aria-hidden="true">
+          <div className={`${styles.skeletonLine} ${shell.skeletonModePill}`} />
         </div>
 
         <section
@@ -113,10 +111,8 @@ export function AskLoadingSkeleton({
     >
       <p className={shell.srOnly}>{messages.loading.status}</p>
 
-      <div className={simpleStyles.modeBar} aria-hidden="true">
-        <div
-          className={`${styles.skeletonLine} ${simpleStyles.skeletonModePill}`}
-        />
+      <div className={shell.modeBar} aria-hidden="true">
+        <div className={`${styles.skeletonLine} ${shell.skeletonModePill}`} />
       </div>
 
       <section className={styles.section} aria-hidden="true">

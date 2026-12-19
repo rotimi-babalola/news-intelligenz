@@ -8,8 +8,9 @@ import {
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
 import { ArrowUpRight } from "../../_components/icons";
 import { AnswerSections } from "./answer-sections";
-import { disambiguateLabels } from "./answer-summary";
+import { AnswerGapNote, SourceChipList } from "./answer-summary";
 import shell from "./ask.module.css";
+import readingStyles from "./ask-reading.module.css";
 import styles from "./simple-answer.module.css";
 
 type SimpleAnswerPendingProps = {
@@ -34,8 +35,8 @@ export function SimpleAnswerPending({
             ? messages.simple.retryingBody
             : messages.simple.pendingBody}
         </p>
-        <div className={styles.progress} aria-hidden="true">
-          <span className={styles.progressBar} />
+        <div className={readingStyles.progress} aria-hidden="true">
+          <span className={readingStyles.progressBar} />
         </div>
       </div>
     </section>
@@ -76,7 +77,7 @@ export function SimpleAnswerFailed({
 type SimpleAnswerViewProps = {
   answer: ReaderGroupedAnswer;
   messages: AskMessages;
-  detailedHref: string;
+  detailedHref?: string;
   retryHref?: string;
 };
 
@@ -118,7 +119,6 @@ export function SimpleAnswerView({
   }
 
   const summary = answer.simpleSummary;
-  const labeledSources = disambiguateLabels(summary.sources);
 
   return (
     <section
@@ -149,18 +149,11 @@ export function SimpleAnswerView({
         </div>
 
         {summary.gap ? (
-          <div className={styles.gapNote} role="note">
-            <div className={styles.gapCopy}>
-              <p className={styles.gapLabel}>{messages.answer.gap.label}</p>
-              <p className={styles.gapText}>{summary.gap.note}</p>
-            </div>
-            {summary.gap.canRetry && retryHref ? (
-              <Link className={styles.gapRetry} href={retryHref}>
-                <span>{messages.retry}</span>
-                <ArrowUpRight className={shell.icon} />
-              </Link>
-            ) : null}
-          </div>
+          <AnswerGapNote
+            gap={summary.gap}
+            messages={messages}
+            retryHref={retryHref}
+          />
         ) : null}
       </div>
 
@@ -178,32 +171,20 @@ export function SimpleAnswerView({
           </span>
         </div>
 
-        {labeledSources.length ? (
-          <ul className={styles.sourcesList}>
-            {labeledSources.map((source) => (
-              <li key={source.url} className={styles.sourceItem}>
-                <a
-                  className={styles.sourceChip}
-                  href={source.url}
-                  aria-label={`${messages.answer.sourceLabel}: ${source.displayLabel}`}
-                >
-                  <span className={styles.chipLabel} lang={source.lang}>
-                    {source.displayLabel}
-                  </span>
-                  <ArrowUpRight className={shell.icon} />
-                </a>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <SourceChipList
+          sources={summary.sources}
+          sourceLabel={messages.answer.sourceLabel}
+        />
 
-        <div className={styles.ctaRow}>
-          <p className={styles.ctaHint}>{messages.simple.digDeeperHint}</p>
-          <Link className={styles.digDeeper} href={detailedHref}>
-            <span>{messages.simple.digDeeper}</span>
-            <ArrowUpRight className={shell.icon} />
-          </Link>
-        </div>
+        {detailedHref ? (
+          <div className={styles.ctaRow}>
+            <p className={styles.ctaHint}>{messages.simple.digDeeperHint}</p>
+            <Link className={styles.digDeeper} href={detailedHref}>
+              <span>{messages.simple.digDeeper}</span>
+              <ArrowUpRight className={shell.icon} />
+            </Link>
+          </div>
+        ) : null}
       </div>
     </section>
   );

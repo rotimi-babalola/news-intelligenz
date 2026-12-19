@@ -5,14 +5,13 @@ import type { Dossier } from "../../../src/dip/explain/types";
 import { answerProceedings } from "../../../src/reader/ask";
 import {
   decorateGroupedAnswer,
-  type AskReadingMode,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
 import { AnswerFailed } from "./answer-failed";
 import { AnswerView } from "./answer-view";
 import { SimpleAnswerFailed, SimpleAnswerView } from "./simple-answer";
 
-type AnswerSectionProps = {
+type AnswerSectionBaseProps = {
   question: string;
   language: Locale;
   dossiers: Dossier[];
@@ -20,24 +19,28 @@ type AnswerSectionProps = {
   messages: AskMessages;
   retryHref: string;
   sourceContext?: SourceLinkContext;
-  mode?: AskReadingMode;
-  detailedHref?: string;
 };
+
+type AnswerSectionProps = AnswerSectionBaseProps &
+  ({ mode: "simple"; detailedHref: string } | { mode?: "detailed" });
 
 // The slow half of the page. It runs inside Suspense so the record (or mode
 // switcher) has already flushed to the reader while briefs generate. Shares the
 // process-scoped pool with Section 01's streamed summary boundary.
-export async function AnswerSection({
-  question,
-  language,
-  dossiers,
-  matched,
-  messages,
-  retryHref,
-  sourceContext,
-  mode = "detailed",
-  detailedHref,
-}: AnswerSectionProps): Promise<ReactNode> {
+export async function AnswerSection(
+  props: AnswerSectionProps,
+): Promise<ReactNode> {
+  const {
+    question,
+    language,
+    dossiers,
+    matched,
+    messages,
+    retryHref,
+    sourceContext,
+  } = props;
+  const summaryMode = props.mode === "simple" ? "simple" : "detailed";
+
   try {
     const prisma = sharedDatabase();
     const answer = await answerProceedings(prisma, {
@@ -45,15 +48,15 @@ export async function AnswerSection({
       language,
       dossiers,
       matched,
-      summaryMode: mode,
+      summaryMode,
     });
     const decorated = decorateGroupedAnswer(answer, sourceContext);
-    if (mode === "simple") {
+    if (props.mode === "simple") {
       return (
         <SimpleAnswerView
           answer={decorated}
           messages={messages}
-          detailedHref={detailedHref ?? retryHref}
+          detailedHref={props.detailedHref}
           retryHref={retryHref}
         />
       );
@@ -67,12 +70,12 @@ export async function AnswerSection({
     );
   } catch (cause) {
     console.error("Answer generation failed", cause);
-    if (mode === "simple") {
+    if (props.mode === "simple") {
       return (
         <SimpleAnswerFailed
           messages={messages}
           retryHref={retryHref}
-          detailedHref={detailedHref ?? retryHref}
+          detailedHref={props.detailedHref}
         />
       );
     }

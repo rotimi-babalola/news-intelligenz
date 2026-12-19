@@ -7,6 +7,7 @@ import type { ProceedingTimeline } from "../src/dip/proceedings/timeline.js";
 import type { DossierViewItem } from "../src/reader/dossier.js";
 import type { ReaderGroupedAnswer } from "../src/reader/grouped.js";
 import {
+  buildAskHref,
   buildSourceLanguageHrefs,
   decorateDossierView,
   decorateGroupedAnswer,
@@ -362,6 +363,28 @@ test("source return context round-trips m=detailed cleanly, omits m for simple/u
   assert.equal(
     decoratedSimple.simpleSummary?.sources[0]?.url,
     "/source/document/291709?page=1&step=701888&l=en&q=Grid+charges%3F",
+  );
+});
+
+test("buildAskHref omits m for Simple mode and encodes Detailed, retry, all, and repeated p params", () => {
+  assert.equal(
+    buildAskHref({
+      question: "Grid charges?",
+      language: "en",
+      mode: "simple",
+    }),
+    "/ask?q=Grid+charges%3F&l=en",
+  );
+  assert.equal(
+    buildAskHref({
+      question: "Grid charges?",
+      language: "de",
+      mode: "detailed",
+      retry: true,
+      all: true,
+      proceedingApiIds: ["339848", "340178"],
+    }),
+    "/ask?q=Grid+charges%3F&l=de&m=detailed&r=1&a=1&p=339848&p=340178",
   );
 });
 

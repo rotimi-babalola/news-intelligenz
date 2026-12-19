@@ -26,6 +26,7 @@ import {
   type AskSelection,
 } from "../../../src/reader/selection";
 import {
+  buildAskHref,
   parseAskReadingMode,
   type AskReadingMode,
 } from "../../../src/reader/source-context";
@@ -117,14 +118,15 @@ export default async function AskPage({
     pins = ids,
     everything = all,
     nextMode: AskReadingMode = mode,
-  ) => {
-    const query = new URLSearchParams({ q: question, l: next });
-    if (nextMode === "detailed") query.set("m", "detailed");
-    if (retry) query.set("r", "1");
-    if (everything) query.set("a", "1");
-    for (const id of pins) query.append("p", id);
-    return `/ask?${query.toString()}`;
-  };
+  ) =>
+    buildAskHref({
+      question,
+      language: next,
+      mode: nextMode,
+      retry,
+      all: everything,
+      proceedingApiIds: pins,
+    });
   const languageHrefs = { en: href("en"), de: href("de") };
   const retryHref = href(language, true);
   const copyHref = href(language);

@@ -150,9 +150,44 @@ function decorateAnswerSummary(
   };
 }
 
+export function buildAskHref({
+  question,
+  language,
+  mode,
+  all,
+  proceedingApiIds,
+  retry,
+}: {
+  question: string;
+  language: Locale;
+  mode?: AskReadingMode;
+  all?: boolean;
+  proceedingApiIds?: readonly string[];
+  retry?: boolean;
+}): string {
+  const params = new URLSearchParams({ q: question, l: language });
+  if (mode === "detailed") params.set("m", "detailed");
+  if (retry) params.set("r", "1");
+  if (all) params.set("a", "1");
+  for (const id of proceedingApiIds ?? []) params.append("p", id);
+  return `/ask?${params.toString()}`;
+}
+
+function sameSourceUrls(
+  a: readonly { url: string }[],
+  b: readonly { url: string }[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]?.url !== b[i]?.url) return false;
+  }
+  return true;
+}
+
 function decorateSimpleSummary(
   summary: ReaderSimpleSummary,
   context: SourceLinkContext,
+  decoratedSources?: ReaderSimpleSummary["sources"],
 ): ReaderSimpleSummary {
   return {
     ...summary,
@@ -166,7 +201,7 @@ function decorateSimpleSummary(
     ...(summary.statusCitations
       ? { statusCitations: decorateCitations(summary.statusCitations, context) }
       : {}),
-    sources: decorateCitations(summary.sources, context),
+    sources: decoratedSources ?? decorateCitations(summary.sources, context),
   };
 }
 
@@ -175,6 +210,17 @@ export function decorateGroupedAnswer(
   context?: SourceLinkContext,
 ): ReaderGroupedAnswer {
   if (!context) return answer;
+  const decoratedCitedSources = answer.citedSources
+    ? decorateCitations(answer.citedSources, context)
+    : undefined;
+  const sharedSimpleSources =
+    decoratedCitedSources &&
+    answer.citedSources &&
+    answer.simpleSummary &&
+    (answer.simpleSummary.sources === answer.citedSources ||
+      sameSourceUrls(answer.simpleSummary.sources, answer.citedSources))
+      ? decoratedCitedSources
+      : undefined;
   return {
     ...answer,
     sections: answer.sections.map((section) => ({
@@ -196,16 +242,15 @@ export function decorateGroupedAnswer(
       ? { summary: decorateAnswerSummary(answer.summary, context) }
       : {}),
     ...(answer.simpleSummary
-      ? { simpleSummary: decorateSimpleSummary(answer.simpleSummary, context) }
-      : {}),
-    ...(answer.citedSources
       ? {
-          citedSources: answer.citedSources.map((source) => ({
-            ...source,
-            url: decorateSourceHref(source.url, context),
-          })),
+          simpleSummary: decorateSimpleSummary(
+            answer.simpleSummary,
+            context,
+            sharedSimpleSources,
+          ),
         }
       : {}),
+    ...(decoratedCitedSources ? { citedSources: decoratedCitedSources } : {}),
   };
 }
 
@@ -279,11 +324,6 @@ export function parseSourceReturnContext(query: SourceQueryParams): {
     };
   }
 
-  const backParams = new URLSearchParams({ q: question, l: language });
-  if (mode === "detailed") backParams.set("m", "detailed");
-  if (all) backParams.set("a", "1");
-  for (const id of proceedingApiIds) backParams.append("p", id);
-
   return {
     language,
     context: {
@@ -293,6 +333,15 @@ export function parseSourceReturnContext(query: SourceQueryParams): {
       ...(all ? { all: true } : {}),
       ...(mode ? { mode } : {}),
     },
-    back: { kind: "answer", href: `/ask?${backParams.toString()}` },
+    back: {
+      kind: "answer",
+      href: buildAskHref({
+        question,
+        language,
+        mode,
+        all,
+        proceedingApiIds,
+      }),
+    },
   };
 }

@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { AskMessages } from "../../../../../src/i18n";
 import { messages as catalog } from "../../../../../src/i18n";
 import { withAnswerSummary } from "../../../../../src/reader/answer-summary";
 import { inferLanguage } from "../../../../../src/reader/language";
-import { groupedAnswer } from "../../../../../src/reader/grouped";
+import {
+  groupedAnswer,
+  type ReaderGroupedAnswer,
+} from "../../../../../src/reader/grouped";
 import { fallbackProceedingsSummaryFromViews } from "../../../../../src/reader/proceedings-summary";
 import { withSimpleSummary } from "../../../../../src/reader/simple-summary";
 import {
+  buildAskHref,
   decorateDossierView,
   decorateGroupedAnswer,
   decorateProceedingsSummary,
@@ -57,6 +62,52 @@ function isState(value: string | undefined): value is FixtureState {
   return value !== undefined && states.includes(value as FixtureState);
 }
 
+function renderFixtureAnswerSlot({
+  state,
+  isSimple,
+  answer,
+  messages,
+  retryHref,
+  detailedHref,
+}: {
+  state: FixtureState | undefined;
+  isSimple: boolean;
+  answer: ReaderGroupedAnswer;
+  messages: AskMessages;
+  retryHref?: string;
+  detailedHref: string;
+}) {
+  if (state === "pending" || state === "retrying") {
+    const retrying = state === "retrying";
+    return isSimple ? (
+      <SimpleAnswerPending messages={messages} retrying={retrying} />
+    ) : (
+      <AnswerPending messages={messages} retrying={retrying} />
+    );
+  }
+  if (state === "failed") {
+    return isSimple ? (
+      <SimpleAnswerFailed
+        messages={messages}
+        retryHref={retryHref ?? detailedHref}
+        detailedHref={detailedHref}
+      />
+    ) : (
+      <AnswerFailed messages={messages} retryHref={retryHref ?? detailedHref} />
+    );
+  }
+  return isSimple ? (
+    <SimpleAnswerView
+      answer={answer}
+      messages={messages}
+      detailedHref={detailedHref}
+      retryHref={retryHref}
+    />
+  ) : (
+    <AnswerView answer={answer} messages={messages} retryHref={retryHref} />
+  );
+}
+
 export default async function FixturePage({
   params,
   searchParams,
@@ -73,7 +124,7 @@ export default async function FixturePage({
   const state = isState(requested) ? requested : undefined;
   const mode = parseAskReadingMode(query.m);
   // Loading the frozen JSON is deferred until a fixture is actually requested.
-  const { fixtures } = await import("../fixtures");
+  const { fixtures, toAbstainedFixtureSections } = await import("../fixtures");
   const fixture = fixtures[name];
   if (!fixture) notFound();
 
@@ -82,27 +133,7 @@ export default async function FixturePage({
   const abstain = state === "abstain";
   const abstainMatched = state === "abstain-matched";
   const sections = abstainMatched
-    ? fixture.sections.map((section) => ({
-        proceeding: section.proceeding,
-        reason: "abstain" as const,
-        brief: {
-          proceedingApiId: section.proceeding.apiId,
-          question: fixture.question,
-          language: fixture.language,
-          answerConfidence: "abstain" as const,
-          retrievalRelevance: 0.5,
-          claims: {
-            answer: [],
-            matter: [],
-            stage: [],
-            steps: [],
-            documents: [],
-            unresolved: [],
-          },
-          missing: [],
-          qualification: null,
-        },
-      }))
+    ? toAbstainedFixtureSections(fixture)
     : fixture.sections;
   const baseAnswer = groupedAnswer(fixture.language, sections, fixture.matched);
   const answer =
@@ -124,12 +155,11 @@ export default async function FixturePage({
   };
   const simpleHref = fixtureHref("simple");
   const detailedHref = fixtureHref("detailed");
-  const copyParams = new URLSearchParams({
-    q: fixture.question,
-    l: fixture.language,
+  const copyHref = buildAskHref({
+    question: fixture.question,
+    language: fixture.language,
+    mode,
   });
-  if (mode === "detailed") copyParams.set("m", "detailed");
-  const copyHref = `/ask?${copyParams.toString()}`;
   const sourceContext: SourceLinkContext = {
     language: fixture.language,
     question: fixture.question,
@@ -145,43 +175,15 @@ export default async function FixturePage({
     sourceContext,
   );
   const decoratedAnswer = decorateGroupedAnswer(answer, sourceContext);
-  const emptyAbstainAnswer = groupedAnswer(fixture.language, [], 0);
   const isSimple = mode === "simple";
-
-  const answerSlot =
-    state === "pending" || state === "retrying" ? (
-      isSimple ? (
-        <SimpleAnswerPending
-          messages={messages}
-          retrying={state === "retrying"}
-        />
-      ) : (
-        <AnswerPending messages={messages} retrying={state === "retrying"} />
-      )
-    ) : state === "failed" ? (
-      isSimple ? (
-        <SimpleAnswerFailed
-          messages={messages}
-          retryHref={copyHref}
-          detailedHref={detailedHref}
-        />
-      ) : (
-        <AnswerFailed messages={messages} retryHref={copyHref} />
-      )
-    ) : isSimple ? (
-      <SimpleAnswerView
-        answer={abstain ? emptyAbstainAnswer : decoratedAnswer}
-        messages={messages}
-        detailedHref={detailedHref}
-        retryHref={abstain ? undefined : copyHref}
-      />
-    ) : (
-      <AnswerView
-        answer={abstain ? emptyAbstainAnswer : decoratedAnswer}
-        messages={messages}
-        retryHref={abstain ? undefined : copyHref}
-      />
-    );
+  const answerSlot = renderFixtureAnswerSlot({
+    state,
+    isSimple,
+    answer: abstain ? groupedAnswer(fixture.language, [], 0) : decoratedAnswer,
+    messages,
+    retryHref: abstain ? undefined : copyHref,
+    detailedHref,
+  });
 
   return (
     <AskView

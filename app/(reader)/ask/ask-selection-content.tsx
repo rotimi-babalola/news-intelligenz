@@ -157,11 +157,8 @@ export async function AskSelectionContent({
     ...(all ? { all: true } : {}),
     ...(mode === "detailed" ? { mode: "detailed" } : {}),
   };
-  const dossiers = selection.dossiers.map((dossier) =>
-    decorateDossierView(toDossierView(dossier, language), sourceContext),
-  );
-  const shown = dossiers.length;
-  const pinnedIds = dossiers.map((item) => item.apiId);
+  const shown = selection.dossiers.length;
+  const pinnedIds = selection.dossiers.map((item) => item.apiId);
   const followUp = (
     <FollowUp
       key={`${language}:${question}:${pinnedIds.join(",")}`}
@@ -177,11 +174,7 @@ export async function AskSelectionContent({
     return (
       <>
         {mode === "simple" ? (
-          <SimpleAnswerView
-            answer={emptyAnswer}
-            messages={messages}
-            detailedHref={detailedHref}
-          />
+          <SimpleAnswerView answer={emptyAnswer} messages={messages} />
         ) : (
           <AnswerView answer={emptyAnswer} messages={messages} />
         )}
@@ -225,6 +218,9 @@ export async function AskSelectionContent({
     );
   }
 
+  const dossiers = selection.dossiers.map((dossier) =>
+    decorateDossierView(toDossierView(dossier, language), sourceContext),
+  );
   const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${pinnedIds.join(",")}`;
 
   return (

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { AskMessages } from "../../../src/i18n";
 import type { AskReadingMode } from "../../../src/reader/source-context";
-import styles from "./simple-answer.module.css";
+import styles from "./ask.module.css";
 
 type ModeSwitcherProps = {
   mode: AskReadingMode;
@@ -21,19 +21,19 @@ export function ModeSwitcher({
   return (
     <div className={styles.modeBar}>
       <div
-        className={styles.modeGroup}
+        className={`${styles.pillGroup} ${styles.modeGroup}`}
         role="group"
         aria-label={messages.mode.label}
       >
         <Link
-          className={styles.modePill}
+          className={`${styles.pill} ${styles.modePill}`}
           href={simpleHref}
           aria-current={mode === "simple" ? "true" : undefined}
         >
           {messages.mode.simple}
         </Link>
         <Link
-          className={styles.modePill}
+          className={`${styles.pill} ${styles.modePill}`}
           href={detailedHref}
           aria-current={mode === "detailed" ? "true" : undefined}
         >
