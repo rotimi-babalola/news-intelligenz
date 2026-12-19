@@ -70,6 +70,11 @@
       "copied": "Link kopiert",
       "failed": "Der Link konnte nicht kopiert werden"
     },
+    "mode": {
+      "label": "Lesemodus",
+      "simple": "Einfach",
+      "detailed": "Ausführlich"
+    },
     "record": {
       "section": "01 / DER VORGANG",
       "sectionMany": "01 / DIE VORGÄNGE",
@@ -205,6 +210,21 @@
       }
     },
     "simple": {
+      "heading": "Verständliche Antwort",
+      "pendingHeading": "Ihre Antwort wird vorbereitet",
+      "pendingBody": "Die gespeicherten Parlamentsunterlagen werden geprüft und verständlich zusammengefasst.",
+      "retryingHeading": "Erneuter Versuch…",
+      "retryingBody": "Aus den gespeicherten Parlamentsunterlagen wird eine neue verständliche Antwort erstellt.",
+      "failedHeading": "Die Antwort konnte nicht erstellt werden",
+      "failedBody": "Die passenden Parlamentsunterlagen sind weiterhin verfügbar. Versuchen Sie es erneut oder wechseln Sie in die ausführliche Ansicht.",
+      "statusLabel": "Stand im Parlament",
+      "sourcesHeading": "Quellen",
+      "basedOnRecords": {
+        "one": "Basierend auf 1 Parlamentsdatensatz",
+        "other": "Basierend auf {count} Parlamentsdatensätzen"
+      },
+      "digDeeper": "Mehr Details ansehen",
+      "digDeeperHint": "Passende Vorgänge und Belege zu jeder Aussage ansehen",
       "fallbackLead": {
         "one": "Wichtigste geprüfte Angaben aus dem passenden Parlamentsdatensatz:",
         "other": "Wichtigste geprüfte Angaben aus den {count} passenden Parlamentsdatensätzen:"

@@ -39,6 +39,24 @@ export type ReaderAnswerSummary = {
 
 export type ReaderCitedSource = ReaderCitation;
 
+export function disambiguateLabels<T extends { label: string; url: string }>(
+  items: readonly T[],
+): (T & { displayLabel: string })[] {
+  const totals = new Map<string, number>();
+  for (const item of items) {
+    totals.set(item.label, (totals.get(item.label) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    if ((totals.get(item.label) ?? 0) <= 1) {
+      return { ...item, displayLabel: item.label };
+    }
+    const occurrence = (seen.get(item.label) ?? 0) + 1;
+    seen.set(item.label, occurrence);
+    return { ...item, displayLabel: `${item.label} (${occurrence})` };
+  });
+}
+
 const NON_ANSWER_REASONS = new Set<SectionReason>([
   "abstain",
   "generation_failed",

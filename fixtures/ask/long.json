@@ -195,6 +195,26 @@
       }
     ]
   },
+  "simpleSummary": {
+    "lead": {
+      "text": "This bill lowers Germany's electricity tax to the European minimum rate for 2027, rather than setting a 2029 reorganization of electricity grid charges.",
+      "claimIds": ["c3"]
+    },
+    "points": [
+      {
+        "text": "Electricity tax is reduced to the European minimum rate for 2027 to provide relief on electricity bills.",
+        "claimIds": ["c3"]
+      },
+      {
+        "text": "Energy suppliers are required to pass the 2027 electricity tax cut on transparently to consumers.",
+        "claimIds": ["c4"]
+      }
+    ],
+    "statusNote": {
+      "text": "This bill passed third reading in the Bundestag on 27 November 2026.",
+      "claimIds": ["c2"]
+    }
+  },
   "sections": [
     {
       "proceeding": {

@@ -2,31 +2,15 @@ import Link from "next/link";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import { plural } from "../../../src/i18n";
 import type { ReaderCitation } from "../../../src/reader/answer";
-import type {
-  ReaderAnswerSummary,
-  ReaderCitedSource,
+import {
+  disambiguateLabels,
+  type ReaderAnswerGap,
+  type ReaderAnswerSummary,
+  type ReaderCitedSource,
 } from "../../../src/reader/answer-summary";
 import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
 import styles from "./answer-summary.module.css";
-
-function disambiguateLabels<T extends { label: string; url: string }>(
-  items: readonly T[],
-): (T & { displayLabel: string })[] {
-  const totals = new Map<string, number>();
-  for (const item of items) {
-    totals.set(item.label, (totals.get(item.label) ?? 0) + 1);
-  }
-  const seen = new Map<string, number>();
-  return items.map((item) => {
-    if ((totals.get(item.label) ?? 0) <= 1) {
-      return { ...item, displayLabel: item.label };
-    }
-    const occurrence = (seen.get(item.label) ?? 0) + 1;
-    seen.set(item.label, occurrence);
-    return { ...item, displayLabel: `${item.label} (${occurrence})` };
-  });
-}
 
 function CitationChips({
   citations,
@@ -53,6 +37,65 @@ function CitationChips({
         </a>
       ))}
     </div>
+  );
+}
+
+export function AnswerGapNote({
+  gap,
+  messages,
+  retryHref,
+  className,
+}: {
+  gap: ReaderAnswerGap;
+  messages: AskMessages;
+  retryHref?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={className ? `${styles.gapNote} ${className}` : styles.gapNote}
+      role="note"
+    >
+      <div className={styles.gapCopy}>
+        <p className={styles.gapLabel}>{messages.answer.gap.label}</p>
+        <p className={styles.gapText}>{gap.note}</p>
+      </div>
+      {gap.canRetry && retryHref ? (
+        <Link className={styles.gapRetry} href={retryHref}>
+          <span>{messages.retry}</span>
+          <ArrowUpRight className={shell.icon} />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+export function SourceChipList({
+  sources,
+  sourceLabel,
+}: {
+  sources: readonly ReaderCitedSource[];
+  sourceLabel: string;
+}) {
+  if (!sources.length) return null;
+  const labeled = disambiguateLabels(sources);
+  return (
+    <ul className={styles.sourcesList}>
+      {labeled.map((source) => (
+        <li key={source.url} className={styles.sourceListItem}>
+          <a
+            className={styles.sourceChip}
+            href={source.url}
+            aria-label={`${sourceLabel}: ${source.displayLabel}`}
+          >
+            <span className={styles.chipLabel} lang={source.lang}>
+              {source.displayLabel}
+            </span>
+            <ArrowUpRight className={shell.icon} />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -97,18 +140,12 @@ export function AnswerSummaryView({
       ) : null}
 
       {summary.gap ? (
-        <div className={styles.gapNote} role="note">
-          <div className={styles.gapCopy}>
-            <p className={styles.gapLabel}>{messages.answer.gap.label}</p>
-            <p className={styles.gapText}>{summary.gap.note}</p>
-          </div>
-          {summary.gap.canRetry && retryHref ? (
-            <Link className={styles.gapRetry} href={retryHref}>
-              <span>{messages.retry}</span>
-              <ArrowUpRight className={shell.icon} />
-            </Link>
-          ) : null}
-        </div>
+        <AnswerGapNote
+          gap={summary.gap}
+          messages={messages}
+          retryHref={retryHref}
+          className={styles.summaryGapNote}
+        />
       ) : null}
     </div>
   );
@@ -128,7 +165,6 @@ export function CitedSourcesStrip({
   messages,
 }: CitedSourcesStripProps) {
   if (!sources.length) return null;
-  const labeled = disambiguateLabels(sources);
   return (
     <div className={styles.sourcesStrip}>
       <div className={styles.sourcesHeader}>
@@ -139,22 +175,10 @@ export function CitedSourcesStrip({
           {plural(language, sources.length, messages.answer.citedSourcesCount)}
         </span>
       </div>
-      <ul className={styles.sourcesList}>
-        {labeled.map((source) => (
-          <li key={source.url} className={styles.sourceListItem}>
-            <a
-              className={styles.sourceChip}
-              href={source.url}
-              aria-label={`${messages.answer.sourceLabel}: ${source.displayLabel}`}
-            >
-              <span className={styles.chipLabel} lang={source.lang}>
-                {source.displayLabel}
-              </span>
-              <ArrowUpRight className={shell.icon} />
-            </a>
-          </li>
-        ))}
-      </ul>
+      <SourceChipList
+        sources={sources}
+        sourceLabel={messages.answer.sourceLabel}
+      />
     </div>
   );
 }

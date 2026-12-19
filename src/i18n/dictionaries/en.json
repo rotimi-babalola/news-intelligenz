@@ -70,6 +70,11 @@
       "copied": "Link copied",
       "failed": "Could not copy the link"
     },
+    "mode": {
+      "label": "Reading mode",
+      "simple": "Simple",
+      "detailed": "Detailed"
+    },
     "record": {
       "section": "01 / THE PROCEEDING",
       "sectionMany": "01 / THE PROCEEDINGS",
@@ -205,6 +210,21 @@
       }
     },
     "simple": {
+      "heading": "Plain-language answer",
+      "pendingHeading": "Preparing your answer",
+      "pendingBody": "Checking the stored parliamentary records and putting together a plain-language summary.",
+      "retryingHeading": "Trying again…",
+      "retryingBody": "Generating a new plain-language answer from the stored parliamentary records.",
+      "failedHeading": "The answer could not be generated",
+      "failedBody": "The matched parliamentary records are still available. Try again or switch to Detailed mode to inspect them.",
+      "statusLabel": "Where things stand",
+      "sourcesHeading": "Sources",
+      "basedOnRecords": {
+        "one": "Based on 1 parliamentary record",
+        "other": "Based on {count} parliamentary records"
+      },
+      "digDeeper": "Dig deeper",
+      "digDeeperHint": "View matched proceedings and claim-by-claim citations",
       "fallbackLead": {
         "one": "Key verified findings from the matched parliamentary record:",
         "other": "Key verified findings across the {count} matched parliamentary records:"

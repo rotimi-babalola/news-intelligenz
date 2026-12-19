@@ -55,6 +55,26 @@
       }
     ]
   },
+  "simpleSummary": {
+    "lead": {
+      "text": "The Federal Government says there is no reliable forecast for how Germany's electricity grid charges will develop through 2045.",
+      "claimIds": ["c3"]
+    },
+    "points": [
+      {
+        "text": "Future grid charges up to 2045 depend on many changing factors, so the government does not publish a fixed forecast.",
+        "claimIds": ["c3"]
+      },
+      {
+        "text": "The written parliamentary question and government reply were published on 2 October 2026.",
+        "claimIds": ["c1"]
+      }
+    ],
+    "statusNote": {
+      "text": "This record is an answered written parliamentary question, not a legislative proposal.",
+      "claimIds": ["c1"]
+    }
+  },
   "sections": [
     {
       "proceeding": {

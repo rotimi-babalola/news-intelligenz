@@ -151,6 +151,30 @@
       }
     ]
   },
+  "simpleSummary": {
+    "lead": {
+      "text": "Germany's electricity regulator has proposed reorganizing electricity grid charges from January 1, 2029, while the government says long-term fee forecasts through 2045 are not reliably possible.",
+      "claimIds": ["c11", "c9"]
+    },
+    "points": [
+      {
+        "text": "The AgNes draft proposes updated basic and usage prices, special rules for prosumers, contributions from generators and storage systems, and possibly time- and location-based charges.",
+        "claimIds": ["c11"]
+      },
+      {
+        "text": "Separate rules are planned across households, small businesses, generators, and storage operators, but a blanket financial impact assessment is not yet possible.",
+        "claimIds": ["c12"]
+      },
+      {
+        "text": "In a separate reply, the government noted that electricity grid charges up to 2045 depend on too many variable factors for a reliable forecast.",
+        "claimIds": ["c9"]
+      }
+    ],
+    "statusNote": {
+      "text": "These records cover two answered parliamentary inquiries about a draft regulatory proposal and a related electricity-sector bill that reached second reading and was rejected.",
+      "claimIds": ["c11", "c1", "c2"]
+    }
+  },
   "sections": [
     {
       "proceeding": {

@@ -3,6 +3,10 @@
 import { useSearchParams } from "next/navigation";
 import { isLocale, messages as catalog, type Locale } from "../../../src/i18n";
 import { inferLanguage } from "../../../src/reader/language";
+import {
+  buildAskHref,
+  parseAskReadingMode,
+} from "../../../src/reader/source-context";
 import { AskLoadingSkeleton } from "./ask-skeleton";
 import { AskView } from "./ask-view";
 import { QuestionBlock } from "./question-block";
@@ -12,10 +16,13 @@ function buildLanguageHref(
   question: string,
   language: Locale,
 ) {
-  const query = new URLSearchParams({ q: question, l: language });
-  if (params.get("a") === "1") query.set("a", "1");
-  for (const id of params.getAll("p")) query.append("p", id);
-  return `/ask?${query.toString()}`;
+  return buildAskHref({
+    question,
+    language,
+    mode: parseAskReadingMode(params.get("m") ?? undefined),
+    all: params.get("a") === "1",
+    proceedingApiIds: params.getAll("p"),
+  });
 }
 
 // Client route-level loading boundary: reads the destination URL immediately on
@@ -28,6 +35,7 @@ export default function AskLoading() {
   const language: Locale = isLocale(requested)
     ? requested
     : inferLanguage(question);
+  const mode = parseAskReadingMode(searchParams.get("m") ?? undefined);
   const messages = catalog[language].ask;
   const languageHrefs = question
     ? {
@@ -53,7 +61,7 @@ export default function AskLoading() {
           disclaimer={catalog[language].disclaimer.summary}
         />
       ) : null}
-      <AskLoadingSkeleton messages={messages} />
+      <AskLoadingSkeleton messages={messages} mode={mode} />
     </AskView>
   );
 }

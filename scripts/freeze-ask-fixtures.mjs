@@ -5,6 +5,7 @@ import { searchProceedingDossiers } from "../dist/src/dip/search/dossiers.js";
 import {
   generateAnswerSummary,
   generateProceedingBrief,
+  generateSimpleSummary,
 } from "../dist/src/dip/explain/index.js";
 import {
   buildAnswerSummaryCatalog,
@@ -14,6 +15,7 @@ import { summarizeProceedings } from "../dist/src/reader/ask.js";
 import { toDossierView } from "../dist/src/reader/dossier.js";
 import { groupedAnswer, toSectionInput } from "../dist/src/reader/grouped.js";
 import { selectAnswer } from "../dist/src/reader/selection.js";
+import { buildSimpleSummaryProceedings } from "../dist/src/reader/simple-summary.js";
 
 // Freezes the five answer-page fixtures from real generated briefs. Run
 // `pnpm build:collect` first: this script imports the compiled modules.
@@ -96,12 +98,20 @@ try {
     const matched = selection.kind === "selected" ? selection.matched : 0;
     const baseAnswer = groupedAnswer(language, sectionInputs, matched);
     let generatedAnswerSummary = null;
+    let generatedSimpleSummary = null;
     if (shouldSummarizeAnswer(baseAnswer.sections)) {
       const { sectionRecords } = buildAnswerSummaryCatalog(baseAnswer.sections);
       generatedAnswerSummary = await generateAnswerSummary(prisma, {
         question,
         language,
         dossiers: picked,
+        sections: sectionRecords,
+      });
+      generatedSimpleSummary = await generateSimpleSummary(prisma, {
+        question,
+        language,
+        dossiers: picked,
+        proceedings: buildSimpleSummaryProceedings(baseAnswer.sections),
         sections: sectionRecords,
       });
     }
@@ -114,6 +124,9 @@ try {
       proceedingsSummary,
       ...(generatedAnswerSummary
         ? { answerSummary: generatedAnswerSummary }
+        : {}),
+      ...(generatedSimpleSummary
+        ? { simpleSummary: generatedSimpleSummary }
         : {}),
       sections: sectionInputs,
     };

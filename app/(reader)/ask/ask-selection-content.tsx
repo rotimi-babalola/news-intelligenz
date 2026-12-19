@@ -14,6 +14,7 @@ import {
 } from "../../../src/reader/selection";
 import {
   decorateDossierView,
+  type AskReadingMode,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
 import { AnswerPending } from "./answer-pending";
@@ -22,11 +23,13 @@ import { AnswerView } from "./answer-view";
 import styles from "./ask.module.css";
 import { DossierSection } from "./dossier-section";
 import { FollowUp } from "./follow-up";
+import { ModeSwitcher } from "./mode-switcher";
 import {
   ProceedingsSummaryPending,
   ProceedingsSummaryStream,
 } from "./proceedings-summary";
 import { QuestionContextSummary, type ScopeLink } from "./question-block";
+import { SimpleAnswerPending, SimpleAnswerView } from "./simple-answer";
 
 type QuestionContextProps = {
   selectionPromise: Promise<AskSelection>;
@@ -93,11 +96,14 @@ type AskSelectionContentProps = {
   language: Locale;
   ids: string[];
   all: boolean;
+  mode: AskReadingMode;
   retrying: boolean;
   messages: AskMessages;
   retryHref: string;
   copyHref: string;
   unpinnedHref: string;
+  simpleHref: string;
+  detailedHref: string;
 };
 
 export async function AskSelectionContent({
@@ -106,11 +112,14 @@ export async function AskSelectionContent({
   language,
   ids,
   all,
+  mode,
   retrying,
   messages,
   retryHref,
   copyHref,
   unpinnedHref,
+  simpleHref,
+  detailedHref,
 }: AskSelectionContentProps) {
   const selection = await selectionPromise;
 
@@ -146,68 +155,117 @@ export async function AskSelectionContent({
     question,
     ...(ids.length > 0 ? { proceedingApiIds: ids } : {}),
     ...(all ? { all: true } : {}),
+    ...(mode === "detailed" ? { mode: "detailed" } : {}),
   };
+  const shown = selection.dossiers.length;
+  const pinnedIds = selection.dossiers.map((item) => item.apiId);
+  const followUp = (
+    <FollowUp
+      key={`${language}:${question}:${pinnedIds.join(",")}`}
+      language={language}
+      messages={messages}
+      pinnedProceedingIds={pinnedIds}
+      sourceContext={sourceContext}
+    />
+  );
+
+  if (!shown) {
+    const emptyAnswer = groupedAnswer(language, [], 0);
+    return (
+      <>
+        {mode === "simple" ? (
+          <SimpleAnswerView answer={emptyAnswer} messages={messages} />
+        ) : (
+          <AnswerView answer={emptyAnswer} messages={messages} />
+        )}
+        {followUp}
+      </>
+    );
+  }
+
+  const modeSwitcher = (
+    <ModeSwitcher
+      mode={mode}
+      simpleHref={simpleHref}
+      detailedHref={detailedHref}
+      messages={messages}
+    />
+  );
+
+  if (mode === "simple") {
+    return (
+      <>
+        {modeSwitcher}
+        <Suspense
+          fallback={
+            <SimpleAnswerPending messages={messages} retrying={retrying} />
+          }
+        >
+          <AnswerSection
+            question={question}
+            language={language}
+            dossiers={selection.dossiers}
+            matched={selection.matched}
+            messages={messages}
+            retryHref={retryHref}
+            sourceContext={sourceContext}
+            mode="simple"
+            detailedHref={detailedHref}
+          />
+        </Suspense>
+        {followUp}
+      </>
+    );
+  }
+
   const dossiers = selection.dossiers.map((dossier) =>
     decorateDossierView(toDossierView(dossier, language), sourceContext),
   );
-  const shown = dossiers.length;
-  const answer = shown ? (
-    <Suspense
-      fallback={<AnswerPending messages={messages} retrying={retrying} />}
-    >
-      <AnswerSection
-        question={question}
-        language={language}
-        dossiers={selection.dossiers}
-        matched={selection.matched}
-        messages={messages}
-        retryHref={retryHref}
-        sourceContext={sourceContext}
-      />
-    </Suspense>
-  ) : (
-    <AnswerView answer={groupedAnswer(language, [], 0)} messages={messages} />
-  );
-
-  const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${dossiers.map((item) => item.apiId).join(",")}`;
+  const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${pinnedIds.join(",")}`;
 
   return (
     <>
-      {shown ? (
-        <DossierSection
-          items={dossiers}
-          summary={
-            <Suspense
-              key={`summary:${summaryKey}`}
-              fallback={
-                <ProceedingsSummaryPending
-                  count={shown}
-                  language={language}
-                  messages={messages}
-                />
-              }
-            >
-              <ProceedingsSummaryStream
-                question={question}
+      {modeSwitcher}
+      <DossierSection
+        items={dossiers}
+        summary={
+          <Suspense
+            key={`summary:${summaryKey}`}
+            fallback={
+              <ProceedingsSummaryPending
+                count={shown}
                 language={language}
-                dossiers={selection.dossiers}
                 messages={messages}
-                sourceContext={sourceContext}
               />
-            </Suspense>
-          }
-          language={language}
-          messages={messages}
-        />
-      ) : null}
-      {answer}
-      <FollowUp
-        key={`${language}:${question}:${dossiers.map((item) => item.apiId).join(",")}`}
+            }
+          >
+            <ProceedingsSummaryStream
+              question={question}
+              language={language}
+              dossiers={selection.dossiers}
+              messages={messages}
+              sourceContext={sourceContext}
+            />
+          </Suspense>
+        }
         language={language}
         messages={messages}
-        pinnedProceedingIds={dossiers.map((item) => item.apiId)}
-        sourceContext={sourceContext}
       />
+      <Suspense
+        fallback={<AnswerPending messages={messages} retrying={retrying} />}
+      >
+        <AnswerSection
+          question={question}
+          language={language}
+          dossiers={selection.dossiers}
+          matched={selection.matched}
+          messages={messages}
+          retryHref={retryHref}
+          sourceContext={sourceContext}
+          mode="detailed"
+        />
+      </Suspense>
+      {followUp}
     </>
   );
 }
