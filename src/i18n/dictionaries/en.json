@@ -204,6 +204,21 @@
         "partialFallback": "The stored records establish only part of the answer."
       }
     },
+    "simple": {
+      "fallbackLead": {
+        "one": "Key verified findings from the matched parliamentary record:",
+        "other": "Key verified findings across the {count} matched parliamentary records:"
+      },
+      "statusSingleTypeStageDate": "Current status: {type}, {stage} (last activity: {date}).",
+      "statusSingleTypeStage": "Current status: {type}, {stage}.",
+      "statusSingleStageDate": "Current status: {stage} (last activity: {date}).",
+      "statusSingleStage": "Current status: {stage}.",
+      "statusSingleTypeNoStage": "Current status: {type} (no deliberation stage recorded yet).",
+      "statusSingleUnknown": "Current status: No deliberation stage is recorded in the available parliamentary records.",
+      "statusManyStages": "Status across {count} parliamentary proceedings: {stages}.",
+      "statusManyTypes": "Covers {count} parliamentary proceedings ({types}); no deliberation stage is recorded yet.",
+      "statusManyUnknown": "Status across {count} parliamentary proceedings: no deliberation stage is recorded yet."
+    },
     "pending": {
       "section": "02 / YOUR CITED ANSWER",
       "heading": "Preparing your cited answer",

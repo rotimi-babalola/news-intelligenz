@@ -173,3 +173,65 @@ test("answer summary uses fast model, falls back to main model, and tracks ident
   assert.equal(withFast.usage?.().calls, 1);
   assert.equal(fallbackMain.usage?.().calls, 1);
 });
+
+test("simple summary uses fast model, falls back to main model, and tracks distinct identity", async (t) => {
+  configure(t);
+  const models: string[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { model: string };
+    models.push(body.model);
+    signals.push(init?.signal);
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content:
+                '{"lead":{"text":"ok","claimIds":["c1"]},"points":[{"text":"detail","claimIds":["c1"]}]}',
+            },
+          },
+        ],
+        usage: { prompt_tokens: 15, completion_tokens: 10 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+
+  const withFast = chatCompletionsProvider();
+  assert.ok(withFast.summarizeSimple);
+  assert.ok(withFast.simpleSummaryIdentity);
+  assert.notEqual(
+    withFast.simpleSummaryIdentity,
+    withFast.answerSummaryIdentity,
+  );
+  assert.notEqual(
+    withFast.simpleSummaryIdentity,
+    withFast.proceedingsSummaryIdentity,
+  );
+  await withFast.summarizeSimple({
+    question: "housing costs",
+    language: "en",
+    proceedings: [],
+    sections: [],
+  });
+
+  delete process.env.EXPLAIN_FAST_MODEL;
+  const fallbackMain = chatCompletionsProvider();
+  assert.ok(fallbackMain.summarizeSimple);
+  assert.notEqual(
+    fallbackMain.simpleSummaryIdentity,
+    withFast.simpleSummaryIdentity,
+  );
+  await fallbackMain.summarizeSimple({
+    question: "housing costs",
+    language: "de",
+    proceedings: [],
+    sections: [],
+  });
+
+  assert.deepEqual(models, ["fast-model", "main-model"]);
+  assert.ok(signals.every((signal) => signal instanceof AbortSignal));
+  assert.equal(withFast.usage?.().calls, 1);
+  assert.equal(fallbackMain.usage?.().calls, 1);
+});

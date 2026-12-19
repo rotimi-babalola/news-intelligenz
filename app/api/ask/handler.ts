@@ -20,6 +20,7 @@ import {
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
   language: z.enum(["en", "de"]).optional(),
+  mode: z.enum(["simple", "detailed"]).optional(),
   // Omitted means the server resolves the capped set. Repeated `p` parameters
   // on /ask resolve to this array.
   proceedingApiIds: z
@@ -99,6 +100,7 @@ export async function handleAskPost(
       language,
       dossiers: selection.dossiers,
       matched: selection.matched,
+      summaryMode: parsed.data.mode ?? "detailed",
     });
     return Response.json({
       kind: "answer",

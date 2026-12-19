@@ -7,6 +7,7 @@ import {
 } from "../dip/explain/index";
 import { readerAnswer, type ReaderAnswer } from "./answer";
 import type { ReaderAnswerSummary, ReaderCitedSource } from "./answer-summary";
+import type { ReaderSimpleSummary } from "./simple-summary";
 import {
   localizeDeliberationState,
   localizeProceedingType,
@@ -76,6 +77,8 @@ export type ReaderGroupedAnswer = {
   limitation: string | null;
   // Condensed cited answer summary synthesized strictly from verified claims.
   summary?: ReaderAnswerSummary;
+  // Unified Simple-mode summary synthesized strictly from verified claims.
+  simpleSummary?: ReaderSimpleSummary;
   // Deduplicated cited parliamentary documents/pages and steps across sections.
   citedSources?: ReaderCitedSource[];
 };

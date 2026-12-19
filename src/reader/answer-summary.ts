@@ -21,7 +21,7 @@ type ReaderAnswerSummaryPoint = {
 
 type ReaderGapReason = Exclude<SectionReason, "answered">;
 
-type ReaderAnswerGap = {
+export type ReaderAnswerGap = {
   reasons: ReaderGapReason[];
   missingFacts?: string[];
   canRetry: boolean;
@@ -39,7 +39,7 @@ export type ReaderAnswerSummary = {
 
 export type ReaderCitedSource = ReaderCitation;
 
-const NON_ANSWER_REASONS = new Set<SectionReason>([
+export const NON_ANSWER_REASONS = new Set<SectionReason>([
   "abstain",
   "generation_failed",
   "provider_busy",
@@ -94,7 +94,7 @@ export function shouldSummarizeAnswer(
 
 // Extracts and deduplicates all cited parliamentary documents/pages and
 // proceeding steps across the grouped sections, ordering documents first.
-function collectCitedSources(
+export function collectCitedSources(
   sections: readonly ReaderSection[],
 ): ReaderCitedSource[] {
   const seen = new Set<string>();
@@ -118,7 +118,7 @@ function collectCitedSources(
 // Builds a concise localized gap note for partial or mixed grouped answers so
 // important limitations (and a retry affordance on failed sections) stay visible
 // in the condensed view.
-function deriveAnswerGap(
+export function deriveAnswerGap(
   sections: readonly ReaderSection[],
   status: AnswerConfidence,
   language: BriefLanguage,
@@ -238,7 +238,7 @@ export function buildAnswerSummaryCatalog(sections: readonly ReaderSection[]): {
   return { sectionRecords, citationsById };
 }
 
-function resolveCitations(
+export function resolveCitations(
   claimIds: readonly string[],
   citationsById: ReadonlyMap<string, ReaderCitation>,
 ): ReaderCitation[] {
@@ -253,7 +253,7 @@ function resolveCitations(
   return citations;
 }
 
-function collectRoundRobinClaims(
+export function collectRoundRobinClaims(
   pools: readonly (readonly ReaderClaim[])[],
   maxPoints: number,
 ): ReaderAnswerSummaryPoint[] {

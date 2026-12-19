@@ -15,6 +15,14 @@ export {
   type GeneratedProceedingsSummary,
   type ProceedingsSummaryRequest,
 } from "./proceedings-summary";
+export {
+  generateSimpleSummary,
+  simpleSnapshotFingerprint,
+  validateSimpleSummaryResponse,
+  type GeneratedSimpleSummary,
+  type SimpleSummaryProceedingRecord,
+  type SimpleSummaryRequest,
+} from "./simple-summary";
 export type { ExplainerProvider } from "./provider";
 export type {
   AnswerConfidence,

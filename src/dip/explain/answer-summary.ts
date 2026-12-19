@@ -18,7 +18,7 @@ import { loadOrCreateReaderSummary, summaryCacheKey } from "./summary-cache";
 import { cleanSummaryText } from "./summary-text";
 import type { BriefLanguage, Dossier } from "./types";
 
-type GeneratedAnswerStatement = {
+export type GeneratedAnswerStatement = {
   text: string;
   claimIds: string[];
 };
@@ -64,13 +64,14 @@ const CATEGORY_PRIORITY: Record<AnswerSummaryClaimRecord["category"], number> =
     unresolved: 3,
   };
 
-function validateStatement(
+export function validateSummaryStatement(
   raw: unknown,
   allowed: ReadonlySet<string>,
+  maxLength = SUMMARY_MAX_POINT_LENGTH,
 ): GeneratedAnswerStatement | null {
   if (!raw || typeof raw !== "object") return null;
   const candidate = raw as { text?: unknown; claimIds?: unknown };
-  const text = cleanSummaryText(candidate.text, SUMMARY_MAX_POINT_LENGTH);
+  const text = cleanSummaryText(candidate.text, maxLength);
   if (!text || !Array.isArray(candidate.claimIds)) return null;
 
   const seen = new Set<string>();
@@ -95,12 +96,12 @@ function validateAnswerSummaryInternal(
   if (!Array.isArray(record.points)) return null;
 
   const allowed = new Set(allowedClaimIds);
-  const lead = validateStatement(record.lead, allowed);
+  const lead = validateSummaryStatement(record.lead, allowed);
 
   const seenText = new Set<string>(lead ? [lead.text.toLowerCase()] : []);
   const points: GeneratedAnswerStatement[] = [];
   for (const entry of record.points) {
-    const validated = validateStatement(entry, allowed);
+    const validated = validateSummaryStatement(entry, allowed);
     if (!validated) continue;
     const key = validated.text.toLowerCase();
     if (seenText.has(key)) continue;
@@ -135,7 +136,7 @@ export function validateAnswerSummaryResponse(
   return validateAnswerSummaryInternal(raw, allowedClaimIds)?.summary ?? null;
 }
 
-function boundSectionsForPrompt(
+export function boundSectionsForPrompt(
   sections: readonly AnswerSummarySectionRecord[],
 ): AnswerSummarySectionRecord[] {
   const limit =
@@ -154,7 +155,7 @@ function boundSectionsForPrompt(
   });
 }
 
-function buildAnswerPromptSections(
+export function buildAnswerPromptSections(
   sections: readonly AnswerSummarySectionRecord[],
 ): AnswerSummaryPromptSection[] {
   return sections.map((section) => ({

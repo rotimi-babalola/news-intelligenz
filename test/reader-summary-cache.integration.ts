@@ -3,9 +3,12 @@ import { test } from "node:test";
 import {
   generateAnswerSummary,
   generateProceedingsSummary,
+  generateSimpleSummary,
+  simpleSnapshotFingerprint,
   type AnswerSummarySectionRecord,
   type Dossier,
   type ExplainerProvider,
+  type SimpleSummaryProceedingRecord,
 } from "../src/dip/explain/index.js";
 import { answerSnapshotFingerprint } from "../src/dip/explain/answer-summary.js";
 import { proceedingsSnapshotFingerprint } from "../src/dip/explain/proceedings-summary.js";
@@ -18,15 +21,18 @@ function makeProvider({
   identity,
   summarizeProceedings: summarize,
   summarizeAnswer,
+  summarizeSimple,
 }: {
   identity: string;
   summarizeProceedings?: ExplainerProvider["summarizeProceedings"];
   summarizeAnswer?: ExplainerProvider["summarizeAnswer"];
+  summarizeSimple?: ExplainerProvider["summarizeSimple"];
 }): ExplainerProvider {
   return {
     identity,
     proceedingsSummaryIdentity: identity,
     answerSummaryIdentity: identity,
+    simpleSummaryIdentity: identity,
     generate: async () => {
       throw new Error("unused");
     },
@@ -41,6 +47,7 @@ function makeProvider({
     },
     summarizeProceedings: summarize,
     summarizeAnswer,
+    summarizeSimple,
   };
 }
 
@@ -417,6 +424,214 @@ test("answer summary cache hits, coalesces, invalidates on record/brief/language
       language: "en",
       snapshot: answerSnapshotFingerprint([d1], baseSections),
       providerIdentity: "answer-summary-v1",
+    });
+    await prisma.readerSummary.update({
+      where: { key: baseKey },
+      data: { summary: { broken: true } },
+    });
+    const beforeHeal = calls;
+    await runWith(providerV1);
+    const afterHeal = calls;
+    await runWith(providerV1);
+    assert.equal(afterHeal, beforeHeal + 1);
+    assert.equal(calls, afterHeal);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("simple summary cache hits, invalidates on proceeding/record/brief/language/question/provider changes, coalesces concurrent requests, and never caches fallbacks or transient mixes", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    const d1 = makeDossier("339848");
+    const question = "How should electricity grid charges change from 2029?";
+    const baseProceedings: SimpleSummaryProceedingRecord[] = [
+      {
+        proceedingApiId: "339848",
+        title: "Neuordnung der Stromnetzentgelte ab 2029",
+        type: "Minor interpellation",
+        deliberationState: "Answered",
+        lastActivity: "2026-10-14",
+      },
+    ];
+    const baseSections: AnswerSummarySectionRecord[] = [
+      {
+        proceedingApiId: "339848",
+        reason: "answered",
+        missing: [],
+        claims: [
+          {
+            id: "c1",
+            category: "direct",
+            text: "The draft proposes reorganising electricity grid charges from 2029.",
+            citationUrl: "/source/document/291709?page=1&step=701888",
+            citationLabel: "Minor interpellation, p. 1",
+          },
+          {
+            id: "c2",
+            category: "context",
+            text: "Households remain on basic and usage prices.",
+            citationUrl: "/source/document/291709?page=5&step=701888",
+            citationLabel: "Minor interpellation, p. 5",
+          },
+        ],
+      },
+    ];
+    let calls = 0;
+
+    const providerV1 = makeProvider({
+      identity: "simple-summary-v1",
+      summarizeSimple: async () => {
+        calls++;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return {
+          lead: { text: `Simple lead #${calls}`, claimIds: ["c1", "bogus"] },
+          points: [{ text: `Simple point #${calls}`, claimIds: ["c2"] }],
+          statusNote: {
+            text: `Answered inquiry #${calls}.`,
+            claimIds: ["c1"],
+          },
+        };
+      },
+    });
+
+    const runWith = (
+      provider: ExplainerProvider,
+      params: {
+        question?: string;
+        language?: "en" | "de";
+        dossiers?: Dossier[];
+        proceedings?: SimpleSummaryProceedingRecord[];
+        sections?: AnswerSummarySectionRecord[];
+      } = {},
+    ) =>
+      generateSimpleSummary(
+        prisma,
+        {
+          question: params.question ?? question,
+          language: params.language ?? "en",
+          dossiers: params.dossiers ?? [d1],
+          proceedings: params.proceedings ?? baseProceedings,
+          sections: params.sections ?? baseSections,
+        },
+        provider,
+      );
+
+    // 1. Concurrent identical requests coalesce into one provider call.
+    const [concurrentA, concurrentB] = await Promise.all([
+      runWith(providerV1),
+      runWith(providerV1, {
+        question: `  ${question.replace(" ", "   ")}  `,
+      }),
+    ]);
+    assert.equal(calls, 1);
+    assert.equal(concurrentA?.lead.text, "Simple lead #1");
+    assert.deepEqual(concurrentA?.lead.claimIds, ["c1"]);
+    assert.deepEqual(concurrentA, concurrentB);
+
+    // 2. Subsequent reload hits Postgres cache.
+    const cachedHit = await runWith(providerV1);
+    assert.equal(calls, 1);
+    assert.equal(cachedHit?.lead.text, "Simple lead #1");
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "simple" } }),
+      1,
+    );
+
+    // 3. Language change invalidates cache.
+    const deSummary = await runWith(providerV1, { language: "de" });
+    assert.equal(calls, 2);
+    assert.equal(deSummary?.lead.text, "Simple lead #2");
+
+    // 4. Question change invalidates cache.
+    const otherQuestion = await runWith(providerV1, {
+      question: "What does the inquiry say about prosumer surcharges?",
+    });
+    assert.equal(calls, 3);
+    assert.equal(otherQuestion?.lead.text, "Simple lead #3");
+
+    // 5. Underlying proceeding version change invalidates cache.
+    const bumpedDossier = makeDossier("339848", { proceedingVersionNo: 9 });
+    const afterRecordBump = await runWith(providerV1, {
+      dossiers: [bumpedDossier],
+    });
+    assert.equal(calls, 4);
+    assert.equal(afterRecordBump?.lead.text, "Simple lead #4");
+
+    // 6. Localized proceeding metadata change invalidates cache.
+    const afterMetaBump = await runWith(providerV1, {
+      proceedings: [{ ...baseProceedings[0]!, deliberationState: "Concluded" }],
+    });
+    assert.equal(calls, 5);
+    assert.equal(afterMetaBump?.lead.text, "Simple lead #5");
+
+    // 7. Underlying brief claim change invalidates cache.
+    const updatedSections: AnswerSummarySectionRecord[] = [
+      {
+        ...baseSections[0]!,
+        claims: [
+          {
+            ...baseSections[0]!.claims[0]!,
+            text: "Revised verified claim from an updated brief.",
+          },
+          baseSections[0]!.claims[1]!,
+        ],
+      },
+    ];
+    const afterBriefBump = await runWith(providerV1, {
+      sections: updatedSections,
+    });
+    assert.equal(calls, 6);
+    assert.equal(afterBriefBump?.lead.text, "Simple lead #6");
+
+    // 8. Provider / prompt identity change invalidates cache.
+    const providerV2 = makeProvider({
+      identity: "simple-summary-v2",
+      summarizeSimple: providerV1.summarizeSimple,
+    });
+    const afterProviderBump = await runWith(providerV2);
+    assert.equal(calls, 7);
+    assert.equal(afterProviderBump?.lead.text, "Simple lead #7");
+
+    // 9. Provider failure returns null and does NOT cache.
+    const failingProvider = makeProvider({
+      identity: "simple-summary-v3",
+      summarizeSimple: async () => {
+        throw new Error("simulated provider error");
+      },
+    });
+    assert.equal(await runWith(failingProvider), null);
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "simple" } }),
+      7,
+    );
+
+    // 10. Mixed answer with a transient failed section returns output without caching.
+    const mixedSections: AnswerSummarySectionRecord[] = [
+      ...baseSections,
+      {
+        proceedingApiId: "340178",
+        reason: "provider_busy",
+        missing: [],
+        transientFailure: true,
+        claims: [],
+      },
+    ];
+    const mixedResult = await runWith(providerV1, { sections: mixedSections });
+    assert.ok(mixedResult);
+    assert.equal(calls, 8);
+    assert.equal(
+      await prisma.readerSummary.count({ where: { kind: "simple" } }),
+      7,
+    );
+
+    // 11. Corrupt cached row is regenerated and healed via upsert update.
+    const baseKey = summaryCacheKey({
+      kind: "simple",
+      question,
+      language: "en",
+      snapshot: simpleSnapshotFingerprint([d1], baseProceedings, baseSections),
+      providerIdentity: "simple-summary-v1",
     });
     await prisma.readerSummary.update({
       where: { key: baseKey },

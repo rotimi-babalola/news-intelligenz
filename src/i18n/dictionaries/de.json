@@ -204,6 +204,21 @@
         "partialFallback": "Die gespeicherten Unterlagen belegen nur einen Teil der Antwort."
       }
     },
+    "simple": {
+      "fallbackLead": {
+        "one": "Wichtigste geprüfte Angaben aus dem passenden Parlamentsdatensatz:",
+        "other": "Wichtigste geprüfte Angaben aus den {count} passenden Parlamentsdatensätzen:"
+      },
+      "statusSingleTypeStageDate": "Aktueller Stand: {type}, {stage} (letzte Aktivität: {date}).",
+      "statusSingleTypeStage": "Aktueller Stand: {type}, {stage}.",
+      "statusSingleStageDate": "Aktueller Stand: {stage} (letzte Aktivität: {date}).",
+      "statusSingleStage": "Aktueller Stand: {stage}.",
+      "statusSingleTypeNoStage": "Aktueller Stand: {type} (noch kein Beratungsstand dokumentiert).",
+      "statusSingleUnknown": "Aktueller Stand: In den verfügbaren Parlamentsdatensätzen ist kein Beratungsstand dokumentiert.",
+      "statusManyStages": "Stand über {count} parlamentarische Vorgänge: {stages}.",
+      "statusManyTypes": "Betrifft {count} parlamentarische Vorgänge ({types}); noch kein Beratungsstand dokumentiert.",
+      "statusManyUnknown": "Stand über {count} parlamentarische Vorgänge: noch kein Beratungsstand dokumentiert."
+    },
     "pending": {
       "section": "02 / IHRE BELEGTE ANTWORT",
       "heading": "Die belegte Antwort wird vorbereitet",
