@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildAccessRedirectPath,
+  buildCanonicalRedirectUrl,
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,
   isLocalRequest,
@@ -10,6 +11,7 @@ import {
   parseCookieValue,
   READER_INVITE_COOKIE,
   readAccessMode,
+  readRedirectOrigin,
   requiresReaderInvite,
   sanitizeAccessNext,
 } from "../src/reader/access-policy.js";
@@ -291,5 +293,127 @@ test("unlock throttle isolates per-client limits, preserves active keys under FI
   assert.equal(
     throttle.isThrottled("fresh-ip", { nowMs: 70_000, checkGlobal: true }),
     false,
+  );
+});
+
+test("readRedirectOrigin accepts only http/https origins and strips paths", () => {
+  assert.equal(readRedirectOrigin({}), null);
+  assert.equal(readRedirectOrigin({ REDIRECT_TO_ORIGIN: "   " }), null);
+  assert.equal(readRedirectOrigin({ REDIRECT_TO_ORIGIN: "not-a-url" }), null);
+  assert.equal(
+    readRedirectOrigin({ REDIRECT_TO_ORIGIN: "javascript:alert(1)" }),
+    null,
+  );
+  assert.equal(
+    readRedirectOrigin({ REDIRECT_TO_ORIGIN: "https://klarantwort.app/" }),
+    "https://klarantwort.app",
+  );
+  assert.equal(
+    readRedirectOrigin({
+      REDIRECT_TO_ORIGIN: "https://klarantwort.app/some/path?x=1",
+    }),
+    "https://klarantwort.app",
+  );
+});
+
+test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and sanitizes paths", () => {
+  const env = { REDIRECT_TO_ORIGIN: "https://klarantwort.app" };
+
+  // Direct Render request preserves path and query string.
+  const direct = buildCanonicalRedirectUrl(
+    "/ask",
+    "?q=grid+charges&l=en",
+    "https://klarantwort.onrender.com/ask?q=grid+charges&l=en",
+    new Headers({ host: "klarantwort.onrender.com" }),
+    env,
+  );
+  assert.equal(
+    direct?.toString(),
+    "https://klarantwort.app/ask?q=grid+charges&l=en",
+  );
+
+  // Reverse-proxied internal bind host uses X-Forwarded-Host.
+  const proxied = buildCanonicalRedirectUrl(
+    "/source/step/701888",
+    "",
+    "http://0.0.0.0:10000/source/step/701888",
+    new Headers({
+      host: "0.0.0.0:10000",
+      "x-forwarded-host": "klarantwort.onrender.com",
+      "x-forwarded-proto": "https",
+    }),
+    env,
+  );
+  assert.equal(
+    proxied?.toString(),
+    "https://klarantwort.app/source/step/701888",
+  );
+
+  // Already on the target origin (including explicit default port or proxied) -> no redirect.
+  assert.equal(
+    buildCanonicalRedirectUrl(
+      "/",
+      "",
+      "https://klarantwort.app/",
+      new Headers({ host: "klarantwort.app" }),
+      env,
+    ),
+    null,
+  );
+  assert.equal(
+    buildCanonicalRedirectUrl(
+      "/",
+      "",
+      "https://klarantwort.app:443/",
+      new Headers({ host: "klarantwort.app:443" }),
+      env,
+    ),
+    null,
+  );
+  assert.equal(
+    buildCanonicalRedirectUrl(
+      "/",
+      "",
+      "http://0.0.0.0:10000/",
+      new Headers({
+        host: "0.0.0.0:10000",
+        "x-forwarded-host": "klarantwort.app",
+        "x-forwarded-proto": "https",
+      }),
+      env,
+    ),
+    null,
+  );
+
+  // Different scheme on the same hostname still redirects to HTTPS.
+  const httpUpgrade = buildCanonicalRedirectUrl(
+    "/ask",
+    "?q=test",
+    "http://klarantwort.app/ask?q=test",
+    new Headers({ host: "klarantwort.app" }),
+    env,
+  );
+  assert.equal(httpUpgrade?.toString(), "https://klarantwort.app/ask?q=test");
+
+  // Unsafe path falls back to /.
+  const sanitized = buildCanonicalRedirectUrl(
+    "//evil.example",
+    "",
+    "https://klarantwort.onrender.com//evil.example",
+    new Headers({ host: "klarantwort.onrender.com" }),
+    env,
+  );
+  assert.equal(sanitized?.toString(), "https://klarantwort.app/");
+
+  // Unset env returns null.
+  assert.equal(
+    buildCanonicalRedirectUrl(
+      "/",
+      "",
+      "https://klarantwort.onrender.com/",
+      new Headers({ host: "klarantwort.onrender.com" }),
+      {},
+    ),
+    null,
   );
 });

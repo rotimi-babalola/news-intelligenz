@@ -124,6 +124,79 @@ export function buildAccessRedirectPath(pathname: string, search = ""): string {
   return `/access?next=${encodeURIComponent(safe)}`;
 }
 
+function resolvePublicHost(headers: HeaderReader): string {
+  const host = firstHeaderValue(headers.get("host"));
+  const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
+  return host && !INTERNAL_BIND_HOST.test(host)
+    ? host
+    : forwarded && SAFE_HOST.test(forwarded)
+      ? forwarded
+      : host;
+}
+
+function effectiveRequestOrigin(
+  requestUrl: string,
+  headers: HeaderReader,
+): string | null {
+  const candidate = resolvePublicHost(headers);
+  if (!candidate || !SAFE_HOST.test(candidate)) return null;
+  const scheme = isSecureRequest(requestUrl, headers) ? "https" : "http";
+  try {
+    return new URL(`${scheme}://${candidate}`).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function readRedirectOrigin(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const raw = env.REDIRECT_TO_ORIGIN?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function buildCanonicalRedirectUrl(
+  pathname: string,
+  search: string,
+  requestUrl: string,
+  headers: HeaderReader,
+  env: Record<string, string | undefined> = process.env,
+): URL | null {
+  const targetOrigin = readRedirectOrigin(env);
+  if (!targetOrigin) return null;
+
+  const currentOrigin = effectiveRequestOrigin(requestUrl, headers);
+  if (
+    currentOrigin &&
+    currentOrigin.toLowerCase() === targetOrigin.toLowerCase()
+  ) {
+    return null;
+  }
+
+  const safePath =
+    pathname.startsWith("/") &&
+    !pathname.startsWith("//") &&
+    !pathname.includes("\\")
+      ? pathname
+      : "/";
+  try {
+    const destination = new URL(`${safePath}${search}`, targetOrigin);
+    if (destination.origin !== targetOrigin) return null;
+    return destination;
+  } catch {
+    return null;
+  }
+}
+
 // Next.js proxy middleware requires an absolute URL for redirects. Prefer an
 // explicit READER_PUBLIC_ORIGIN if configured, otherwise trust Host when it is
 // already a public hostname (ignoring spoofed X-Forwarded-Host) and only fall
@@ -147,14 +220,7 @@ export function buildAccessRedirectUrl(
     }
   }
 
-  const host = firstHeaderValue(headers.get("host"));
-  const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
-  const candidate =
-    host && !INTERNAL_BIND_HOST.test(host)
-      ? host
-      : forwarded && SAFE_HOST.test(forwarded)
-        ? forwarded
-        : host;
+  const candidate = resolvePublicHost(headers);
   const scheme = isSecureRequest(requestUrl, headers) ? "https" : "http";
   if (candidate && SAFE_HOST.test(candidate)) {
     try {
