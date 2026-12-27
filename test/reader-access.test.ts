@@ -222,6 +222,21 @@ test("isSameOriginRequest accepts localhost and reverse-proxied HTTPS origins an
     isSameOriginRequest(foreignForm, { allowFormContentType: true }),
     false,
   );
+
+  // Spoofed X-Forwarded-Host on a public Host is ignored.
+  const spoofedForwarded = new Request(
+    "https://klarantwort.onrender.com/api/select",
+    {
+      method: "POST",
+      headers: {
+        host: "klarantwort.onrender.com",
+        "x-forwarded-host": "evil.example",
+        origin: "https://evil.example",
+        "content-type": "application/json",
+      },
+    },
+  );
+  assert.equal(isSameOriginRequest(spoofedForwarded), false);
 });
 
 test("unlock throttle isolates per-client limits, preserves active keys under FIFO eviction, and scopes global flood protection to DB misses", () => {
@@ -395,11 +410,35 @@ test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and 
   );
   assert.equal(httpUpgrade?.toString(), "https://klarantwort.app/ask?q=test");
 
-  // Unsafe path falls back to /.
+  // Spoofed X-Forwarded-Host matching the target cannot bypass the redirect on a retired public Host.
+  const spoofedHost = buildCanonicalRedirectUrl(
+    "/ask",
+    "?q=test",
+    "https://klarantwort.onrender.com/ask?q=test",
+    new Headers({
+      host: "klarantwort.onrender.com",
+      "x-forwarded-host": "klarantwort.app",
+      "x-forwarded-proto": "https",
+    }),
+    env,
+  );
+  assert.equal(spoofedHost?.toString(), "https://klarantwort.app/ask?q=test");
+
+  // Malformed search does not fail open or escape the target origin.
+  const malformedSearch = buildCanonicalRedirectUrl(
+    "/",
+    "/evil.example",
+    "https://klarantwort.onrender.com/",
+    new Headers({ host: "klarantwort.onrender.com" }),
+    env,
+  );
+  assert.equal(malformedSearch?.toString(), "https://klarantwort.app/");
+
+  // Unsafe path falls back to / and drops search.
   const sanitized = buildCanonicalRedirectUrl(
     "//evil.example",
-    "",
-    "https://klarantwort.onrender.com//evil.example",
+    "?x=1",
+    "https://klarantwort.onrender.com//evil.example?x=1",
     new Headers({ host: "klarantwort.onrender.com" }),
     env,
   );

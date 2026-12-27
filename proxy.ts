@@ -116,7 +116,7 @@ export function proxy(request: NextRequest) {
     );
   }
 
-  if (!isRenderHealthCheck(pathname, request.method, request.headers)) {
+  if (access !== "operator-only") {
     const redirectTarget = buildCanonicalRedirectUrl(
       pathname,
       search,
@@ -124,6 +124,9 @@ export function proxy(request: NextRequest) {
       request.headers,
     );
     if (redirectTarget) {
+      if (isRenderHealthCheck(pathname, request.method, request.headers)) {
+        return applySecurityHeaders(new NextResponse(null, { status: 200 }));
+      }
       const status =
         request.method === "GET" || request.method === "HEAD" ? 301 : 308;
       return applySecurityHeaders(
