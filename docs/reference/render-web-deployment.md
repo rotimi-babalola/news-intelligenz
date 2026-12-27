@@ -109,6 +109,24 @@ on pages), while `/access` keeps returning HTTP `200` for health checks and
 cited `/source/*` pages remain readable. Change `READER_ACCESS_MODE` back to
 `invite` to resume.
 
+## Redirecting to a new host
+
+To transition readers from the Render Web Service URL to another host (for
+example, `https://klarantwort.app`) without losing the old `.onrender.com`
+subdomain:
+
+1. Open the Render Web Service **Environment** tab.
+2. Set `REDIRECT_TO_ORIGIN=https://klarantwort.app` and save/deploy.
+
+All reader pages and `/source/*` routes return `301` redirects preserving the
+path and query string, and reader API requests return `308` redirects so
+methods are preserved without hitting Neon or model APIs. Render health checks
+on `/access` (`User-Agent: Render/*`) keep returning HTTP `200`, and operator
+routes stay `403`. Leave `REDIRECT_TO_ORIGIN` unset on the destination host.
+
+Once redirected, the Render Web Service can be downgraded to the Free plan (or
+later suspended/deleted) without affecting the separate Render Cron Jobs.
+
 ## Smoke checks
 
 After deploying to Render:

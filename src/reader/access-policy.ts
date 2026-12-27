@@ -50,13 +50,6 @@ function isLocalHost(host: string): boolean {
   return LOCAL_HOST.test(host);
 }
 
-function effectiveRequestHost(headers: HeaderReader): string {
-  return (
-    firstHeaderValue(headers.get("x-forwarded-host")) ||
-    firstHeaderValue(headers.get("host"))
-  );
-}
-
 // A request is local only when Host is explicitly loopback and X-Forwarded-Host
 // (if set) is also loopback, failing closed whenever Host is absent so neither
 // missing nor spoofed headers can grant local operator privileges.
@@ -124,6 +117,74 @@ export function buildAccessRedirectPath(pathname: string, search = ""): string {
   return `/access?next=${encodeURIComponent(safe)}`;
 }
 
+function parseHttpOrigin(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function effectiveRequestOrigin(
+  requestUrl: string,
+  headers: HeaderReader,
+): string | null {
+  const host = firstHeaderValue(headers.get("host"));
+  const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
+  const candidate =
+    host && !INTERNAL_BIND_HOST.test(host)
+      ? host
+      : forwarded && SAFE_HOST.test(forwarded)
+        ? forwarded
+        : host;
+  if (!candidate || !SAFE_HOST.test(candidate)) return null;
+  const scheme = isSecureRequest(requestUrl, headers) ? "https" : "http";
+  try {
+    return new URL(`${scheme}://${candidate}`).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function readRedirectOrigin(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  return parseHttpOrigin(env.REDIRECT_TO_ORIGIN);
+}
+
+export function buildCanonicalRedirectUrl(
+  pathname: string,
+  search: string,
+  requestUrl: string,
+  headers: HeaderReader,
+  env: Record<string, string | undefined> = process.env,
+): URL | null {
+  const targetOrigin = readRedirectOrigin(env);
+  if (!targetOrigin) return null;
+
+  const currentOrigin = effectiveRequestOrigin(requestUrl, headers);
+  if (currentOrigin === targetOrigin) return null;
+
+  const safePath =
+    pathname.startsWith("/") &&
+    !pathname.startsWith("//") &&
+    !pathname.includes("\\")
+      ? pathname
+      : "/";
+  const destination = new URL(targetOrigin);
+  destination.pathname = safePath;
+  if (safePath === pathname && search.startsWith("?")) {
+    destination.search = search;
+  }
+  return destination;
+}
+
 // Next.js proxy middleware requires an absolute URL for redirects. Prefer an
 // explicit READER_PUBLIC_ORIGIN if configured, otherwise trust Host when it is
 // already a public hostname (ignoring spoofed X-Forwarded-Host) and only fall
@@ -137,33 +198,11 @@ export function buildAccessRedirectUrl(
   env: Record<string, string | undefined> = process.env,
 ): URL {
   const path = buildAccessRedirectPath(pathname, search);
-  const configuredOrigin = env.READER_PUBLIC_ORIGIN?.trim();
-  if (configuredOrigin) {
-    try {
-      const origin = new URL(configuredOrigin).origin;
-      return new URL(path, origin);
-    } catch {
-      // Fall through to validated request host.
-    }
-  }
-
-  const host = firstHeaderValue(headers.get("host"));
-  const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
-  const candidate =
-    host && !INTERNAL_BIND_HOST.test(host)
-      ? host
-      : forwarded && SAFE_HOST.test(forwarded)
-        ? forwarded
-        : host;
-  const scheme = isSecureRequest(requestUrl, headers) ? "https" : "http";
-  if (candidate && SAFE_HOST.test(candidate)) {
-    try {
-      return new URL(path, `${scheme}://${candidate}`);
-    } catch {
-      // Fall through to requestUrl origin.
-    }
-  }
-  return new URL(path, requestUrl);
+  const origin =
+    parseHttpOrigin(env.READER_PUBLIC_ORIGIN) ??
+    effectiveRequestOrigin(requestUrl, headers) ??
+    requestUrl;
+  return new URL(path, origin);
 }
 
 export function parseCookieValue(
@@ -227,14 +266,11 @@ export function isSameOriginRequest(
   request: Request,
   options: { allowFormContentType?: boolean } = {},
 ): boolean {
-  const host = effectiveRequestHost(request.headers);
+  const expectedOrigin = effectiveRequestOrigin(request.url, request.headers);
   const origin = request.headers.get("origin");
-  if (!host || !origin) return false;
+  if (!expectedOrigin || !origin) return false;
 
-  const scheme = isSecureRequest(request.url, request.headers)
-    ? "https"
-    : "http";
-  if (origin !== `${scheme}://${host}`) return false;
+  if (origin !== expectedOrigin) return false;
 
   if (request.method === "DELETE") return true;
 

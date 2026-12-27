@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   buildAccessRedirectUrl,
+  buildCanonicalRedirectUrl,
   evaluatePreDbAccess,
   isLocalRequest,
   readerAccessErrorJson,
@@ -80,6 +81,18 @@ export function classifyRoute(pathname: string, method: string): RouteAccess {
   return "operator-only";
 }
 
+function isRenderHealthCheck(
+  pathname: string,
+  method: string,
+  headers: Headers,
+): boolean {
+  return (
+    (method === "GET" || method === "HEAD") &&
+    (pathname === "/access" || pathname === "/access/") &&
+    (headers.get("user-agent")?.trim() ?? "").startsWith("Render/")
+  );
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const access = classifyRoute(pathname, request.method);
@@ -101,6 +114,25 @@ export function proxy(request: NextRequest) {
         headers: { Allow: "GET, HEAD" },
       }),
     );
+  }
+
+  if (access !== "operator-only") {
+    const redirectTarget = buildCanonicalRedirectUrl(
+      pathname,
+      search,
+      request.url,
+      request.headers,
+    );
+    if (redirectTarget) {
+      if (isRenderHealthCheck(pathname, request.method, request.headers)) {
+        return applySecurityHeaders(new NextResponse(null, { status: 200 }));
+      }
+      const status =
+        request.method === "GET" || request.method === "HEAD" ? 301 : 308;
+      return applySecurityHeaders(
+        NextResponse.redirect(redirectTarget, status),
+      );
+    }
   }
 
   if (access === "reader-app") {

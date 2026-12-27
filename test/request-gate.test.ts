@@ -356,3 +356,139 @@ test("READER_ACCESS_MODE=disabled pauses reader APIs with 503 while leaving /sou
   assert.notEqual(source.status, 503);
   assert.notEqual(source.status, 403);
 });
+
+test("REDIRECT_TO_ORIGIN redirects retired hosts while keeping Render health checks, operator blocks, and the destination host intact", (t) => {
+  const previous = process.env.REDIRECT_TO_ORIGIN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.REDIRECT_TO_ORIGIN;
+    else process.env.REDIRECT_TO_ORIGIN = previous;
+  });
+  process.env.REDIRECT_TO_ORIGIN = "https://klarantwort.app";
+
+  for (const [path, method, expectedLocation] of [
+    ["/", "GET", "https://klarantwort.app/"],
+    [
+      "/ask?q=grid+charges&l=en",
+      "GET",
+      "https://klarantwort.app/ask?q=grid+charges&l=en",
+    ],
+    ["/access", "GET", "https://klarantwort.app/access"],
+    ["/access", "HEAD", "https://klarantwort.app/access"],
+    [
+      "/source/step/701888",
+      "GET",
+      "https://klarantwort.app/source/step/701888",
+    ],
+  ] as const) {
+    const response = proxy(
+      makeProxyRequest(path, { host: "klarantwort.onrender.com", method }),
+    );
+    assert.equal(response.status, 301, `${method} ${path}`);
+    assert.equal(response.headers.get("location"), expectedLocation);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+  }
+
+  for (const [apiPath, method] of [
+    ["/api/ask", "POST"],
+    ["/api/select", "POST"],
+    ["/api/access", "POST"],
+    ["/api/access", "DELETE"],
+  ] as const) {
+    const response = proxy(
+      makeProxyRequest(apiPath, {
+        host: "klarantwort.onrender.com",
+        method,
+      }),
+    );
+    assert.equal(response.status, 308, `${method} ${apiPath}`);
+    assert.equal(
+      response.headers.get("location"),
+      `https://klarantwort.app${apiPath}`,
+    );
+  }
+
+  for (const method of ["GET", "HEAD"] as const) {
+    const health = proxy(
+      new NextRequest("https://klarantwort.onrender.com/access", {
+        method,
+        headers: {
+          host: "klarantwort.onrender.com",
+          "user-agent": "Render/1.0",
+          cookie: `${READER_INVITE_COOKIE}=${VALID_TOKEN}`,
+        },
+      }),
+    );
+    assert.equal(health.status, 200, `Render ${method} /access`);
+    assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(health.headers.get("x-robots-tag"), "noindex, nofollow");
+  }
+
+  // Render User-Agent on non-/access routes still redirects.
+  const renderRoot = proxy(
+    new NextRequest("https://klarantwort.onrender.com/", {
+      method: "GET",
+      headers: {
+        host: "klarantwort.onrender.com",
+        "user-agent": "Render/1.0",
+      },
+    }),
+  );
+  assert.equal(renderRoot.status, 301);
+  assert.equal(renderRoot.headers.get("location"), "https://klarantwort.app/");
+
+  const renderApiAccess = proxy(
+    new NextRequest("https://klarantwort.onrender.com/api/access", {
+      method: "POST",
+      headers: {
+        host: "klarantwort.onrender.com",
+        "user-agent": "Render/1.0",
+      },
+    }),
+  );
+  assert.equal(renderApiAccess.status, 308);
+  assert.equal(
+    renderApiAccess.headers.get("location"),
+    "https://klarantwort.app/api/access",
+  );
+
+  for (const opPath of ["/admin", "/api/collect"]) {
+    const blocked = proxy(
+      makeProxyRequest(opPath, { host: "klarantwort.onrender.com" }),
+    );
+    assert.equal(blocked.status, 403, `GET ${opPath}`);
+  }
+
+  // Local operator-only routes are not redirected.
+  const localAdmin = proxy(
+    makeProxyRequest("/admin", { host: "127.0.0.1:3000" }),
+  );
+  assert.notEqual(localAdmin.status, 301);
+  assert.notEqual(localAdmin.status, 302);
+  assert.notEqual(localAdmin.status, 308);
+  assert.notEqual(localAdmin.status, 403);
+
+  const badMethod = proxy(
+    makeProxyRequest("/", {
+      host: "klarantwort.onrender.com",
+      method: "POST",
+    }),
+  );
+  assert.equal(badMethod.status, 405);
+
+  // Requests already on the destination origin skip the canonical redirect and
+  // run the normal invite gate instead of looping.
+  const onTarget = proxy(
+    new NextRequest("https://klarantwort.app/", {
+      headers: {
+        host: "klarantwort.app",
+        "x-forwarded-proto": "https",
+      },
+    }),
+  );
+  assert.equal(onTarget.status, 302);
+  assert.equal(
+    onTarget.headers.get("location"),
+    "https://klarantwort.app/access",
+  );
+});
