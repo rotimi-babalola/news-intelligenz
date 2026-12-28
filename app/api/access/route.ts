@@ -14,8 +14,8 @@ import {
   clearFailedUnlock,
   isUnlockThrottled,
   recordFailedUnlock,
-  unlockClientKey,
 } from "../../../src/reader/access-throttle";
+import { extractClientKey } from "../../../src/reader/client-identity";
 import {
   readBoundedFormData,
   readBoundedJsonBody,
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
     return respondUnlockFailure(jsonMode, "service_paused", next);
   }
 
-  const clientKey = unlockClientKey(request.headers);
+  const clientKey = extractClientKey(request.headers);
   const code = parsed?.code ?? "";
   const validFormat = isValidInviteTokenFormat(code);
   if (isUnlockThrottled(clientKey, { checkGlobal: validFormat })) {

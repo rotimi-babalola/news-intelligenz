@@ -1,5 +1,3 @@
-import type { HeaderReader } from "./access-policy";
-
 const THROTTLE_WINDOW_MS = 60_000;
 const MAX_FAILED_UNLOCKS_PER_CLIENT = 10;
 const MAX_DB_MISSES_GLOBAL = 120;
@@ -53,60 +51,6 @@ function evictExpiredOrOldest(
     if (oldest === undefined) break;
     windows.delete(oldest);
   }
-}
-
-export type BurstThrottle = {
-  tryConsume(
-    clientKey: string,
-    options: { nowMs?: number; maxPerClient: number; maxGlobal: number },
-  ): boolean;
-};
-
-export function createBurstThrottle(
-  limits: { windowMs?: number; maxKeys?: number } = {},
-): BurstThrottle {
-  const windowMs = limits.windowMs ?? THROTTLE_WINDOW_MS;
-  const maxKeys = limits.maxKeys ?? MAX_THROTTLE_KEYS;
-
-  const clientWindows = new Map<string, CounterWindow>();
-  let globalWindow: CounterWindow = { windowStartMs: 0, count: 0 };
-
-  return {
-    tryConsume(
-      clientKey: string,
-      {
-        nowMs = Date.now(),
-        maxPerClient,
-        maxGlobal,
-      }: { nowMs?: number; maxPerClient: number; maxGlobal: number },
-    ): boolean {
-      const existing = clientWindows.get(clientKey);
-      const clientActive =
-        existing !== undefined && !isWindowExpired(existing, nowMs, windowMs);
-      if (existing !== undefined && !clientActive) {
-        clientWindows.delete(clientKey);
-      }
-      if (clientActive && existing.count >= maxPerClient) return false;
-
-      const globalActive = !isWindowExpired(globalWindow, nowMs, windowMs);
-      if (globalActive && globalWindow.count >= maxGlobal) return false;
-
-      if (clientActive) {
-        existing.count += 1;
-      } else {
-        evictExpiredOrOldest(clientWindows, nowMs, windowMs, maxKeys);
-        clientWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
-      }
-
-      if (globalActive) {
-        globalWindow.count += 1;
-      } else {
-        globalWindow = { windowStartMs: nowMs, count: 1 };
-      }
-
-      return true;
-    },
-  };
 }
 
 export function createUnlockThrottle(
@@ -187,19 +131,6 @@ export function createUnlockThrottle(
 }
 
 const defaultThrottle = createUnlockThrottle();
-
-// Use the rightmost X-Forwarded-For entry (appended by the trusted reverse proxy)
-// rather than the client-spoofable leftmost value.
-export function unlockClientKey(headers: HeaderReader): string {
-  const forwarded = headers
-    .get("x-forwarded-for")
-    ?.split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const proxyClientIp = forwarded?.at(-1);
-  const realIp = headers.get("x-real-ip")?.trim();
-  return proxyClientIp || realIp || "local";
-}
 
 export function isUnlockThrottled(
   clientKey: string,

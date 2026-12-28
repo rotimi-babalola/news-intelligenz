@@ -11,6 +11,9 @@ export type ReaderAccessMode = "auto" | "invite" | "public" | "disabled";
 export type ReaderAccessErrorCode =
   "forbidden" | "unauthorized" | "rate_limited" | "service_paused";
 
+export type ReaderRateLimitReason =
+  "burst" | "concurrency" | "personal_daily" | "capacity";
+
 export type ReaderQuotaConsume = "none" | "burst" | "question";
 
 export type PreDbAccessResult =
@@ -40,9 +43,32 @@ const ACCESS_ERROR_RESPONSES: Record<
   },
 };
 
+const RATE_LIMIT_MESSAGES: Record<ReaderRateLimitReason, string> = {
+  burst:
+    "Too many requests in a short time. Please wait a moment and try again.",
+  concurrency:
+    "Another request is already in progress. Please wait a moment and try again.",
+  personal_daily:
+    "You have reached your daily question limit. Your allowance resets tomorrow.",
+  capacity: "The question limit has been reached for now.",
+};
+
 export function readerAccessErrorJson(code: ReaderAccessErrorCode) {
   const { status, message } = ACCESS_ERROR_RESPONSES[code];
   return { body: { error: { code, message } }, status };
+}
+
+export function readerRateLimitErrorJson(reason: ReaderRateLimitReason) {
+  return {
+    body: {
+      error: {
+        code: "rate_limited" as const,
+        reason,
+        message: RATE_LIMIT_MESSAGES[reason],
+      },
+    },
+    status: 429,
+  };
 }
 
 function firstHeaderValue(value: string | null | undefined): string {
@@ -61,6 +87,17 @@ export function isLocalRequest(headers: HeaderReader): boolean {
   if (!host || !isLocalHost(host)) return false;
   const forwarded = firstHeaderValue(headers.get("x-forwarded-host"));
   return !forwarded || isLocalHost(forwarded);
+}
+
+export function positiveEnvInt(
+  value: string | undefined,
+  fallback: number,
+  max = 10_000,
+): number {
+  if (!value || !/^\d+$/.test(value.trim())) return fallback;
+  const parsed = Number.parseInt(value.trim(), 10);
+  if (Number.isInteger(parsed) && parsed >= 1 && parsed <= max) return parsed;
+  return fallback;
 }
 
 export function readAccessMode(

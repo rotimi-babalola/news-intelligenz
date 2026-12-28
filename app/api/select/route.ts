@@ -44,6 +44,7 @@ export async function POST(request: Request) {
   // set differs from the cold one.
   const language = inferLanguage(question, parsed.data.language);
   let prisma: ReturnType<typeof database> | undefined;
+  let release: (() => void) | undefined;
   try {
     prisma = database();
     const session = await authorizeReaderSession(prisma, request.headers, {
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     });
     const refusal = readerAccessRefusalResponse(session);
     if (refusal) return refusal;
+    if (session.status === "allowed") release = session.release;
 
     const selection = await selectForAnswer(prisma, { question, language });
     if (selection.kind === "error")
@@ -70,6 +72,7 @@ export async function POST(request: Request) {
       500,
     );
   } finally {
+    release?.();
     await prisma?.$disconnect();
   }
 }

@@ -3,6 +3,7 @@ import {
   evaluatePreDbAccess,
   isSameOriginRequest,
   readerAccessErrorJson,
+  readerRateLimitErrorJson,
   type ReaderAccessErrorCode,
 } from "../../src/reader/access-policy";
 import { readBoundedJsonBody } from "../../src/reader/request-body";
@@ -55,5 +56,13 @@ export function readerAccessRefusalResponse(
   decision: ReaderAccessDecision,
 ): Response | null {
   if (decision.status === "allowed") return null;
+  if (decision.status === "rate_limited") {
+    const { body, status } = readerRateLimitErrorJson(decision.reason);
+    const headers =
+      decision.retryAfterSeconds !== undefined
+        ? { "Retry-After": String(decision.retryAfterSeconds) }
+        : undefined;
+    return Response.json(body, { status, ...(headers ? { headers } : {}) });
+  }
   return readerAccessErrorResponse(decision.status);
 }

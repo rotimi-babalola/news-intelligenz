@@ -29,6 +29,7 @@ type ProceedingsSummaryStreamProps = {
   dossiers: Dossier[];
   messages: AskMessages;
   sourceContext?: SourceLinkContext;
+  onComplete?: () => void;
 };
 
 // Streams Section 01's fast-model summary inside its own Suspense boundary,
@@ -39,6 +40,7 @@ export async function ProceedingsSummaryStream({
   dossiers,
   messages,
   sourceContext,
+  onComplete,
 }: ProceedingsSummaryStreamProps): Promise<ReactNode> {
   let summary: ProceedingsSummary;
   try {
@@ -51,6 +53,8 @@ export async function ProceedingsSummaryStream({
   } catch (cause) {
     console.error("Proceedings summary stream failed", cause);
     summary = fallbackProceedingsSummary(dossiers, language);
+  } finally {
+    onComplete?.();
   }
 
   return (

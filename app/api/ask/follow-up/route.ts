@@ -51,6 +51,7 @@ export async function POST(request: Request) {
 
   const { question, language, proceedingApiIds, forcePinned } = parsed.data;
   let prisma: ReturnType<typeof database> | undefined;
+  let release: (() => void) | undefined;
   try {
     const client = database();
     prisma = client;
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
     });
     const preRefusal = readerAccessRefusalResponse(preDecision);
     if (preRefusal) return preRefusal;
+    if (preDecision.status === "allowed") release = preDecision.release;
 
     const decision = await selectForFollowUp(client, {
       question,
@@ -86,7 +88,11 @@ export async function POST(request: Request) {
       const spendDecision = await authorizeReaderSession(
         client,
         request.headers,
-        { consume: "question", countBurst: false },
+        {
+          consume: "question",
+          countBurst: false,
+          acquireConcurrency: false,
+        },
       );
       const spendRefusal = readerAccessRefusalResponse(spendDecision);
       if (spendRefusal) return spendRefusal;
@@ -107,6 +113,7 @@ export async function POST(request: Request) {
     console.error("Follow-up route failed", cause);
     return failure("generation_failed", "Brief generation failed.", 500);
   } finally {
+    release?.();
     await prisma?.$disconnect();
   }
 }

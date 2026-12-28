@@ -3,6 +3,8 @@ import { test } from "node:test";
 import type { PrismaClient } from "../src/generated/prisma/client.js";
 import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST } from "../app/api/ask/route.js";
+import { authorizeReaderSession } from "../src/reader/access.js";
+import { createPublicClientLimiter } from "../src/reader/public-limiter.js";
 import { answerProceedings } from "../src/reader/ask.js";
 import { makeDossier } from "./dossier-fixture.js";
 import { streamedRequest, withEnv } from "./reader-test-helpers.js";
@@ -401,4 +403,114 @@ test("ask returns 503 service_paused before body parsing or DB work when disable
   );
   assert.equal(response.status, 503);
   assert.equal(await code(response), "service_paused");
+});
+
+test("ask enforces per-client IPv6 /64 concurrency cap and releases slots on completion and error", async (t) => {
+  withEnv(t, {
+    READER_ACCESS_MODE: "public",
+    READER_TRUSTED_PROXY_MODE: "traefik",
+    READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "1",
+    READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "20",
+    READER_PUBLIC_DAILY_LIMIT: "20",
+    READER_GLOBAL_DAILY_LIMIT: "100",
+  });
+
+  const limiter = createPublicClientLimiter();
+  const fakeClient = {
+    $queryRawUnsafe: async () => [{ questions_count: 1 }],
+    $disconnect: async () => {},
+  } as unknown as PrismaClient;
+
+  let resolveFirst!: () => void;
+  const firstInFlight = new Promise<void>((resolve) => {
+    resolveFirst = resolve;
+  });
+  let firstStarted!: () => void;
+  const startedPromise = new Promise<void>((resolve) => {
+    firstStarted = resolve;
+  });
+
+  let callNumber = 0;
+  let secondSelectionRan = false;
+  const deps = {
+    database: () => fakeClient,
+    authorize: (
+      client: PrismaClient,
+      headers: Parameters<typeof authorizeReaderSession>[1],
+      options?: Parameters<typeof authorizeReaderSession>[2],
+    ) =>
+      authorizeReaderSession(client, headers, {
+        ...options,
+        publicLimiter: limiter,
+      }),
+    selectForAnswer: async () => {
+      if (callNumber === 1) {
+        secondSelectionRan = true;
+      }
+      return {
+        kind: "selected" as const,
+        matched: 1,
+        dossiers: [makeDossier("339848", { type: "Kleine Anfrage" })],
+      };
+    },
+    answerProceedings: async () => {
+      callNumber += 1;
+      if (callNumber === 1) {
+        firstStarted();
+        await firstInFlight;
+        throw new Error("boom");
+      }
+      return {
+        language: "en" as const,
+        status: "supported" as const,
+        matched: 1,
+        sections: [],
+        limitation: null,
+      };
+    },
+  };
+
+  const makeIpv6Request = (ip: string) =>
+    new Request("https://klarantwort.app/api/ask", {
+      method: "POST",
+      headers: {
+        host: "klarantwort.app",
+        origin: "https://klarantwort.app",
+        "content-type": "application/json",
+        "x-forwarded-for": ip,
+      },
+      body: JSON.stringify({ question: "Housing costs?" }),
+    });
+
+  const firstPromise = handleAskPost(
+    makeIpv6Request("2001:db8:cafe:1::1"),
+    deps,
+  );
+  await startedPromise;
+
+  // A concurrent request from another host in the same /64 is refused with 429 + Retry-After.
+  const concurrent = await handleAskPost(
+    makeIpv6Request("2001:db8:cafe:1::9999"),
+    deps,
+  );
+  assert.equal(concurrent.status, 429);
+  assert.ok(Number(concurrent.headers.get("retry-after")) >= 1);
+  const concurrentBody = (await concurrent.json()) as {
+    error: { code: string; reason: string; message: string };
+  };
+  assert.equal(concurrentBody.error.code, "rate_limited");
+  assert.equal(concurrentBody.error.reason, "concurrency");
+  assert.doesNotMatch(concurrentBody.error.message, /\d/);
+  assert.equal(secondSelectionRan, false);
+
+  // Even when the first request errors out, the concurrency slot is released.
+  resolveFirst();
+  const firstResponse = await firstPromise;
+  assert.equal(firstResponse.status, 500);
+
+  const afterError = await handleAskPost(
+    makeIpv6Request("2001:db8:cafe:1::42"),
+    deps,
+  );
+  assert.equal(afterError.status, 200);
 });

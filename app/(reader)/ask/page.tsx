@@ -140,6 +140,8 @@ export default async function AskPage({
     retainClient: willSpend,
   });
   const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
+  const releaseAccess =
+    access.status === "allowed" ? access.release : undefined;
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";
     redirect(buildAccessRedirectPath("/ask", currentSearch));
@@ -194,6 +196,7 @@ export default async function AskPage({
   }
 
   if (!question) {
+    releaseAccess?.();
     return (
       <AskView language={language} messages={messages}>
         <p id="ask-notice" tabIndex={-1} className={styles.notice}>
@@ -211,9 +214,13 @@ export default async function AskPage({
 
   // A subresource load (an <img> or <iframe> on another page) must not spend
   // model calls; a document navigation, a client route fetch or curl may.
-  if (!mayGenerateAnswer(requestHeaders)) notFound();
+  if (!mayGenerateAnswer(requestHeaders)) {
+    releaseAccess?.();
+    notFound();
+  }
 
   if (question.length > MAX_BRIEF_QUESTION_LENGTH) {
+    releaseAccess?.();
     return (
       <AskView
         language={language}
@@ -246,13 +253,29 @@ export default async function AskPage({
   // body behind keyed Suspense boundaries so language switches and "Show all"
   // transitions show the skeleton immediately instead of freezing the old view.
   const selectionKey = `${language}:${question}:${all ? "1" : "0"}:${ids.join(",")}`;
-  const selectionPromise = resolveSelection({
-    question,
-    language,
-    ids,
-    all,
-    prisma: sharedPrisma,
-  });
+  let selectionPromise: Promise<AskSelection>;
+  try {
+    selectionPromise = resolveSelection({
+      question,
+      language,
+      ids,
+      all,
+      prisma: sharedPrisma,
+    });
+  } catch (cause) {
+    releaseAccess?.();
+    throw cause;
+  }
+  if (releaseAccess) {
+    selectionPromise.then(
+      (selection) => {
+        if (selection.kind === "error" || selection.dossiers.length === 0) {
+          releaseAccess();
+        }
+      },
+      () => releaseAccess(),
+    );
+  }
 
   return (
     <AskView
@@ -303,6 +326,7 @@ export default async function AskPage({
           unpinnedHref={unpinnedHref}
           simpleHref={simpleHref}
           detailedHref={detailedHref}
+          onComplete={releaseAccess}
         />
       </Suspense>
     </AskView>

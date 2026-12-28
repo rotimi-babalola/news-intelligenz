@@ -78,6 +78,7 @@ export async function handleAskPost(
   const { question } = parsed.data;
   const language = inferLanguage(question, parsed.data.language);
   let prisma: ReturnType<typeof database> | undefined;
+  let release: (() => void) | undefined;
   try {
     const client = deps.database();
     prisma = client;
@@ -86,6 +87,7 @@ export async function handleAskPost(
     });
     const refusal = readerAccessRefusalResponse(session);
     if (refusal) return refusal;
+    if (session.status === "allowed") release = session.release;
 
     const selection = await deps.selectForAnswer(client, {
       question,
@@ -117,6 +119,7 @@ export async function handleAskPost(
       500,
     );
   } finally {
+    release?.();
     await prisma?.$disconnect();
   }
 }
