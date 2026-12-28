@@ -5,6 +5,7 @@ import {
   SUMMARY_TIMEOUT_MS,
 } from "../constants";
 import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
+import { readProviderErrorDetail } from "../../provider-error";
 import type { BriefLanguage, Claim, Evidence, Section } from "./types";
 
 // One env resolution site so the request and the cache identity cannot drift.
@@ -64,8 +65,19 @@ export function explainUsage(): UsageTotals {
   return { ...processUsage };
 }
 
+type ExplainOperation =
+  | "generate"
+  | "verify"
+  | "translate"
+  | "translateTerms"
+  | "selectAnswer"
+  | "summarizeProceedings"
+  | "summarizeAnswer"
+  | "summarizeSimple";
+
 async function completeJson(
   { baseUrl, model }: { baseUrl: string; model: string },
+  operation: ExplainOperation,
   system: string,
   input: unknown,
   usage: UsageTotals,
@@ -82,27 +94,44 @@ async function completeJson(
     process.env.EXPLAIN_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
   if (url.hostname === "api.openai.com" && !apiKey)
     throw new Error("EXPLAIN_API_KEY or OPENAI_API_KEY is required");
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content: system,
-        },
-        { role: "user", content: JSON.stringify(input) },
-      ],
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const context = `[${operation} model=${model} host=${url.host}]`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: system,
+          },
+          { role: "user", content: JSON.stringify(input) },
+        ],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (cause) {
+    const reason =
+      cause instanceof Error &&
+      (cause.name === "TimeoutError" || cause.name === "AbortError")
+        ? `timed out after ${timeoutMs}ms`
+        : cause instanceof Error
+          ? cause.message
+          : String(cause);
+    throw new Error(`Explainer provider request failed ${context}: ${reason}`, {
+      cause,
+    });
+  }
   if (!response.ok) {
-    const message = `Explainer provider failed: HTTP ${response.status}`;
+    const detail = await readProviderErrorDetail(response);
+    const base = `Explainer provider failed: HTTP ${response.status} ${context}`;
+    const message = detail ? `${base} (${detail})` : base;
     if (response.status === 429)
       throw new RateLimitedError(
         message,
@@ -110,16 +139,42 @@ async function completeJson(
       );
     throw new Error(message);
   }
-  const body = (await response.json()) as {
-    choices?: { message?: { content?: string } }[];
+  let body: {
+    choices?: {
+      message?: { content?: string };
+      finish_reason?: string | null;
+    }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  try {
+    body = (await response.json()) as typeof body;
+  } catch (cause) {
+    throw new Error(
+      `Explainer provider returned non-JSON response ${context}`,
+      { cause },
+    );
+  }
   // Usage is recorded even when the payload is unusable: the call was billed.
   recordUsage(body.usage);
   addUsage(usage, body.usage);
-  const content = body.choices?.[0]?.message?.content;
-  if (!content) throw new Error("Explainer provider returned no answer");
-  return JSON.parse(content) as unknown;
+  const choice = body.choices?.[0];
+  const content = choice?.message?.content;
+  if (!content) {
+    const finish =
+      typeof choice?.finish_reason === "string" && choice.finish_reason
+        ? ` (finish_reason=${choice.finish_reason})`
+        : "";
+    throw new Error(
+      `Explainer provider returned no answer ${context}${finish}`,
+    );
+  }
+  try {
+    return JSON.parse(content) as unknown;
+  } catch (cause) {
+    throw new Error(`Explainer provider returned invalid JSON ${context}`, {
+      cause,
+    });
+  }
 }
 
 type Generate = (input: {
@@ -295,21 +350,37 @@ function chatCompletionsProvider(): ExplainerProvider {
     simpleSummaryIdentity: fastSummaryIdentity(settings, SIMPLE_SUMMARY_PROMPT),
     usage: () => ({ ...usage }),
     generate: (input) =>
-      completeJson(main, prompt(ANSWER_PROMPT, input.language), input, usage),
-    verify: (input) => completeJson(main, VERIFY_PROMPT, input, usage),
+      completeJson(
+        main,
+        "generate",
+        prompt(ANSWER_PROMPT, input.language),
+        input,
+        usage,
+      ),
+    verify: (input) =>
+      completeJson(main, "verify", VERIFY_PROMPT, input, usage),
     translate: (input) =>
       completeJson(
         fast,
+        "translate",
         prompt(TRANSLATE_PROMPT, input.language),
         input,
         usage,
       ),
     translateTerms: (input) =>
-      completeJson(fast, prompt(TERMS_PROMPT, input.language), input, usage),
-    selectAnswer: (input) => completeJson(fast, SELECT_PROMPT, input, usage),
+      completeJson(
+        fast,
+        "translateTerms",
+        prompt(TERMS_PROMPT, input.language),
+        input,
+        usage,
+      ),
+    selectAnswer: (input) =>
+      completeJson(fast, "selectAnswer", SELECT_PROMPT, input, usage),
     summarizeProceedings: (input) =>
       completeJson(
         fast,
+        "summarizeProceedings",
         prompt(PROCEEDINGS_SUMMARY_PROMPT, input.language),
         input,
         usage,
@@ -318,6 +389,7 @@ function chatCompletionsProvider(): ExplainerProvider {
     summarizeAnswer: (input) =>
       completeJson(
         fast,
+        "summarizeAnswer",
         prompt(ANSWER_SUMMARY_PROMPT, input.language),
         input,
         usage,
@@ -326,6 +398,7 @@ function chatCompletionsProvider(): ExplainerProvider {
     summarizeSimple: (input) =>
       completeJson(
         fast,
+        "summarizeSimple",
         prompt(SIMPLE_SUMMARY_PROMPT, input.language),
         input,
         usage,

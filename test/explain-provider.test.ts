@@ -235,3 +235,156 @@ test("simple summary uses fast model, falls back to main model, and tracks disti
   assert.equal(withFast.usage?.().calls, 1);
   assert.equal(fallbackMain.usage?.().calls, 1);
 });
+
+test("explainer HTTP errors include operation, model, host, and redacted provider detail", async (t) => {
+  configure(t);
+  process.env.EXPLAIN_MODEL = "text-embeddding-3-small";
+  globalThis.fetch = async () =>
+    Response.json(
+      {
+        error: {
+          code: "model_not_found",
+          message:
+            "The model `text-embeddding-3-small` does not exist or you do not have access to it.",
+        },
+      },
+      { status: 403 },
+    );
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.generate({ question: "q", language: "en", evidence: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider failed: HTTP 403 [generate model=text-embeddding-3-small host=127.0.0.1:1] (model_not_found: The model `text-embeddding-3-small` does not exist or you do not have access to it.)",
+  );
+});
+
+test("explainer HTTP errors redact API keys and Bearer tokens", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    Response.json(
+      {
+        error: {
+          code: "invalid_api_key",
+          message:
+            "Incorrect API key sk-proj-secret123456 with header Bearer tok_abc987",
+        },
+      },
+      { status: 401 },
+    );
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.verify({ language: "en", evidence: [], claims: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      !error.message.includes("sk-proj-secret123456") &&
+      !error.message.includes("tok_abc987") &&
+      error.message.includes(
+        "[verify model=main-model host=127.0.0.1:1] (invalid_api_key: Incorrect API key <redacted> with header Bearer <redacted>)",
+      ),
+  );
+});
+
+test("explainer HTML error pages omit HTML bodies", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    new Response("<!DOCTYPE html><html><body>502 Bad Gateway</body></html>", {
+      status: 502,
+      headers: { "content-type": "text/html" },
+    });
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.verify({ language: "en", evidence: [], claims: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider failed: HTTP 502 [verify model=main-model host=127.0.0.1:1]",
+  );
+});
+
+test("explainer 429 with JSON body keeps Retry-After and includes context and detail", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    Response.json(
+      {
+        error: {
+          code: "rate_limit_exceeded",
+          message: "Rate limit reached for requests",
+        },
+      },
+      { status: 429, headers: { "retry-after": "3" } },
+    );
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.generate({ question: "q", language: "en", evidence: [] }),
+    (error: unknown) =>
+      error instanceof RateLimitedError &&
+      error.retryAfterMs === 3_000 &&
+      error.message ===
+        "Explainer provider failed: HTTP 429 [generate model=main-model host=127.0.0.1:1] (rate_limit_exceeded: Rate limit reached for requests)",
+  );
+});
+
+test("explainer empty content includes context and finish_reason", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    Response.json({
+      choices: [{ message: { content: "" }, finish_reason: "length" }],
+      usage: { prompt_tokens: 10, completion_tokens: 0 },
+    });
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.translate({ language: "en", pages: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider returned no answer [translate model=fast-model host=127.0.0.1:1] (finish_reason=length)",
+  );
+});
+
+test("explainer malformed JSON content includes context and preserves cause", async (t) => {
+  configure(t);
+  globalThis.fetch = async () =>
+    Response.json({
+      choices: [{ message: { content: "{not json" } }],
+      usage: { prompt_tokens: 5, completion_tokens: 5 },
+    });
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.generate({ question: "q", language: "en", evidence: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider returned invalid JSON [generate model=main-model host=127.0.0.1:1]" &&
+      error.cause instanceof SyntaxError,
+  );
+});
+
+test("explainer fetch timeout includes context, duration, and preserves cause", async (t) => {
+  configure(t);
+  globalThis.fetch = async () => {
+    throw new DOMException("aborted", "TimeoutError");
+  };
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.summarizeProceedings!({
+      question: "housing costs",
+      language: "en",
+      proceedings: [],
+    }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider request failed [summarizeProceedings model=fast-model host=127.0.0.1:1]: timed out after 15000ms" &&
+      error.cause instanceof DOMException &&
+      error.cause.name === "TimeoutError",
+  );
+});
