@@ -142,9 +142,11 @@ export default async function AskPage({
     mayGenerateAnswer(requestHeaders);
 
   const pre = evaluatePreDbAccess(requestHeaders);
+  const needsDbAccess =
+    pre.status === "verify_cookie" || (pre.status === "public" && willSpend);
   let sharedPrisma: ReturnType<typeof database> | undefined;
   let access: ReaderAccessDecision;
-  if (pre.status === "verify_cookie") {
+  if (needsDbAccess) {
     sharedPrisma = database();
     try {
       access = await checkReaderPageAccess(requestHeaders, {
@@ -160,7 +162,8 @@ export default async function AskPage({
       sharedPrisma = undefined;
     }
   } else {
-    access = pre;
+    access =
+      pre.status === "public" ? { status: "allowed", inviteId: null } : pre;
   }
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";

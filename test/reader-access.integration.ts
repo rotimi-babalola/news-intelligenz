@@ -4,6 +4,9 @@ import {
   DELETE as accessDelete,
   POST as accessPost,
 } from "../app/api/access/route.js";
+import { POST as followUpPost } from "../app/api/ask/follow-up/route.js";
+import { handleAskPost } from "../app/api/ask/handler.js";
+import { POST as selectPost } from "../app/api/select/route.js";
 import {
   authorizeMcpRequest,
   issueInvite as issueMcpInvite,
@@ -525,6 +528,232 @@ test("reader quotas enforce burst limits, per-invite daily overrides, global cap
       }),
       { status: "rate_limited", scope: "invite_daily" },
     );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch, and hides global counts on APIs", async () => {
+  const prisma = await isolatedDatabase();
+  try {
+    const publicHeaders = new Headers({ host: "klarantwort.app" });
+    const day1 = new Date("2026-12-20T12:00:00.000Z");
+    const env = { READER_GLOBAL_DAILY_LIMIT: "3" };
+
+    // Kill switch refuses immediately with zero writes.
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "question",
+        mode: "disabled",
+        now: day1,
+        env,
+      }),
+      { status: "service_paused" },
+    );
+    assert.equal(await prisma.readerUsageDay.count(), 0);
+
+    // consume: "none" and "burst" do not consume a question slot while below cap.
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "none",
+        mode: "public",
+        now: day1,
+        env,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.equal(await prisma.readerUsageDay.count(), 0);
+
+    // Concurrent race at boundary: 8 simultaneous questions against limit 3 ->
+    // strictly 3 allowed and 5 refused with global_daily.
+    const race = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        authorizeReaderSession(prisma, publicHeaders, {
+          consume: "question",
+          mode: "public",
+          now: day1,
+          env,
+        }),
+      ),
+    );
+    assert.equal(
+      race.filter((d) => d.status === "allowed" && d.inviteId === null).length,
+      3,
+    );
+    assert.equal(
+      race.filter(
+        (d) => d.status === "rate_limited" && d.scope === "global_daily",
+      ).length,
+      5,
+    );
+
+    const day1Row = await prisma.readerUsageDay.findUniqueOrThrow({
+      where: { day: "2026-12-20" },
+    });
+    assert.equal(day1Row.questionsCount, 3);
+
+    // Exhausted cap blocks both further questions and burst checks.
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "question",
+        mode: "public",
+        now: day1,
+        env,
+      }),
+      { status: "rate_limited", scope: "global_daily" },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+      }),
+      { status: "rate_limited", scope: "global_daily" },
+    );
+
+    // UTC-day rollover opens a fresh day while preserving day1's row.
+    const day2 = new Date("2026-12-21T00:00:01.000Z");
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, publicHeaders, {
+        consume: "question",
+        mode: "public",
+        now: day2,
+        env,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.equal(
+      (
+        await prisma.readerUsageDay.findUniqueOrThrow({
+          where: { day: "2026-12-20" },
+        })
+      ).questionsCount,
+      3,
+    );
+    assert.equal(
+      (
+        await prisma.readerUsageDay.findUniqueOrThrow({
+          where: { day: "2026-12-21" },
+        })
+      ).questionsCount,
+      1,
+    );
+
+    // Route-level check: once today's global cap is reached, /api/select,
+    // /api/ask, and /api/ask/follow-up return 429 rate_limited without running
+    // selection/generation or disclosing global limits/counts in body or headers.
+    const today = new Date().toISOString().slice(0, 10);
+    await prisma.readerUsageDay.upsert({
+      where: { day: today },
+      create: { day: today, questionsCount: 2 },
+      update: { questionsCount: 2 },
+    });
+
+    const previousMode = process.env.READER_ACCESS_MODE;
+    const previousLimit = process.env.READER_GLOBAL_DAILY_LIMIT;
+    try {
+      process.env.READER_ACCESS_MODE = "public";
+      process.env.READER_GLOBAL_DAILY_LIMIT = "2";
+
+      const assertOpaque429 = async (response: Response, label: string) => {
+        assert.equal(response.status, 429, label);
+        const bodyText = await response.text();
+        const parsed = JSON.parse(bodyText) as {
+          error: { code: string; message: string };
+        };
+        assert.equal(parsed.error.code, "rate_limited", label);
+        assert.doesNotMatch(bodyText, /preview|vorschau/i, label);
+        assert.doesNotMatch(bodyText, /\d/, label);
+        for (const [name, value] of response.headers.entries()) {
+          assert.doesNotMatch(
+            `${name}: ${value}`,
+            /limit|remaining|quota|usage|questions.?count/i,
+            `${label} header ${name}`,
+          );
+        }
+      };
+
+      await assertOpaque429(
+        await selectPost(
+          new Request("https://klarantwort.app/api/select", {
+            method: "POST",
+            headers: {
+              host: "klarantwort.app",
+              origin: "https://klarantwort.app",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ question: "Housing costs?" }),
+          }),
+        ),
+        "POST /api/select",
+      );
+
+      let selectCalled = false;
+      let answerCalled = false;
+      await assertOpaque429(
+        await handleAskPost(
+          new Request("https://klarantwort.app/api/ask", {
+            method: "POST",
+            headers: {
+              host: "klarantwort.app",
+              origin: "https://klarantwort.app",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ question: "Housing costs?" }),
+          }),
+          {
+            database: () => prisma,
+            authorize: authorizeReaderSession,
+            selectForAnswer: async () => {
+              selectCalled = true;
+              throw new Error("should not call selectForAnswer");
+            },
+            answerProceedings: async () => {
+              answerCalled = true;
+              throw new Error("should not call answerProceedings");
+            },
+          },
+        ),
+        "POST /api/ask",
+      );
+      assert.equal(selectCalled, false);
+      assert.equal(answerCalled, false);
+
+      await assertOpaque429(
+        await followUpPost(
+          new Request("https://klarantwort.app/api/ask/follow-up", {
+            method: "POST",
+            headers: {
+              host: "klarantwort.app",
+              origin: "https://klarantwort.app",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              question: "When does it apply?",
+              language: "en",
+              proceedingApiIds: ["339848"],
+            }),
+          }),
+        ),
+        "POST /api/ask/follow-up",
+      );
+    } finally {
+      if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;
+      else process.env.READER_ACCESS_MODE = previousMode;
+      if (previousLimit === undefined)
+        delete process.env.READER_GLOBAL_DAILY_LIMIT;
+      else process.env.READER_GLOBAL_DAILY_LIMIT = previousLimit;
+    }
   } finally {
     await prisma.$disconnect();
   }

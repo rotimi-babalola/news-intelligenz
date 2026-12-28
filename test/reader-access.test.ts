@@ -5,12 +5,14 @@ import {
   buildCanonicalRedirectUrl,
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,
+  evaluatePreDbAccess,
   isLocalRequest,
   isSameOriginRequest,
   isSecureRequest,
   parseCookieValue,
   READER_INVITE_COOKIE,
   readAccessMode,
+  readerAccessErrorJson,
   readRedirectOrigin,
   requiresReaderInvite,
   sanitizeAccessNext,
@@ -59,8 +61,28 @@ test("buildAccessRedirectPath preserves safe /ask targets and omits redundant ne
 test("readAccessMode and requiresReaderInvite govern local vs deployed hosts and block X-Forwarded-Host spoofing", () => {
   assert.equal(readAccessMode({}), "auto");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "invite" }), "invite");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: "public" }), "public");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: " PUBLIC " }), "public");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "disabled" }), "disabled");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "bogus" }), "auto");
+
+  assert.equal(
+    requiresReaderInvite(new Headers({ host: "klarantwort.app" }), "public"),
+    false,
+  );
+  assert.equal(
+    requiresReaderInvite(new Headers({ host: "127.0.0.1:3000" }), "public"),
+    false,
+  );
+  assert.equal(requiresReaderInvite(new Headers(), "public"), false);
+  assert.deepEqual(
+    evaluatePreDbAccess(new Headers({ host: "klarantwort.app" }), "public"),
+    { status: "public" },
+  );
+  assert.deepEqual(
+    evaluatePreDbAccess(new Headers({ host: "klarantwort.app" }), "disabled"),
+    { status: "service_paused" },
+  );
 
   assert.equal(
     requiresReaderInvite(new Headers({ host: "127.0.0.1:3000" }), "auto"),
@@ -455,4 +477,12 @@ test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and 
     ),
     null,
   );
+});
+
+test("readerAccessErrorJson avoids preview-only wording and numeric limit disclosure", () => {
+  for (const code of ["rate_limited", "service_paused"] as const) {
+    const { body } = readerAccessErrorJson(code);
+    assert.doesNotMatch(body.error.message, /preview|vorschau/i, code);
+    assert.doesNotMatch(body.error.message, /\d/, code);
+  }
 });

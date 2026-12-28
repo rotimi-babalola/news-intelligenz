@@ -6,13 +6,14 @@ export const READER_INVITE_COOKIE = "klarantwort_invite";
 const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-export type ReaderAccessMode = "auto" | "invite" | "disabled";
+export type ReaderAccessMode = "auto" | "invite" | "public" | "disabled";
 
 export type ReaderAccessErrorCode =
   "forbidden" | "unauthorized" | "rate_limited" | "service_paused";
 
 export type PreDbAccessResult =
   | { status: "allowed"; inviteId: null }
+  | { status: "public" }
   | { status: "service_paused" }
   | { status: "unauthorized" }
   | { status: "verify_cookie"; token: string };
@@ -29,7 +30,7 @@ const ACCESS_ERROR_RESPONSES: Record<
   unauthorized: { status: 401, message: "An active invite is required." },
   rate_limited: {
     status: 429,
-    message: "The preview question limit has been reached for now.",
+    message: "The question limit has been reached for now.",
   },
   service_paused: {
     status: 503,
@@ -64,7 +65,14 @@ export function readAccessMode(
   env: Record<string, string | undefined> = process.env,
 ): ReaderAccessMode {
   const raw = env.READER_ACCESS_MODE?.trim().toLowerCase();
-  if (raw === "invite" || raw === "disabled" || raw === "auto") return raw;
+  if (
+    raw === "invite" ||
+    raw === "public" ||
+    raw === "disabled" ||
+    raw === "auto"
+  ) {
+    return raw;
+  }
   return "auto";
 }
 
@@ -73,6 +81,7 @@ export function requiresReaderInvite(
   mode: ReaderAccessMode = readAccessMode(),
 ): boolean {
   if (mode === "invite" || mode === "disabled") return true;
+  if (mode === "public") return false;
   return !isLocalRequest(headers);
 }
 
@@ -81,6 +90,7 @@ export function evaluatePreDbAccess(
   mode: ReaderAccessMode = readAccessMode(),
 ): PreDbAccessResult {
   if (mode === "disabled") return { status: "service_paused" };
+  if (mode === "public") return { status: "public" };
   if (!requiresReaderInvite(headers, mode)) {
     return { status: "allowed", inviteId: null };
   }

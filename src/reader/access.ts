@@ -81,6 +81,43 @@ function burstLimitPerMinute(
   );
 }
 
+type RawQueryRunner = Pick<PrismaClient, "$queryRawUnsafe">;
+
+async function isGlobalDailyCapReached(
+  db: RawQueryRunner,
+  usageTable: string,
+  today: string,
+  globalCap: number,
+): Promise<boolean> {
+  const usageRows = await db.$queryRawUnsafe<{ questions_count: number }[]>(
+    `SELECT questions_count FROM ${usageTable} WHERE day = $1`,
+    today,
+  );
+  return (usageRows[0]?.questions_count ?? 0) >= globalCap;
+}
+
+async function tryConsumeGlobalDailySlot(
+  db: RawQueryRunner,
+  usageTable: string,
+  today: string,
+  now: Date,
+  globalCap: number,
+): Promise<boolean> {
+  const admitted = await db.$queryRawUnsafe<{ questions_count: number }[]>(
+    `INSERT INTO ${usageTable} (day, questions_count, updated_at)
+     VALUES ($1, 1, $2)
+     ON CONFLICT (day) DO UPDATE
+       SET questions_count = ${usageTable}.questions_count + 1,
+           updated_at = EXCLUDED.updated_at
+       WHERE ${usageTable}.questions_count < $3
+     RETURNING questions_count`,
+    today,
+    now,
+    globalCap,
+  );
+  return admitted.length > 0;
+}
+
 export async function issueReaderInvite(
   prisma: PrismaClient,
   label: string,
@@ -203,7 +240,42 @@ export async function authorizeReaderSession(
   } = {},
 ): Promise<ReaderAccessDecision> {
   const pre = evaluatePreDbAccess(headers, mode);
-  if (pre.status !== "verify_cookie") return pre;
+  if (
+    pre.status === "service_paused" ||
+    pre.status === "unauthorized" ||
+    pre.status === "allowed"
+  ) {
+    return pre;
+  }
+
+  const usageTable = qualifiedTable("reader_usage_days");
+  const today = utcDayString(now);
+  const globalCap = globalDailyLimit(env);
+
+  if (pre.status === "public") {
+    if (consume === "none") return { status: "allowed", inviteId: null };
+    if (consume === "burst") {
+      const capped = await isGlobalDailyCapReached(
+        prisma,
+        usageTable,
+        today,
+        globalCap,
+      );
+      return capped
+        ? { status: "rate_limited", scope: "global_daily" }
+        : { status: "allowed", inviteId: null };
+    }
+    const admitted = await tryConsumeGlobalDailySlot(
+      prisma,
+      usageTable,
+      today,
+      now,
+      globalCap,
+    );
+    return admitted
+      ? { status: "allowed", inviteId: null }
+      : { status: "rate_limited", scope: "global_daily" };
+  }
 
   const invitesTable = qualifiedTable("reader_invites");
   const verifier = hashInviteToken(pre.token);
@@ -223,12 +295,9 @@ export async function authorizeReaderSession(
       : { status: "unauthorized" };
   }
 
-  const usageTable = qualifiedTable("reader_usage_days");
-  const today = utcDayString(now);
   const cutoff = new Date(now.getTime() - BURST_WINDOW_MS);
   const burstCap = burstLimitPerMinute(env);
   const fallbackDailyCap = defaultDailyLimit(env);
-  const globalCap = globalDailyLimit(env);
 
   // Lock reader_invites first, then reader_usage_days so concurrent requests
   // always acquire row locks in one order and refuse before writing when capped.
@@ -270,11 +339,7 @@ export async function authorizeReaderSession(
     if (consume === "burst") {
       // Refuses embedding calls on /api/select and follow-up selection once
       // daily caps are exhausted without consuming a question slot yet.
-      const usageRows = await tx.$queryRawUnsafe<{ questions_count: number }[]>(
-        `SELECT questions_count FROM ${usageTable} WHERE day = $1`,
-        today,
-      );
-      if ((usageRows[0]?.questions_count ?? 0) >= globalCap) {
+      if (await isGlobalDailyCapReached(tx, usageTable, today, globalCap)) {
         return { status: "rate_limited", scope: "global_daily" };
       }
 
@@ -296,21 +361,14 @@ export async function authorizeReaderSession(
       return { status: "allowed", inviteId: invite.id };
     }
 
-    const admittedGlobal = await tx.$queryRawUnsafe<
-      { questions_count: number }[]
-    >(
-      `INSERT INTO ${usageTable} (day, questions_count, updated_at)
-       VALUES ($1, 1, $2)
-       ON CONFLICT (day) DO UPDATE
-         SET questions_count = ${usageTable}.questions_count + 1,
-             updated_at = EXCLUDED.updated_at
-         WHERE ${usageTable}.questions_count < $3
-       RETURNING questions_count`,
+    const admittedGlobal = await tryConsumeGlobalDailySlot(
+      tx,
+      usageTable,
       today,
       now,
       globalCap,
     );
-    if (admittedGlobal.length === 0) {
+    if (!admittedGlobal) {
       return { status: "rate_limited", scope: "global_daily" };
     }
 
@@ -340,14 +398,18 @@ export async function checkReaderPageAccess(
   options: { consume?: ReaderQuotaConsume; prisma?: PrismaClient } = {},
 ): Promise<ReaderAccessDecision> {
   const mode = readAccessMode();
+  const consume = options.consume ?? "none";
   const pre = evaluatePreDbAccess(headers, mode);
-  if (pre.status !== "verify_cookie") return pre;
+  if (pre.status === "public" && consume === "none") {
+    return { status: "allowed", inviteId: null };
+  }
+  if (pre.status !== "verify_cookie" && pre.status !== "public") return pre;
 
   const prisma = options.prisma ?? database();
   try {
     return await authorizeReaderSession(prisma, headers, {
       mode,
-      consume: options.consume ?? "none",
+      consume,
     });
   } finally {
     if (!options.prisma) await prisma.$disconnect();

@@ -7,12 +7,14 @@ import {
 import { authorizeReaderSession } from "../../../src/reader/access";
 import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
+import { readBoundedJsonBody } from "../../../src/reader/request-body";
 import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
   type AskErrorCode,
 } from "../../../src/reader/selection";
 import {
+  payloadTooLargeResponse,
   preflightReaderApiRequest,
   readerAccessRefusalResponse,
 } from "../reader-access-response";
@@ -56,7 +58,9 @@ export async function handleAskPost(
   const preflight = preflightReaderApiRequest(request);
   if (preflight) return preflight;
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const body = await readBoundedJsonBody(request);
+  if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
+  const parsed = bodySchema.safeParse(body.ok ? body.data : null);
   if (!parsed.success) {
     const tooMany = parsed.error.issues.some(
       (issue) =>

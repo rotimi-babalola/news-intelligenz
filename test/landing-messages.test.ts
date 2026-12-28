@@ -128,3 +128,28 @@ test("format interpolates named placeholders and locales are typed", () => {
   assert.equal(isLocale("fr"), false);
   assert.equal(isLocale(undefined), false);
 });
+
+test("rate-limit and pause copy avoids preview-only wording and numeric limit disclosure", () => {
+  const paths = [
+    "landing.errors.rate_limited",
+    "landing.errors.service_paused",
+    "ask.rateLimited",
+    "ask.servicePaused",
+    "ask.followUp.errors.rate_limited",
+    "ask.followUp.errors.service_paused",
+    "access.errors.service_paused",
+  ];
+  for (const language of ["en", "de"] as const) {
+    const map = leaves(read(language));
+    for (const path of paths) {
+      const value = map.get(path);
+      assert.equal(typeof value, "string", `${language}.${path}`);
+      assert.doesNotMatch(
+        value as string,
+        /preview|vorschau/i,
+        `${language}.${path}`,
+      );
+      assert.doesNotMatch(value as string, /\d|\{\w+\}/, `${language}.${path}`);
+    }
+  }
+});

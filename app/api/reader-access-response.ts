@@ -25,6 +25,18 @@ export function preflightReaderApiRequest(request: Request): Response | null {
   return null;
 }
 
+export function payloadTooLargeResponse(): Response {
+  return Response.json(
+    {
+      error: {
+        code: "invalid_request",
+        message: "Request body is too large.",
+      },
+    },
+    { status: 413 },
+  );
+}
+
 export function readerAccessRefusalResponse(
   decision: ReaderAccessDecision,
 ): Response | null {

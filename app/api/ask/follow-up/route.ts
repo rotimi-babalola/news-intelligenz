@@ -10,11 +10,13 @@ import {
   selectForFollowUp,
 } from "../../../../src/reader/ask";
 import type { FollowUpApiErrorCode } from "../../../../src/reader/follow-up";
+import { readBoundedJsonBody } from "../../../../src/reader/request-body";
 import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
 } from "../../../../src/reader/selection";
 import {
+  payloadTooLargeResponse,
   preflightReaderApiRequest,
   readerAccessRefusalResponse,
 } from "../../reader-access-response";
@@ -41,7 +43,9 @@ export async function POST(request: Request) {
   const preflight = preflightReaderApiRequest(request);
   if (preflight) return preflight;
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const body = await readBoundedJsonBody(request);
+  if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
+  const parsed = bodySchema.safeParse(body.ok ? body.data : null);
   if (!parsed.success) {
     return failure(
       "invalid_request",

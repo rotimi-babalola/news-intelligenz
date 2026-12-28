@@ -412,3 +412,86 @@ test("askAbstainHref points to home when follow-ups are disabled and #follow-up 
   assert.equal(askAbstainHref(false), "/");
   assert.equal(askAbstainHref(true), "#follow-up");
 });
+
+test("follow-up route rejects payloads over 16 KB with 413 before database work", async (t) => {
+  const previousUrl = process.env.DATABASE_URL;
+  t.after(() => {
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  });
+  delete process.env.DATABASE_URL;
+
+  const declaredLarge = await POST(
+    new Request("http://localhost:3000/api/ask/follow-up", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+        "content-length": "20000",
+      },
+      body: JSON.stringify({
+        question: "When?",
+        language: "en",
+        proceedingApiIds: ["339848"],
+      }),
+    }),
+  );
+  assert.equal(declaredLarge.status, 413);
+  assert.deepEqual(await declaredLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+
+  const payload = new TextEncoder().encode(
+    JSON.stringify({
+      question: "x".repeat(17_000),
+      language: "en",
+      proceedingApiIds: ["339848"],
+    }),
+  );
+  const streamedLarge = await POST(
+    new Request("http://localhost:3000/api/ask/follow-up", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(payload);
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    } as RequestInit),
+  );
+  assert.equal(streamedLarge.status, 413);
+  assert.deepEqual(await streamedLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+});
+
+test("follow-up route returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
+  const previousMode = process.env.READER_ACCESS_MODE;
+  const previousUrl = process.env.DATABASE_URL;
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;
+    else process.env.READER_ACCESS_MODE = previousMode;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  });
+  process.env.READER_ACCESS_MODE = "disabled";
+  delete process.env.DATABASE_URL;
+
+  const response = await POST(
+    followUpRequest("http://localhost:3000", {
+      question: "x".repeat(20_000),
+      language: "en",
+      proceedingApiIds: ["339848"],
+    }),
+  );
+  assert.equal(response.status, 503);
+  const body = (await response.json()) as { error: { code: string } };
+  assert.equal(body.error.code, "service_paused");
+});

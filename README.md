@@ -359,7 +359,7 @@ RSS/search sample and contribution metrics are superseded.
 
 ## Private preview deployment (Render)
 
-To deploy Klarantwort's web app for invited readers on Render (Docker runtime,
+To deploy Klarantwort's web app on Render (Docker runtime,
 [`Dockerfile.web`](Dockerfile.web), `/access` health check, pooled Neon
 `DATABASE_URL`, and `pnpm reader:invites`), run the interactive setup wizard:
 
@@ -367,9 +367,19 @@ To deploy Klarantwort's web app for invited readers on Render (Docker runtime,
 ./scripts/setup-render-web.sh
 ```
 
+Reader access modes are controlled by `READER_ACCESS_MODE`: `auto` (open on
+loopback, invite cookie elsewhere), `invite` (always require an invite cookie),
+`public` (open reader routes without an invite cookie while keeping the atomic
+`READER_GLOBAL_DAILY_LIMIT` daily cap, 16 KB request body cap, and loopback-only
+operator isolation active), and `disabled` (instant kill switch with zero
+database or model spend). Before enabling `READER_ACCESS_MODE=public` in
+production, configure hard monthly spend limits directly in your embedding and
+explainer provider dashboards as an external circuit breaker.
+
 See the [Render Web Service deployment guide](docs/reference/render-web-deployment.md)
 for the complete service settings, required environment variables, invite
-management commands, and the `READER_ACCESS_MODE=disabled` kill switch.
+management commands, public-mode pre-launch checklist, and the
+`READER_ACCESS_MODE=disabled` kill switch.
 
 ## Documentation
 
