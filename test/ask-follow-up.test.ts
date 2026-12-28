@@ -15,6 +15,7 @@ import {
   askAbstainHref,
   decideFollowUp,
 } from "../src/reader/follow-up.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 const unusedClient = {} as PrismaClient;
 
@@ -414,12 +415,7 @@ test("askAbstainHref points to home when follow-ups are disabled and #follow-up 
 });
 
 test("follow-up route rejects payloads over 16 KB with 413 before database work", async (t) => {
-  const previousUrl = process.env.DATABASE_URL;
-  t.after(() => {
-    if (previousUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = previousUrl;
-  });
-  delete process.env.DATABASE_URL;
+  withEnv(t, { DATABASE_URL: undefined });
 
   const declaredLarge = await POST(
     new Request("http://localhost:3000/api/ask/follow-up", {
@@ -442,29 +438,20 @@ test("follow-up route rejects payloads over 16 KB with 413 before database work"
     error: { code: "invalid_request", message: "Request body is too large." },
   });
 
-  const payload = new TextEncoder().encode(
-    JSON.stringify({
-      question: "x".repeat(17_000),
-      language: "en",
-      proceedingApiIds: ["339848"],
-    }),
-  );
   const streamedLarge = await POST(
-    new Request("http://localhost:3000/api/ask/follow-up", {
-      method: "POST",
-      headers: {
+    streamedRequest(
+      "http://localhost:3000/api/ask/follow-up",
+      JSON.stringify({
+        question: "x".repeat(17_000),
+        language: "en",
+        proceedingApiIds: ["339848"],
+      }),
+      {
         host: "localhost:3000",
         origin: "http://localhost:3000",
         "content-type": "application/json",
       },
-      body: new ReadableStream({
-        start(controller) {
-          controller.enqueue(payload);
-          controller.close();
-        },
-      }),
-      duplex: "half",
-    } as RequestInit),
+    ),
   );
   assert.equal(streamedLarge.status, 413);
   assert.deepEqual(await streamedLarge.json(), {
@@ -473,16 +460,7 @@ test("follow-up route rejects payloads over 16 KB with 413 before database work"
 });
 
 test("follow-up route returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
-  const previousMode = process.env.READER_ACCESS_MODE;
-  const previousUrl = process.env.DATABASE_URL;
-  t.after(() => {
-    if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;
-    else process.env.READER_ACCESS_MODE = previousMode;
-    if (previousUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = previousUrl;
-  });
-  process.env.READER_ACCESS_MODE = "disabled";
-  delete process.env.DATABASE_URL;
+  withEnv(t, { READER_ACCESS_MODE: "disabled", DATABASE_URL: undefined });
 
   const response = await POST(
     followUpRequest("http://localhost:3000", {

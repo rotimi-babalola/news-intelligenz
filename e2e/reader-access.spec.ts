@@ -335,7 +335,12 @@ test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
     page,
   }) => {
     const oversized = JSON.stringify({ question: "x".repeat(17_000) });
-    for (const apiPath of ["/api/select", "/api/ask", "/api/ask/follow-up"]) {
+    for (const apiPath of [
+      "/api/access",
+      "/api/select",
+      "/api/ask",
+      "/api/ask/follow-up",
+    ]) {
       const response = await page.request.post(`${server.baseUrl}${apiPath}`, {
         headers: {
           origin: server.baseUrl,

@@ -11,9 +11,11 @@ export type ReaderAccessMode = "auto" | "invite" | "public" | "disabled";
 export type ReaderAccessErrorCode =
   "forbidden" | "unauthorized" | "rate_limited" | "service_paused";
 
+export type ReaderQuotaConsume = "none" | "burst" | "question";
+
 export type PreDbAccessResult =
   | { status: "allowed"; inviteId: null }
-  | { status: "public" }
+  | { status: "check_global_quota" }
   | { status: "service_paused" }
   | { status: "unauthorized" }
   | { status: "verify_cookie"; token: string };
@@ -88,9 +90,14 @@ export function requiresReaderInvite(
 export function evaluatePreDbAccess(
   headers: HeaderReader,
   mode: ReaderAccessMode = readAccessMode(),
+  consume: ReaderQuotaConsume = "none",
 ): PreDbAccessResult {
   if (mode === "disabled") return { status: "service_paused" };
-  if (mode === "public") return { status: "public" };
+  if (mode === "public") {
+    return consume === "none"
+      ? { status: "allowed", inviteId: null }
+      : { status: "check_global_quota" };
+  }
   if (!requiresReaderInvite(headers, mode)) {
     return { status: "allowed", inviteId: null };
   }

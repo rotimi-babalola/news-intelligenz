@@ -7,16 +7,14 @@ import {
 import { authorizeReaderSession } from "../../../src/reader/access";
 import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
-import { readBoundedJsonBody } from "../../../src/reader/request-body";
 import {
   askErrorHttpStatus,
   PROCEEDING_API_ID_PATTERN,
   type AskErrorCode,
 } from "../../../src/reader/selection";
 import {
-  payloadTooLargeResponse,
-  preflightReaderApiRequest,
   readerAccessRefusalResponse,
+  readPreflightedReaderJson,
 } from "../reader-access-response";
 
 const bodySchema = z.object({
@@ -55,12 +53,9 @@ export async function handleAskPost(
   request: Request,
   deps: AskHandlerDeps = defaultDeps,
 ) {
-  const preflight = preflightReaderApiRequest(request);
-  if (preflight) return preflight;
-
-  const body = await readBoundedJsonBody(request);
-  if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
-  const parsed = bodySchema.safeParse(body.ok ? body.data : null);
+  const body = await readPreflightedReaderJson(request);
+  if (!body.ok) return body.response;
+  const parsed = bodySchema.safeParse(body.data);
   if (!parsed.success) {
     const tooMany = parsed.error.issues.some(
       (issue) =>

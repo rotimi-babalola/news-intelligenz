@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   MAX_READER_JSON_BODY_BYTES,
+  readBoundedFormData,
   readBoundedJsonBody,
 } from "../src/reader/request-body.js";
+import { streamedRequest } from "./reader-test-helpers.js";
 
 function jsonRequest(
   body: BodyInit | null,
@@ -76,21 +78,14 @@ test("readBoundedJsonBody enforces byte cap on streamed body when Content-Length
   });
 
   // Under-reported Content-Length
-  const spoofedStream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encoded);
-      controller.close();
-    },
-  });
-  const spoofedReq = new Request("http://localhost:3000/api/select", {
-    method: "POST",
-    headers: {
+  const spoofedReq = streamedRequest(
+    "http://localhost:3000/api/select",
+    encoded,
+    {
       "content-type": "application/json",
       "content-length": "10",
     },
-    body: spoofedStream,
-    duplex: "half",
-  } as RequestInit);
+  );
   assert.deepEqual(await readBoundedJsonBody(spoofedReq), {
     ok: false,
     reason: "too_large",
@@ -126,5 +121,90 @@ test("readBoundedJsonBody returns invalid_json for null, empty, malformed JSON, 
   assert.deepEqual(await readBoundedJsonBody(jsonRequest(invalidUtf8)), {
     ok: false,
     reason: "invalid_json",
+  });
+});
+
+test("readBoundedJsonBody returns invalid_json when request body stream is already locked", async () => {
+  const req = jsonRequest(JSON.stringify({ q: "ok" }));
+  const lock = req.body!.getReader();
+  try {
+    assert.deepEqual(await readBoundedJsonBody(req), {
+      ok: false,
+      reason: "invalid_json",
+    });
+  } finally {
+    lock.releaseLock();
+  }
+});
+
+test("readBoundedFormData accepts valid urlencoded and multipart forms and rejects oversized or invalid bodies", async () => {
+  const urlencoded = new Request("http://localhost:3000/api/access", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "code=abc123&next=%2Fask",
+  });
+  const urlResult = await readBoundedFormData(urlencoded);
+  assert.equal(urlResult.ok, true);
+  if (urlResult.ok) {
+    assert.equal(urlResult.data.get("code"), "abc123");
+    assert.equal(urlResult.data.get("next"), "/ask");
+  }
+
+  const form = new FormData();
+  form.set("code", "multipart-token");
+  form.set("intent", "unlock");
+  const multipart = new Request("http://localhost:3000/api/access", {
+    method: "POST",
+    body: form,
+  });
+  const multipartResult = await readBoundedFormData(multipart);
+  assert.equal(multipartResult.ok, true);
+  if (multipartResult.ok) {
+    assert.equal(multipartResult.data.get("code"), "multipart-token");
+    assert.equal(multipartResult.data.get("intent"), "unlock");
+  }
+
+  const declaredLarge = new Request("http://localhost:3000/api/access", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "content-length": String(MAX_READER_JSON_BODY_BYTES + 1),
+    },
+    body: "code=tiny",
+  });
+  assert.deepEqual(await readBoundedFormData(declaredLarge), {
+    ok: false,
+    reason: "too_large",
+  });
+  assert.equal(declaredLarge.bodyUsed, false);
+
+  const streamedLarge = streamedRequest(
+    "http://localhost:3000/api/access",
+    `code=${"x".repeat(MAX_READER_JSON_BODY_BYTES)}`,
+    { "content-type": "application/x-www-form-urlencoded" },
+  );
+  assert.deepEqual(await readBoundedFormData(streamedLarge), {
+    ok: false,
+    reason: "too_large",
+  });
+
+  const empty = new Request("http://localhost:3000/api/access", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "",
+  });
+  assert.deepEqual(await readBoundedFormData(empty), {
+    ok: false,
+    reason: "invalid_form",
+  });
+
+  const badMultipart = new Request("http://localhost:3000/api/access", {
+    method: "POST",
+    headers: { "content-type": "multipart/form-data; boundary=---missing" },
+    body: "not valid multipart",
+  });
+  assert.deepEqual(await readBoundedFormData(badMultipart), {
+    ok: false,
+    reason: "invalid_form",
   });
 });

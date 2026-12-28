@@ -7,18 +7,21 @@ import {
 import { POST as followUpPost } from "../app/api/ask/follow-up/route.js";
 import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST as selectPost } from "../app/api/select/route.js";
+import { database } from "../src/db.js";
 import {
   authorizeMcpRequest,
   issueInvite as issueMcpInvite,
 } from "../src/mcp/auth.js";
 import {
   authorizeReaderSession,
+  checkReaderPageAccess,
   issueReaderInvite,
   listReaderInvites,
   revokeReaderInvite,
   verifyReaderInviteCode,
 } from "../src/reader/access.js";
 import { READER_INVITE_COOKIE } from "../src/reader/access-policy.js";
+import { createBurstThrottle } from "../src/reader/access-throttle.js";
 import { isolatedDatabase } from "./dip-test-db.js";
 
 test("reader invites are hashed, listable without secrets, individually revocable, and isolated from MCP tokens", async () => {
@@ -538,7 +541,11 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
   try {
     const publicHeaders = new Headers({ host: "klarantwort.app" });
     const day1 = new Date("2026-12-20T12:00:00.000Z");
-    const env = { READER_GLOBAL_DAILY_LIMIT: "3" };
+    const publicBurstThrottle = createBurstThrottle();
+    const env = {
+      READER_GLOBAL_DAILY_LIMIT: "3",
+      READER_BURST_LIMIT_PER_MINUTE: "2",
+    };
 
     // Kill switch refuses immediately with zero writes.
     assert.deepEqual(
@@ -547,6 +554,7 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
         mode: "disabled",
         now: day1,
         env,
+        publicBurstThrottle,
       }),
       { status: "service_paused" },
     );
@@ -559,6 +567,7 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
         mode: "public",
         now: day1,
         env,
+        publicBurstThrottle,
       }),
       { status: "allowed", inviteId: null },
     );
@@ -568,6 +577,70 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
         mode: "public",
         now: day1,
         env,
+        publicBurstThrottle,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.equal(await prisma.readerUsageDay.count(), 0);
+
+    // Public burst cap enforces per-client limits while below daily cap,
+    // isolates other clients, and resets after the rolling 60-second window.
+    const burstClientA = new Headers({
+      host: "klarantwort.app",
+      "x-real-ip": "203.0.113.10",
+    });
+    const burstClientB = new Headers({
+      host: "klarantwort.app",
+      "x-real-ip": "203.0.113.11",
+    });
+    const burstThrottle = createBurstThrottle();
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, burstClientA, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+        publicBurstThrottle: burstThrottle,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, burstClientA, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+        publicBurstThrottle: burstThrottle,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, burstClientA, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+        publicBurstThrottle: burstThrottle,
+      }),
+      { status: "rate_limited", scope: "public_burst" },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, burstClientB, {
+        consume: "burst",
+        mode: "public",
+        now: day1,
+        env,
+        publicBurstThrottle: burstThrottle,
+      }),
+      { status: "allowed", inviteId: null },
+    );
+    assert.deepEqual(
+      await authorizeReaderSession(prisma, burstClientA, {
+        consume: "burst",
+        mode: "public",
+        now: new Date(day1.getTime() + 60_000),
+        env,
+        publicBurstThrottle: burstThrottle,
       }),
       { status: "allowed", inviteId: null },
     );
@@ -712,7 +785,7 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
             body: JSON.stringify({ question: "Housing costs?" }),
           }),
           {
-            database: () => prisma,
+            database,
             authorize: authorizeReaderSession,
             selectForAnswer: async () => {
               selectCalled = true;
@@ -746,6 +819,36 @@ test("public mode enforces atomic ReaderUsageDay cap, UTC rollover, kill switch,
           }),
         ),
         "POST /api/ask/follow-up",
+      );
+
+      // checkReaderPageAccess with detectActiveSession populates inviteId only
+      // for an active (non-revoked) invite cookie in public mode.
+      const invite = await issueReaderInvite(prisma, "Public session check");
+      assert.deepEqual(
+        await checkReaderPageAccess(publicHeaders, {
+          detectActiveSession: true,
+          prisma,
+        }),
+        { status: "allowed", inviteId: null },
+      );
+      const inviteHeaders = new Headers({
+        host: "klarantwort.app",
+        cookie: `${READER_INVITE_COOKIE}=${invite.token}`,
+      });
+      assert.deepEqual(
+        await checkReaderPageAccess(inviteHeaders, {
+          detectActiveSession: true,
+          prisma,
+        }),
+        { status: "allowed", inviteId: invite.id },
+      );
+      await revokeReaderInvite(prisma, invite.id);
+      assert.deepEqual(
+        await checkReaderPageAccess(inviteHeaders, {
+          detectActiveSession: true,
+          prisma,
+        }),
+        { status: "allowed", inviteId: null },
       );
     } finally {
       if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;

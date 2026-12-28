@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { POST } from "../app/api/select/route.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 const request = (
   origin: string,
@@ -75,12 +76,7 @@ test("select returns a typed search failure when the database is unconfigured", 
 });
 
 test("select rejects payloads over 16 KB with 413 before database work", async (t) => {
-  const previousUrl = process.env.DATABASE_URL;
-  t.after(() => {
-    if (previousUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = previousUrl;
-  });
-  delete process.env.DATABASE_URL;
+  withEnv(t, { DATABASE_URL: undefined });
 
   const declaredLarge = await POST(
     new Request("http://localhost:3000/api/select", {
@@ -99,41 +95,23 @@ test("select rejects payloads over 16 KB with 413 before database work", async (
     error: { code: "invalid_request", message: "Request body is too large." },
   });
 
-  const payload = new TextEncoder().encode(
-    JSON.stringify({ question: "x".repeat(17_000) }),
-  );
   const streamedLarge = await POST(
-    new Request("http://localhost:3000/api/select", {
-      method: "POST",
-      headers: {
+    streamedRequest(
+      "http://localhost:3000/api/select",
+      JSON.stringify({ question: "x".repeat(17_000) }),
+      {
         host: "localhost:3000",
         origin: "http://localhost:3000",
         "content-type": "application/json",
       },
-      body: new ReadableStream({
-        start(controller) {
-          controller.enqueue(payload);
-          controller.close();
-        },
-      }),
-      duplex: "half",
-    } as RequestInit),
+    ),
   );
   assert.equal(streamedLarge.status, 413);
   assert.equal(await code(streamedLarge), "invalid_request");
 });
 
 test("select returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
-  const previousMode = process.env.READER_ACCESS_MODE;
-  const previousUrl = process.env.DATABASE_URL;
-  t.after(() => {
-    if (previousMode === undefined) delete process.env.READER_ACCESS_MODE;
-    else process.env.READER_ACCESS_MODE = previousMode;
-    if (previousUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = previousUrl;
-  });
-  process.env.READER_ACCESS_MODE = "disabled";
-  delete process.env.DATABASE_URL;
+  withEnv(t, { READER_ACCESS_MODE: "disabled", DATABASE_URL: undefined });
 
   const response = await POST(
     request("http://localhost:3000", { question: "x".repeat(20_000) }),

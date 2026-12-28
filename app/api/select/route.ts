@@ -4,15 +4,13 @@ import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import { authorizeReaderSession } from "../../../src/reader/access";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
-import { readBoundedJsonBody } from "../../../src/reader/request-body";
 import {
   askErrorHttpStatus,
   type AskErrorCode,
 } from "../../../src/reader/selection";
 import {
-  payloadTooLargeResponse,
-  preflightReaderApiRequest,
   readerAccessRefusalResponse,
+  readPreflightedReaderJson,
 } from "../reader-access-response";
 
 const bodySchema = z.object({
@@ -30,12 +28,9 @@ function failure(code: ErrorCode, message: string, status: number) {
 // ambiguous question never blocks on a choice. Resolving zero proceedings is a
 // success: /ask abstains with the limitation copy.
 export async function POST(request: Request) {
-  const preflight = preflightReaderApiRequest(request);
-  if (preflight) return preflight;
-
-  const body = await readBoundedJsonBody(request);
-  if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
-  const parsed = bodySchema.safeParse(body.ok ? body.data : null);
+  const body = await readPreflightedReaderJson(request);
+  if (!body.ok) return body.response;
+  const parsed = bodySchema.safeParse(body.data);
   if (!parsed.success)
     return failure(
       "invalid_request",

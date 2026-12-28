@@ -63,13 +63,13 @@ for full defaults and descriptions.
 
 ### Reader access and usage limits
 
-| Variable                        | Recommended Render value | Purpose                                                                                              |
-| ------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `READER_ACCESS_MODE`            | `invite` or `public`     | Controls access: `auto` (default), `invite` (cookie everywhere), `public` (no invite), or `disabled` |
-| `READER_DEFAULT_DAILY_LIMIT`    | `30`                     | Default UTC-day question cap per invite (`invite` / off-loopback `auto` modes)                       |
-| `READER_GLOBAL_DAILY_LIMIT`     | `150`                    | Internal cross-instance UTC-day question cap across all readers in `invite` and `public` modes       |
-| `READER_BURST_LIMIT_PER_MINUTE` | `10`                     | Rolling 60-second request cap per invite on reader API routes                                        |
-| `READER_PUBLIC_ORIGIN`          | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy                                |
+| Variable                        | Recommended Render value | Purpose                                                                                                                                       |
+| ------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `READER_ACCESS_MODE`            | `invite` or `public`     | Controls access: `auto` (default), `invite` (cookie everywhere), `public` (no invite), or `disabled`                                          |
+| `READER_DEFAULT_DAILY_LIMIT`    | `30`                     | Default UTC-day question cap per invite (`invite` / off-loopback `auto` modes)                                                                |
+| `READER_GLOBAL_DAILY_LIMIT`     | `150`                    | Internal cross-instance UTC-day question cap across all readers in `invite` and `public` modes                                                |
+| `READER_BURST_LIMIT_PER_MINUTE` | `10`                     | Rolling 60-second burst cap: per invite in `invite`/`auto` modes, and per client (with a global ceiling) on selection bursts in `public` mode |
+| `READER_PUBLIC_ORIGIN`          | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy                                                                         |
 
 `READER_GLOBAL_DAILY_LIMIT` and `ReaderUsageDay.questionsCount` are strictly
 internal operational limits and are never exposed in UI copy, HTML, JSON
