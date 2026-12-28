@@ -1,9 +1,17 @@
-import type { ReaderAccessDecision } from "../../src/reader/access";
+import { database } from "../../src/db";
+import type { PrismaClient } from "../../src/generated/prisma/client";
+import {
+  authorizeReaderSession,
+  type ReaderAccessDecision,
+} from "../../src/reader/access";
 import {
   evaluatePreDbAccess,
   isSameOriginRequest,
   readerAccessErrorJson,
+  readerRateLimitErrorJson,
+  type HeaderReader,
   type ReaderAccessErrorCode,
+  type ReaderQuotaConsume,
 } from "../../src/reader/access-policy";
 import { readBoundedJsonBody } from "../../src/reader/request-body";
 
@@ -55,5 +63,43 @@ export function readerAccessRefusalResponse(
   decision: ReaderAccessDecision,
 ): Response | null {
   if (decision.status === "allowed") return null;
+  if (decision.status === "rate_limited") {
+    const { body, status } = readerRateLimitErrorJson(decision.reason);
+    const headers =
+      decision.retryAfterSeconds !== undefined
+        ? { "Retry-After": String(decision.retryAfterSeconds) }
+        : undefined;
+    return Response.json(body, { status, ...(headers ? { headers } : {}) });
+  }
   return readerAccessErrorResponse(decision.status);
+}
+
+// Runs authorization with a lazy Prisma factory so in-memory public throttles
+// refuse bursts and concurrency floods without creating or tearing down a pool.
+export async function withReaderAccess(
+  headers: HeaderReader,
+  options: {
+    consume: ReaderQuotaConsume;
+    getDatabase?: typeof database;
+    authorize?: typeof authorizeReaderSession;
+  },
+  run: (prisma: PrismaClient) => Promise<Response>,
+): Promise<Response> {
+  const createDb = options.getDatabase ?? database;
+  const authorize = options.authorize ?? authorizeReaderSession;
+  let prisma: PrismaClient | undefined;
+  const getPrisma = () => (prisma ??= createDb());
+  let release: (() => void) | undefined;
+  try {
+    const session = await authorize(getPrisma, headers, {
+      consume: options.consume,
+    });
+    const refusal = readerAccessRefusalResponse(session);
+    if (refusal) return refusal;
+    if (session.status === "allowed") release = session.release;
+    return await run(getPrisma());
+  } finally {
+    release?.();
+    await prisma?.$disconnect();
+  }
 }

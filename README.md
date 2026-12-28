@@ -369,7 +369,8 @@ To deploy Klarantwort's web app on Render (Docker runtime,
 
 Reader access modes are controlled by `READER_ACCESS_MODE`: `auto` (open on
 loopback, invite cookie elsewhere), `invite` (always require an invite cookie),
-`public` (open reader routes without an invite cookie while keeping the atomic
+`public` (open reader routes without an invite cookie while keeping proxy-aware
+per-IP / IPv6 `/64` burst, personal daily, and concurrency limits, the atomic
 `READER_GLOBAL_DAILY_LIMIT` daily cap, 16 KB request body cap, and loopback-only
 operator isolation active), and `disabled` (instant kill switch with zero
 database or model spend). Before enabling `READER_ACCESS_MODE=public` in

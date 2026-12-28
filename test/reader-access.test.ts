@@ -18,11 +18,8 @@ import {
   requiresReaderInvite,
   sanitizeAccessNext,
 } from "../src/reader/access-policy.js";
-import {
-  createBurstThrottle,
-  createUnlockThrottle,
-  unlockClientKey,
-} from "../src/reader/access-throttle.js";
+import { createUnlockThrottle } from "../src/reader/access-throttle.js";
+import { extractClientKey } from "../src/reader/client-identity.js";
 import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 test("sanitizeAccessNext permits only safe relative landing and /ask paths", () => {
@@ -282,16 +279,20 @@ test("isSameOriginRequest accepts localhost and reverse-proxied HTTPS origins an
 
 test("unlock throttle isolates per-client limits, preserves active keys under FIFO eviction, and scopes global flood protection to DB misses", () => {
   assert.equal(
-    unlockClientKey(
+    extractClientKey(
       new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.9" }),
+      {},
     ),
     "203.0.113.9",
   );
   assert.equal(
-    unlockClientKey(new Headers({ "x-real-ip": "203.0.113.7" })),
+    extractClientKey(new Headers({ "x-real-ip": "203.0.113.7" }), {}),
     "203.0.113.7",
   );
-  assert.equal(unlockClientKey(new Headers()), "local");
+  assert.equal(
+    extractClientKey(new Headers({ host: "127.0.0.1:3000" }), {}),
+    "local",
+  );
 
   const throttle = createUnlockThrottle({
     windowMs: 60_000,
@@ -499,118 +500,11 @@ test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and 
 });
 
 test("readerAccessErrorJson avoids preview-only wording and numeric limit disclosure", () => {
-  for (const code of ["rate_limited", "service_paused"] as const) {
+  for (const code of ["forbidden", "unauthorized", "service_paused"] as const) {
     const { body } = readerAccessErrorJson(code);
     assert.doesNotMatch(body.error.message, /preview|vorschau/i, code);
     assert.doesNotMatch(body.error.message, /\d/, code);
   }
-});
-
-test("createBurstThrottle enforces per-client and global caps, handles clock skew, and evicts FIFO", () => {
-  const throttle = createBurstThrottle({ windowMs: 60_000, maxKeys: 3 });
-
-  // Per-client cap blocks client A without inflating global count or blocking client B.
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 10_000,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    true,
-  );
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 10_001,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    true,
-  );
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 10_002,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    false,
-  );
-  // Global count is still 2, so ip-b gets the 3rd global slot.
-  assert.equal(
-    throttle.tryConsume("ip-b", {
-      nowMs: 10_003,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    true,
-  );
-  // Global cap (3) now blocks a fresh client.
-  assert.equal(
-    throttle.tryConsume("ip-c", {
-      nowMs: 10_004,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    false,
-  );
-
-  // Rolling window expiry resets both client and global counters.
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 70_000,
-      maxPerClient: 2,
-      maxGlobal: 3,
-    }),
-    true,
-  );
-
-  // Backward clock jump resets the window cleanly instead of sticking open/closed.
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 5_000,
-      maxPerClient: 1,
-      maxGlobal: 2,
-    }),
-    true,
-  );
-  assert.equal(
-    throttle.tryConsume("ip-a", {
-      nowMs: 5_001,
-      maxPerClient: 1,
-      maxGlobal: 2,
-    }),
-    false,
-  );
-
-  // FIFO eviction drops the oldest key while preserving active throttled keys.
-  const fifo = createBurstThrottle({ windowMs: 60_000, maxKeys: 3 });
-  assert.equal(
-    fifo.tryConsume("oldest", { nowMs: 1_000, maxPerClient: 1, maxGlobal: 10 }),
-    true,
-  );
-  assert.equal(
-    fifo.tryConsume("attacker", {
-      nowMs: 1_001,
-      maxPerClient: 1,
-      maxGlobal: 10,
-    }),
-    true,
-  );
-  assert.equal(
-    fifo.tryConsume("third", { nowMs: 1_002, maxPerClient: 1, maxGlobal: 10 }),
-    true,
-  );
-  assert.equal(
-    fifo.tryConsume("fourth", { nowMs: 1_003, maxPerClient: 1, maxGlobal: 10 }),
-    true,
-  );
-  assert.equal(
-    fifo.tryConsume("attacker", {
-      nowMs: 1_004,
-      maxPerClient: 1,
-      maxGlobal: 10,
-    }),
-    false,
-  );
 });
 
 test("POST /api/access rejects >16 KB JSON and form payloads with 413 and pauses JSON before body parsing", async (t) => {

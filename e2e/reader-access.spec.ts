@@ -419,6 +419,197 @@ test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
   });
 });
 
+test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
+  let server: InviteE2eServer;
+
+  test.beforeAll(async () => {
+    server = await startInviteServer({
+      READER_ACCESS_MODE: "public",
+      READER_GLOBAL_DAILY_LIMIT: "100",
+      READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "2",
+      READER_PUBLIC_DAILY_LIMIT: "2",
+      READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "1",
+      READER_TRUSTED_PROXY_MODE: "traefik",
+    });
+  });
+
+  test.afterAll(async () => {
+    await server?.stop();
+  });
+
+  test("spoofed leftmost X-Forwarded-For and CF-Connecting-IP cannot bypass Traefik burst limit, and another IP succeeds", async ({
+    page,
+  }) => {
+    const postSelect = (xff: string, cfIp?: string) =>
+      page.request.post(`${server.baseUrl}/api/select`, {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+          "x-forwarded-for": xff,
+          ...(cfIp ? { "cf-connecting-ip": cfIp } : {}),
+        },
+        data: { question: "Housing costs?" },
+      });
+
+    // Two requests from the same rightmost IP with changing spoofed leftmost XFF and CF-Connecting-IP.
+    // Selection fails with 500 (no embedding key configured in E2E) only AFTER admission.
+    const r1 = await postSelect("198.51.100.1, 203.0.113.50", "192.0.2.1");
+    expect(r1.status()).not.toBe(429);
+    const r2 = await postSelect("198.51.100.2, 203.0.113.50", "192.0.2.2");
+    expect(r2.status()).not.toBe(429);
+
+    // Third request from the same rightmost IP hits burst limit with Retry-After and zero global disclosure.
+    const r3 = await postSelect("198.51.100.3, 203.0.113.50", "192.0.2.3");
+    expect(r3.status()).toBe(429);
+    const retryAfter = Number(r3.headers()["retry-after"]);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    const r3Text = await r3.text();
+    const r3Body = JSON.parse(r3Text) as {
+      error: { code: string; reason: string };
+    };
+    expect(r3Body.error.code).toBe("rate_limited");
+    expect(r3Body.error.reason).toBe("burst");
+    expect(r3Text).not.toMatch(/preview|vorschau|global|\d/i);
+
+    // Different rightmost IP is unaffected.
+    const otherIp = await postSelect("198.51.100.1, 203.0.113.51");
+    expect(otherIp.status()).not.toBe(429);
+  });
+
+  test("rotating IPv6 hosts in one /64 share personal daily quota, and /source/* remains unthrottled", async ({
+    page,
+  }) => {
+    const postAsk = (ip: string) =>
+      page.request.post(`${server.baseUrl}/api/ask`, {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+          "x-forwarded-for": ip,
+        },
+        data: { question: "Housing costs?" },
+      });
+
+    // Two questions from different hosts in the same /64 consume the personal daily cap of 2.
+    const q1 = await postAsk("2001:db8:abcd:12::1");
+    expect(q1.status()).not.toBe(429);
+    const q2 = await postAsk("2001:db8:abcd:12::beef");
+    expect(q2.status()).not.toBe(429);
+
+    // Third question from another host in the same /64 hits personal_daily with zero global disclosure.
+    const q3 = await postAsk("2001:db8:abcd:12::cafe");
+    expect(q3.status()).toBe(429);
+    const q3Text = await q3.text();
+    const q3Body = JSON.parse(q3Text) as {
+      error: { code: string; reason: string };
+    };
+    expect(q3Body.error.code).toBe("rate_limited");
+    expect(q3Body.error.reason).toBe("personal_daily");
+    expect(q3Text).not.toMatch(/preview|vorschau|global|\d/i);
+
+    // /api/select is also blocked once personal daily quota is reached.
+    const blockedSelect = await page.request.post(
+      `${server.baseUrl}/api/select`,
+      {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+          "x-forwarded-for": "2001:db8:abcd:12::99",
+        },
+        data: { question: "Housing costs?" },
+      },
+    );
+    expect(blockedSelect.status()).toBe(429);
+    const selectBody = (await blockedSelect.json()) as {
+      error: { code: string; reason: string };
+    };
+    expect(selectBody.error.code).toBe("rate_limited");
+    expect(selectBody.error.reason).toBe("personal_daily");
+
+    // /api/ask/follow-up is also blocked for the same /64 with zero global disclosure.
+    const blockedFollowUp = await page.request.post(
+      `${server.baseUrl}/api/ask/follow-up`,
+      {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+          "x-forwarded-for": "2001:db8:abcd:12::aa",
+        },
+        data: {
+          question: "When?",
+          language: "en",
+          proceedingApiIds: ["339848"],
+        },
+      },
+    );
+    expect(blockedFollowUp.status()).toBe(429);
+    const followUpText = await blockedFollowUp.text();
+    const followUpBody = JSON.parse(followUpText) as {
+      error: { code: string; reason: string };
+    };
+    expect(followUpBody.error.code).toBe("rate_limited");
+    expect(followUpBody.error.reason).toBe("personal_daily");
+    expect(followUpText).not.toMatch(/preview|vorschau|global|\d/i);
+
+    // /ask also refuses the capped /64 with the calm ask-notice and zero global-limit numbers.
+    const blockedAskPage = await page.request.get(
+      `${server.baseUrl}/ask?q=Grid+charges&l=en`,
+      {
+        headers: { "x-forwarded-for": "2001:db8:abcd:12::bb" },
+      },
+    );
+    const askHtml = await blockedAskPage.text();
+    expect(askHtml).toContain('id="ask-notice"');
+    expect(askHtml).toContain("The question limit has been reached for now.");
+    expect(askHtml).not.toMatch(/READER_GLOBAL_DAILY_LIMIT|questionsCount/);
+
+    // Cited /source/* routes remain completely unthrottled for the capped IPv6 /64
+    // and for the burst-throttled IPv4 client.
+    for (const ip of ["2001:db8:abcd:12::1", "203.0.113.50"]) {
+      for (const sourcePath of [
+        "/source/step/701888",
+        "/source/proceeding/339848",
+        "/source/document/291709",
+      ]) {
+        const response = await page.request.get(
+          `${server.baseUrl}${sourcePath}`,
+          { headers: { "x-forwarded-for": ip }, maxRedirects: 0 },
+        );
+        expect(response.status()).toBe(200);
+      }
+    }
+  });
+
+  test("sequential /ask requests release concurrency slots via after() under maxConcurrent=1", async ({
+    page,
+  }) => {
+    const ip = "203.0.113.88";
+    const getAsk = () =>
+      page.request.get(`${server.baseUrl}/ask?q=Housing+costs&l=en`, {
+        headers: { "x-forwarded-for": ip },
+      });
+
+    // First two sequential /ask renders must succeed without hitting the
+    // concurrency cap (maxConcurrent=1) and without rendering rateLimited.
+    const first = await getAsk();
+    const firstHtml = await first.text();
+    expect(firstHtml).not.toContain(
+      "The question limit has been reached for now.",
+    );
+
+    const second = await getAsk();
+    const secondHtml = await second.text();
+    expect(secondHtml).not.toContain(
+      "The question limit has been reached for now.",
+    );
+
+    // Third request from the same IP hits the personal daily limit (2).
+    const third = await getAsk();
+    const thirdHtml = await third.text();
+    expect(thirdHtml).toContain('id="ask-notice"');
+    expect(thirdHtml).toContain("The question limit has been reached for now.");
+  });
+});
+
 test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /access and /source routes stay HTTP 200", async ({
   page,
 }) => {

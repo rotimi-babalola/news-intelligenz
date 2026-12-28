@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { Suspense } from "react";
 import { database } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
@@ -140,6 +141,10 @@ export default async function AskPage({
     retainClient: willSpend,
   });
   const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
+  if (access.status === "allowed" && access.release) {
+    const release = access.release;
+    after(() => release());
+  }
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";
     redirect(buildAccessRedirectPath("/ask", currentSearch));
@@ -211,7 +216,9 @@ export default async function AskPage({
 
   // A subresource load (an <img> or <iframe> on another page) must not spend
   // model calls; a document navigation, a client route fetch or curl may.
-  if (!mayGenerateAnswer(requestHeaders)) notFound();
+  if (!mayGenerateAnswer(requestHeaders)) {
+    notFound();
+  }
 
   if (question.length > MAX_BRIEF_QUESTION_LENGTH) {
     return (

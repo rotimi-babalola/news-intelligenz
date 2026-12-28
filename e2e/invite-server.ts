@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { issueReaderInvite, revokeReaderInvite } from "../src/reader/access";
+import { issueReaderInvite, revokeReaderInvite } from "../src/reader/invites";
 import { provisionSchema } from "../test/provision-schema";
 
 const root = process.cwd();

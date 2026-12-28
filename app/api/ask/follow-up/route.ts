@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { database } from "../../../../src/db";
 import {
   MAX_BRIEF_QUESTION_LENGTH,
   PROCEEDING_SELECTION_LIMIT,
@@ -17,6 +16,7 @@ import {
 import {
   readerAccessRefusalResponse,
   readPreflightedReaderJson,
+  withReaderAccess,
 } from "../../reader-access-response";
 
 const bodySchema = z.object({
@@ -50,63 +50,58 @@ export async function POST(request: Request) {
   }
 
   const { question, language, proceedingApiIds, forcePinned } = parsed.data;
-  let prisma: ReturnType<typeof database> | undefined;
   try {
-    const client = database();
-    prisma = client;
     // When forcePinned is unset, selectForFollowUp may return a switch prompt
     // without generating a brief; admit with "burst" first (still refusing
-    // embeddings once daily caps are exhausted) and consume a daily question
+    // embeddings once daily caps are exhausted) and upgrade to a daily question
     // slot only once generation is actually proceeding.
-    const preDecision = await authorizeReaderSession(client, request.headers, {
-      consume: forcePinned ? "question" : "burst",
-    });
-    const preRefusal = readerAccessRefusalResponse(preDecision);
-    if (preRefusal) return preRefusal;
+    return await withReaderAccess(
+      request.headers,
+      { consume: forcePinned ? "question" : "burst" },
+      async (client) => {
+        const decision = await selectForFollowUp(client, {
+          question,
+          language,
+          proceedingApiIds,
+          forcePinned,
+        });
+        if (decision.kind === "error")
+          return failure(
+            decision.code,
+            decision.message,
+            askErrorHttpStatus(decision.code),
+          );
+        if (decision.kind === "switch")
+          return Response.json({
+            kind: "switch",
+            candidate: decision.candidate,
+          });
 
-    const decision = await selectForFollowUp(client, {
-      question,
-      language,
-      proceedingApiIds,
-      forcePinned,
-    });
-    if (decision.kind === "error")
-      return failure(
-        decision.code,
-        decision.message,
-        askErrorHttpStatus(decision.code),
-      );
-    if (decision.kind === "switch")
-      return Response.json({
-        kind: "switch",
-        candidate: decision.candidate,
-      });
+        if (!forcePinned) {
+          const spendDecision = await authorizeReaderSession(
+            client,
+            request.headers,
+            { consume: "question_upgrade" },
+          );
+          const spendRefusal = readerAccessRefusalResponse(spendDecision);
+          if (spendRefusal) return spendRefusal;
+        }
 
-    if (!forcePinned) {
-      const spendDecision = await authorizeReaderSession(
-        client,
-        request.headers,
-        { consume: "question", countBurst: false },
-      );
-      const spendRefusal = readerAccessRefusalResponse(spendDecision);
-      if (spendRefusal) return spendRefusal;
-    }
-
-    const answer = await answerProceedings(client, {
-      question,
-      language,
-      dossiers: decision.dossiers,
-      matched: decision.matched,
-      summaryMode: "none",
-    });
-    return Response.json({
-      kind: "answer",
-      answer,
-    });
+        const answer = await answerProceedings(client, {
+          question,
+          language,
+          dossiers: decision.dossiers,
+          matched: decision.matched,
+          summaryMode: "none",
+        });
+        return Response.json({
+          kind: "answer",
+          answer,
+        });
+      },
+    );
   } catch (cause) {
     console.error("Follow-up route failed", cause);
     return failure("generation_failed", "Brief generation failed.", 500);
-  } finally {
-    await prisma?.$disconnect();
   }
 }
