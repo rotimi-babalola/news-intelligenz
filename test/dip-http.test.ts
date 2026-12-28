@@ -27,14 +27,17 @@ test("DIP /vorgang 403 surfaces JSON error detail and throws TerminalPageError",
     (error: unknown) =>
       error instanceof TerminalPageError &&
       error.message ===
-        "DIP /vorgang [term=21] responded 403 (Invalid API key)",
+        "DIP /vorgang [term=21] failed: HTTP 403 (Invalid API key)",
   );
 });
 
-test("DIP error details redact echoed ApiKey tokens", async (t) => {
+test("DIP error details redact echoed ApiKey tokens and raw API keys", async (t) => {
   stubFetch(t, async () =>
     Response.json(
-      { message: "Rejected ApiKey secret-dip-token for endpoint" },
+      {
+        message:
+          "Rejected ApiKey secret-dip-token and raw=secret-dip-token for endpoint",
+      },
       { status: 401 },
     ),
   );
@@ -46,7 +49,7 @@ test("DIP error details redact echoed ApiKey tokens", async (t) => {
       error instanceof TerminalPageError &&
       !error.message.includes("secret-dip-token") &&
       error.message ===
-        "DIP /vorgang [term=21] responded 401 (Rejected ApiKey <redacted> for endpoint)",
+        "DIP /vorgang [term=21] failed: HTTP 401 (Rejected ApiKey <redacted> and raw=<redacted> for endpoint)",
   );
 });
 
@@ -65,16 +68,26 @@ test("DIP /vorgangsposition 429 keeps Retry-After and includes context and detai
       error instanceof RateLimitedError &&
       error.retryAfterMs === 4_000 &&
       error.message ===
-        "DIP /vorgangsposition [term=21 vorgangIds=2] responded 429 (Too many requests)",
+        "DIP /vorgangsposition [term=21 vorgangIds=2] failed: HTTP 429 (Too many requests)",
   );
 });
 
-test("DIP /vorgang/:id returns null on 404 and skips HTML on 502", async (t) => {
+test("DIP /vorgang/:id returns null on 404 and encodes the id", async (t) => {
+  let requestedUrl = "";
+  stubFetch(t, async (input) => {
+    requestedUrl = String(input);
+    return new Response("", { status: 404 });
+  });
+
   const { fetchVorgang } = liveStepsFetcher("secret-dip-token");
+  assert.equal(await fetchVorgang("339567/a"), null);
+  assert.equal(
+    requestedUrl,
+    "https://search.dip.bundestag.de/api/v1/vorgang/339567%2Fa?format=json",
+  );
+});
 
-  stubFetch(t, async () => new Response("", { status: 404 }));
-  assert.equal(await fetchVorgang("339567"), null);
-
+test("DIP /vorgang/:id skips HTML error bodies on 502", async (t) => {
   stubFetch(
     t,
     async () =>
@@ -83,12 +96,14 @@ test("DIP /vorgang/:id returns null on 404 and skips HTML on 502", async (t) => 
         headers: { "content-type": "text/html" },
       }),
   );
+
+  const { fetchVorgang } = liveStepsFetcher("secret-dip-token");
   await assert.rejects(
     fetchVorgang("339567"),
     (error: unknown) =>
       error instanceof Error &&
       !(error instanceof TerminalPageError) &&
-      error.message === "DIP /vorgang/339567 responded 502",
+      error.message === "DIP /vorgang/339567 failed: HTTP 502",
   );
 });
 
@@ -113,9 +128,23 @@ test("DIP non-JSON 200 response includes context and preserves cause", async (t)
   );
 });
 
-test("DIP network error includes context and preserves cause", async (t) => {
-  stubFetch(t, async () => {
-    throw new TypeError("fetch failed");
+test("DIP null HTTP 200 payload throws contextual unexpected payload error", async (t) => {
+  stubFetch(t, async () => Response.json(null, { status: 200 }));
+
+  const fetchPage = liveVorgangFetcher("secret-dip-token");
+  await assert.rejects(
+    fetchPage({ wahlperiode: 21 }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message === "DIP /vorgang [term=21] returned an unexpected payload",
+  );
+});
+
+test("DIP timeout attaches AbortSignal and reports duration", async (t) => {
+  let observedSignal: AbortSignal | null | undefined;
+  stubFetch(t, async (_url, init) => {
+    observedSignal = init?.signal;
+    throw new DOMException("aborted", "TimeoutError");
   });
 
   const fetchPage = liveVorgangFetcher("secret-dip-token");
@@ -123,7 +152,32 @@ test("DIP network error includes context and preserves cause", async (t) => {
     fetchPage({ wahlperiode: 21 }),
     (error: unknown) =>
       error instanceof Error &&
-      error.message === "DIP /vorgang [term=21] request failed: fetch failed" &&
+      error.message ===
+        "DIP /vorgang [term=21] request failed: timed out after 30000ms" &&
+      error.cause instanceof DOMException &&
+      error.cause.name === "TimeoutError",
+  );
+  assert.ok(observedSignal instanceof AbortSignal);
+});
+
+test("DIP network error surfaces nested cause and preserves original cause", async (t) => {
+  const nested = Object.assign(
+    new Error("connect ECONNREFUSED 127.0.0.1:443"),
+    {
+      code: "ECONNREFUSED",
+    },
+  );
+  stubFetch(t, async () => {
+    throw new TypeError("fetch failed", { cause: nested });
+  });
+
+  const fetchPage = liveVorgangFetcher("secret-dip-token");
+  await assert.rejects(
+    fetchPage({ wahlperiode: 21 }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "DIP /vorgang [term=21] request failed: fetch failed: connect ECONNREFUSED 127.0.0.1:443" &&
       error.cause instanceof TypeError,
   );
 });

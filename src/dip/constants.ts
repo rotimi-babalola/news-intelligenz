@@ -3,6 +3,7 @@
 
 // DIP API
 export const DIP_API_BASE_URL = "https://search.dip.bundestag.de/api/v1";
+export const DIP_API_TIMEOUT_MS = 30_000;
 export const VORGANG_ENDPOINT = "/vorgang";
 export const STEPS_ENDPOINT = "/vorgangsposition";
 

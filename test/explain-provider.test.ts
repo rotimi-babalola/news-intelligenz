@@ -257,7 +257,7 @@ test("explainer HTTP errors include operation, model, host, and redacted provide
     (error: unknown) =>
       error instanceof Error &&
       error.message ===
-        "Explainer provider failed: HTTP 403 [generate model=text-embeddding-3-small host=127.0.0.1:1] (model_not_found: The model `text-embeddding-3-small` does not exist or you do not have access to it.)",
+        "Explainer provider [generate model=text-embeddding-3-small host=127.0.0.1:1] failed: HTTP 403 (model_not_found: The model `text-embeddding-3-small` does not exist or you do not have access to it.)",
   );
 });
 
@@ -283,8 +283,33 @@ test("explainer HTTP errors redact API keys and Bearer tokens", async (t) => {
       !error.message.includes("sk-proj-secret123456") &&
       !error.message.includes("tok_abc987") &&
       error.message.includes(
-        "[verify model=main-model host=127.0.0.1:1] (invalid_api_key: Incorrect API key <redacted> with header Bearer <redacted>)",
+        "[verify model=main-model host=127.0.0.1:1] failed: HTTP 401 (invalid_api_key: Incorrect API key <redacted> with header Bearer <redacted>)",
       ),
+  );
+});
+
+test("explainer HTTP errors redact exact configured API keys without a known prefix", async (t) => {
+  configure(t);
+  process.env.EXPLAIN_API_KEY = "custom_explain_secret_key";
+  globalThis.fetch = async () =>
+    Response.json(
+      {
+        error: {
+          code: "invalid_api_key",
+          message: "Rejected key custom_explain_secret_key",
+        },
+      },
+      { status: 401 },
+    );
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.verify({ language: "en", evidence: [], claims: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      !error.message.includes("custom_explain_secret_key") &&
+      error.message ===
+        "Explainer provider [verify model=main-model host=127.0.0.1:1] failed: HTTP 401 (invalid_api_key: Rejected key <redacted>)",
   );
 });
 
@@ -302,7 +327,7 @@ test("explainer HTML error pages omit HTML bodies", async (t) => {
     (error: unknown) =>
       error instanceof Error &&
       error.message ===
-        "Explainer provider failed: HTTP 502 [verify model=main-model host=127.0.0.1:1]",
+        "Explainer provider [verify model=main-model host=127.0.0.1:1] failed: HTTP 502",
   );
 });
 
@@ -326,7 +351,21 @@ test("explainer 429 with JSON body keeps Retry-After and includes context and de
       error instanceof RateLimitedError &&
       error.retryAfterMs === 3_000 &&
       error.message ===
-        "Explainer provider failed: HTTP 429 [generate model=main-model host=127.0.0.1:1] (rate_limit_exceeded: Rate limit reached for requests)",
+        "Explainer provider [generate model=main-model host=127.0.0.1:1] failed: HTTP 429 (rate_limit_exceeded: Rate limit reached for requests)",
+  );
+});
+
+test("explainer null HTTP 200 JSON response reports no answer with context", async (t) => {
+  configure(t);
+  globalThis.fetch = async () => Response.json(null, { status: 200 });
+
+  const provider = chatCompletionsProvider();
+  await assert.rejects(
+    provider.generate({ question: "q", language: "en", evidence: [] }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message ===
+        "Explainer provider [generate model=main-model host=127.0.0.1:1] returned no answer",
   );
 });
 
@@ -344,7 +383,7 @@ test("explainer empty content includes context and finish_reason", async (t) => 
     (error: unknown) =>
       error instanceof Error &&
       error.message ===
-        "Explainer provider returned no answer [translate model=fast-model host=127.0.0.1:1] (finish_reason=length)",
+        "Explainer provider [translate model=fast-model host=127.0.0.1:1] returned no answer (finish_reason=length)",
   );
 });
 
@@ -362,7 +401,7 @@ test("explainer malformed JSON content includes context and preserves cause", as
     (error: unknown) =>
       error instanceof Error &&
       error.message ===
-        "Explainer provider returned invalid JSON [generate model=main-model host=127.0.0.1:1]" &&
+        "Explainer provider [generate model=main-model host=127.0.0.1:1] returned invalid JSON" &&
       error.cause instanceof SyntaxError,
   );
 });
@@ -383,7 +422,7 @@ test("explainer fetch timeout includes context, duration, and preserves cause", 
     (error: unknown) =>
       error instanceof Error &&
       error.message ===
-        "Explainer provider request failed [summarizeProceedings model=fast-model host=127.0.0.1:1]: timed out after 15000ms" &&
+        "Explainer provider [summarizeProceedings model=fast-model host=127.0.0.1:1] request failed: timed out after 15000ms" &&
       error.cause instanceof DOMException &&
       error.cause.name === "TimeoutError",
   );

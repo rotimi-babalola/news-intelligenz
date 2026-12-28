@@ -4,11 +4,7 @@ import {
   EXPLAIN_TIMEOUT_MS,
   SUMMARY_TIMEOUT_MS,
 } from "../constants";
-import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
-import {
-  formatFetchFailure,
-  readProviderErrorDetail,
-} from "../../provider-error";
+import { fetchProviderJson } from "../../provider-http";
 import type { BriefLanguage, Claim, Evidence, Section } from "./types";
 
 // One env resolution site so the request and the cache identity cannot drift.
@@ -97,10 +93,9 @@ async function completeJson(
     process.env.EXPLAIN_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim();
   if (url.hostname === "api.openai.com" && !apiKey)
     throw new Error("EXPLAIN_API_KEY or OPENAI_API_KEY is required");
-  const context = `[${operation} model=${model} host=${url.host}]`;
-  let response: Response;
-  try {
-    response = await fetch(url, {
+  const label = `Explainer provider [${operation} model=${model} host=${url.host}]`;
+  const rawBody = await fetchProviderJson(url, {
+    init: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -117,60 +112,39 @@ async function completeJson(
           { role: "user", content: JSON.stringify(input) },
         ],
       }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (cause) {
-    throw new Error(
-      `Explainer provider request failed ${context}: ${formatFetchFailure(cause, timeoutMs)}`,
-      {
-        cause,
-      },
-    );
-  }
-  if (!response.ok) {
-    const detail = await readProviderErrorDetail(response);
-    const base = `Explainer provider failed: HTTP ${response.status} ${context}`;
-    const message = detail ? `${base} (${detail})` : base;
-    if (response.status === 429)
-      throw new RateLimitedError(
-        message,
-        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-      );
-    throw new Error(message);
-  }
-  let body: {
+    },
+    label,
+    timeoutMs,
+    secrets: [apiKey],
+  });
+  const body = (
+    rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+      ? rawBody
+      : {}
+  ) as {
     choices?: {
       message?: { content?: string };
       finish_reason?: string | null;
     }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
-  try {
-    body = (await response.json()) as typeof body;
-  } catch (cause) {
-    throw new Error(
-      `Explainer provider returned non-JSON response ${context}`,
-      { cause },
-    );
-  }
   // Usage is recorded even when the payload is unusable: the call was billed.
   recordUsage(body.usage);
   addUsage(usage, body.usage);
   const choice = body.choices?.[0];
   const content = choice?.message?.content;
   if (!content) {
-    const finish =
-      typeof choice?.finish_reason === "string" && choice.finish_reason
-        ? ` (finish_reason=${choice.finish_reason})`
+    const finishReason =
+      typeof choice?.finish_reason === "string"
+        ? choice.finish_reason.trim()
         : "";
-    throw new Error(
-      `Explainer provider returned no answer ${context}${finish}`,
-    );
+    const finish = finishReason ? ` (finish_reason=${finishReason})` : "";
+    throw new Error(`${label} returned no answer${finish}`);
   }
   try {
     return JSON.parse(content) as unknown;
   } catch (cause) {
-    throw new Error(`Explainer provider returned invalid JSON ${context}`, {
+    throw new Error(`${label} returned invalid JSON`, {
       cause,
     });
   }

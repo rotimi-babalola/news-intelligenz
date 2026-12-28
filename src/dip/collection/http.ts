@@ -1,9 +1,7 @@
-import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
-import {
-  formatFetchFailure,
-  readProviderErrorDetail,
-} from "../../provider-error";
+import { fetchProviderJson } from "../../provider-http";
+import { DIP_API_BASE_URL, DIP_API_TIMEOUT_MS } from "../constants";
 import { TerminalPageError } from "./pages";
+import type { PageParams, VorgangPage } from "./types";
 
 export async function fetchDipJson(
   url: string,
@@ -20,33 +18,71 @@ export async function fetchDipJson(
   },
 ): Promise<unknown> {
   const label = context ? `DIP ${endpoint} [${context}]` : `DIP ${endpoint}`;
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      headers: { Authorization: `ApiKey ${apiKey}` },
-    });
-  } catch (cause) {
-    throw new Error(`${label} request failed: ${formatFetchFailure(cause)}`, {
-      cause,
-    });
+  return fetchProviderJson(url, {
+    init: { headers: { Authorization: `ApiKey ${apiKey}` } },
+    label,
+    timeoutMs: DIP_API_TIMEOUT_MS,
+    secrets: [apiKey],
+    allowNotFound,
+    httpError: (message, status) =>
+      status >= 400 && status < 500
+        ? new TerminalPageError(message)
+        : new Error(message),
+  });
+}
+
+export async function fetchDipPage(
+  apiKey: string,
+  endpoint: string,
+  {
+    wahlperiode,
+    aktualisiertStart,
+    aktualisiertEnd,
+    cursor,
+    vorgangIds,
+  }: PageParams,
+): Promise<VorgangPage> {
+  // The API names its filters f.wahlperiode etc.; URLSearchParams encodes
+  // the dots literally, which the endpoint accepts.
+  const query = new URLSearchParams({ format: "json" });
+  query.set("f.wahlperiode", String(wahlperiode));
+  for (const id of vorgangIds ?? []) query.append("f.vorgang", id);
+  if (aktualisiertStart) query.set("f.aktualisiert.start", aktualisiertStart);
+  if (aktualisiertEnd) query.set("f.aktualisiert.end", aktualisiertEnd);
+  if (cursor) query.set("cursor", cursor);
+  const context = [
+    `term=${wahlperiode}`,
+    vorgangIds?.length ? `vorgangIds=${vorgangIds.length}` : null,
+    cursor ? "paginated" : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const rawBody = await fetchDipJson(
+    `${DIP_API_BASE_URL}${endpoint}?${query}`,
+    {
+      apiKey,
+      endpoint,
+      context,
+    },
+  );
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    throw new Error(
+      `DIP ${endpoint} [${context}] returned an unexpected payload`,
+    );
   }
-  if (allowNotFound && response.status === 404) return null;
-  if (!response.ok) {
-    const detail = await readProviderErrorDetail(response);
-    const base = `${label} responded ${response.status}`;
-    const message = detail ? `${base} (${detail})` : base;
-    if (response.status === 429)
-      throw new RateLimitedError(
-        message,
-        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-      );
-    if (response.status >= 400 && response.status < 500)
-      throw new TerminalPageError(message);
-    throw new Error(message);
+  const body = rawBody as {
+    documents?: unknown;
+    cursor?: unknown;
+    numFound?: unknown;
+  };
+  if (!Array.isArray(body.documents) || typeof body.cursor !== "string") {
+    throw new Error(
+      `DIP ${endpoint} [${context}] returned an unexpected payload`,
+    );
   }
-  try {
-    return (await response.json()) as unknown;
-  } catch (cause) {
-    throw new Error(`${label} returned non-JSON response`, { cause });
-  }
+  return {
+    documents: body.documents,
+    cursor: body.cursor,
+    numFound: typeof body.numFound === "number" ? body.numFound : 0,
+  };
 }

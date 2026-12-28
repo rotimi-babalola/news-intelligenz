@@ -18,7 +18,7 @@ import {
 } from "../constants";
 import { documentProcessingIdentity } from "../jobs/identity";
 import { enqueueJobsBatch } from "../jobs/queue";
-import { fetchDipJson } from "./http";
+import { fetchDipJson, fetchDipPage } from "./http";
 import { collectDipPages } from "./pages";
 import type {
   CollectStepsOptions,
@@ -362,50 +362,15 @@ export function liveStepsFetcher(apiKey: string): {
   fetchVorgang: NonNullable<CollectStepsOptions["fetchVorgang"]>;
 } {
   return {
-    fetchPage: async ({
-      wahlperiode,
-      aktualisiertStart,
-      aktualisiertEnd,
-      cursor,
-      vorgangIds,
-    }) => {
-      const query = new URLSearchParams({ format: "json" });
-      query.set("f.wahlperiode", String(wahlperiode));
-      for (const id of vorgangIds ?? []) query.append("f.vorgang", id);
-      if (aktualisiertStart)
-        query.set("f.aktualisiert.start", aktualisiertStart);
-      if (aktualisiertEnd) query.set("f.aktualisiert.end", aktualisiertEnd);
-      if (cursor) query.set("cursor", cursor);
-      const context = [
-        `term=${wahlperiode}`,
-        vorgangIds?.length ? `vorgangIds=${vorgangIds.length}` : null,
-        cursor ? "paginated" : null,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const body = (await fetchDipJson(
-        `${DIP_API_BASE_URL}/vorgangsposition?${query}`,
-        { apiKey, endpoint: "/vorgangsposition", context },
-      )) as {
-        documents?: unknown[];
-        cursor?: string;
-        numFound?: number;
-      };
-      if (!Array.isArray(body.documents) || typeof body.cursor !== "string")
-        throw new Error(
-          `DIP /vorgangsposition [${context}] returned an unexpected payload`,
-        );
-      return {
-        documents: body.documents,
-        cursor: body.cursor,
-        numFound: body.numFound ?? 0,
-      };
-    },
-    fetchVorgang: async (id: string) =>
-      fetchDipJson(`${DIP_API_BASE_URL}/vorgang/${id}?format=json`, {
-        apiKey,
-        endpoint: `/vorgang/${id}`,
-        allowNotFound: true,
-      }),
+    fetchPage: (params) => fetchDipPage(apiKey, STEPS_ENDPOINT, params),
+    fetchVorgang: (id: string) =>
+      fetchDipJson(
+        `${DIP_API_BASE_URL}${VORGANG_ENDPOINT}/${encodeURIComponent(id)}?format=json`,
+        {
+          apiKey,
+          endpoint: `${VORGANG_ENDPOINT}/${id}`,
+          allowNotFound: true,
+        },
+      ),
   };
 }
