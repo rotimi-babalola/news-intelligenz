@@ -4,6 +4,7 @@ function sanitizeProviderErrorDetail(raw: string): string | null {
   const collapsed = raw
     .replace(/\s+/g, " ")
     .replace(/\bBearer\s+\S+/gi, "Bearer <redacted>")
+    .replace(/\bApiKey\s+\S+/gi, "ApiKey <redacted>")
     .replace(/\bsk-[A-Za-z0-9_.*-]+/g, "<redacted>")
     .trim();
   if (!collapsed) return null;
@@ -14,6 +15,18 @@ function sanitizeProviderErrorDetail(raw: string): string | null {
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function formatFetchFailure(cause: unknown, timeoutMs?: number): string {
+  if (
+    cause instanceof Error &&
+    (cause.name === "TimeoutError" || cause.name === "AbortError")
+  ) {
+    return timeoutMs === undefined
+      ? "request timed out"
+      : `timed out after ${timeoutMs}ms`;
+  }
+  return cause instanceof Error ? cause.message : String(cause);
 }
 
 export async function readProviderErrorDetail(

@@ -5,7 +5,10 @@ import {
   SUMMARY_TIMEOUT_MS,
 } from "../constants";
 import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
-import { readProviderErrorDetail } from "../../provider-error";
+import {
+  formatFetchFailure,
+  readProviderErrorDetail,
+} from "../../provider-error";
 import type { BriefLanguage, Claim, Evidence, Section } from "./types";
 
 // One env resolution site so the request and the cache identity cannot drift.
@@ -117,16 +120,12 @@ async function completeJson(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
-    const reason =
-      cause instanceof Error &&
-      (cause.name === "TimeoutError" || cause.name === "AbortError")
-        ? `timed out after ${timeoutMs}ms`
-        : cause instanceof Error
-          ? cause.message
-          : String(cause);
-    throw new Error(`Explainer provider request failed ${context}: ${reason}`, {
-      cause,
-    });
+    throw new Error(
+      `Explainer provider request failed ${context}: ${formatFetchFailure(cause, timeoutMs)}`,
+      {
+        cause,
+      },
+    );
   }
   if (!response.ok) {
     const detail = await readProviderErrorDetail(response);

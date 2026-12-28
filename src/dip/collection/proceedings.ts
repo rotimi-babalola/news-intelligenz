@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   countProceedingsByTerm,
   findProceedingsWithLatestVersion,
@@ -12,7 +11,8 @@ import {
   PAGE_WRITE_BATCH_SIZE,
   VORGANG_ENDPOINT,
 } from "../constants";
-import { TerminalPageError, collectDipPages } from "./pages";
+import { fetchDipJson } from "./http";
+import { collectDipPages } from "./pages";
 import type {
   CollectVorgangOptions,
   CollectVorgangResult,
@@ -215,27 +215,20 @@ export function liveVorgangFetcher(apiKey: string): FetchVorgangPage {
     if (aktualisiertStart) query.set("f.aktualisiert.start", aktualisiertStart);
     if (aktualisiertEnd) query.set("f.aktualisiert.end", aktualisiertEnd);
     if (cursor) query.set("cursor", cursor);
-    const response = await fetch(`${DIP_API_BASE_URL}/vorgang?${query}`, {
-      headers: { Authorization: `ApiKey ${apiKey}` },
-    });
-    if (response.status === 429)
-      throw new RateLimitedError(
-        "DIP /vorgang responded 429",
-        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-      );
-    if (!response.ok) {
-      const message = `DIP /vorgang responded ${response.status}`;
-      if (response.status >= 400 && response.status < 500)
-        throw new TerminalPageError(message);
-      throw new Error(message);
-    }
-    const body = (await response.json()) as {
+    const context = `term=${wahlperiode}${cursor ? " paginated" : ""}`;
+    const body = (await fetchDipJson(`${DIP_API_BASE_URL}/vorgang?${query}`, {
+      apiKey,
+      endpoint: "/vorgang",
+      context,
+    })) as {
       documents?: unknown[];
       cursor?: string;
       numFound?: number;
     };
     if (!Array.isArray(body.documents) || typeof body.cursor !== "string")
-      throw new Error("DIP /vorgang returned an unexpected payload");
+      throw new Error(
+        `DIP /vorgang [${context}] returned an unexpected payload`,
+      );
     return {
       documents: body.documents,
       cursor: body.cursor,
