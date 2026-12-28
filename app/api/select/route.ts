@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { database } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
-import { authorizeReaderSession } from "../../../src/reader/access";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import {
@@ -9,8 +7,8 @@ import {
   type AskErrorCode,
 } from "../../../src/reader/selection";
 import {
-  readerAccessRefusalResponse,
   readPreflightedReaderJson,
+  withReaderAccess,
 } from "../reader-access-response";
 
 const bodySchema = z.object({
@@ -43,36 +41,29 @@ export async function POST(request: Request) {
   // landing must resolve with the same language it sends to /ask or the pinned
   // set differs from the cold one.
   const language = inferLanguage(question, parsed.data.language);
-  let prisma: ReturnType<typeof database> | undefined;
-  let release: (() => void) | undefined;
   try {
-    prisma = database();
-    const session = await authorizeReaderSession(prisma, request.headers, {
-      consume: "burst",
-    });
-    const refusal = readerAccessRefusalResponse(session);
-    if (refusal) return refusal;
-    if (session.status === "allowed") release = session.release;
-
-    const selection = await selectForAnswer(prisma, { question, language });
-    if (selection.kind === "error")
-      return failure(
-        selection.code,
-        selection.message,
-        askErrorHttpStatus(selection.code),
-      );
-    return Response.json({
-      kind: "resolved",
-      proceedingApiIds: selection.dossiers.map((dossier) => dossier.apiId),
-    });
+    return await withReaderAccess(
+      request.headers,
+      { consume: "burst" },
+      async (prisma) => {
+        const selection = await selectForAnswer(prisma, { question, language });
+        if (selection.kind === "error")
+          return failure(
+            selection.code,
+            selection.message,
+            askErrorHttpStatus(selection.code),
+          );
+        return Response.json({
+          kind: "resolved",
+          proceedingApiIds: selection.dossiers.map((dossier) => dossier.apiId),
+        });
+      },
+    );
   } catch (cause) {
     return failure(
       "search_failed",
       cause instanceof Error ? cause.message : "Search failed.",
       500,
     );
-  } finally {
-    release?.();
-    await prisma?.$disconnect();
   }
 }

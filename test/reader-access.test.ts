@@ -500,7 +500,7 @@ test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and 
 });
 
 test("readerAccessErrorJson avoids preview-only wording and numeric limit disclosure", () => {
-  for (const code of ["rate_limited", "service_paused"] as const) {
+  for (const code of ["forbidden", "unauthorized", "service_paused"] as const) {
     const { body } = readerAccessErrorJson(code);
     assert.doesNotMatch(body.error.message, /preview|vorschau/i, code);
     assert.doesNotMatch(body.error.message, /\d/, code);

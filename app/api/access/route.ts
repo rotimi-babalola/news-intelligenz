@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { database } from "../../../src/db";
-import { verifyReaderInviteCode } from "../../../src/reader/access";
+import { verifyReaderInviteCode } from "../../../src/reader/invites";
 import {
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,

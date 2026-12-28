@@ -63,17 +63,17 @@ for full defaults and descriptions.
 
 ### Reader access and usage limits
 
-| Variable                                  | Recommended Render value | Purpose                                                                                                                             |
-| ----------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `READER_ACCESS_MODE`                      | `invite` or `public`     | Controls access: `auto` (default), `invite` (cookie everywhere), `public` (no invite), or `disabled`                                |
-| `READER_DEFAULT_DAILY_LIMIT`              | `30`                     | Default UTC-day question cap per invite (`invite` / off-loopback `auto` modes)                                                      |
-| `READER_GLOBAL_DAILY_LIMIT`               | `150`                    | Internal cross-instance UTC-day question cap across all readers in `invite` and `public` modes                                      |
-| `READER_BURST_LIMIT_PER_MINUTE`           | `10`                     | Rolling 60-second burst cap per invite in `invite`/`auto` modes                                                                     |
-| `READER_TRUSTED_PROXY_MODE`               | `traefik`                | Client IP extraction mode: `traefik` (default, rightmost `X-Forwarded-For`), `cloudflare` (`CF-Connecting-IP`), or `none` (`local`) |
-| `READER_PUBLIC_BURST_LIMIT_PER_MINUTE`    | `10`                     | Rolling 60-second burst cap per normalized client IP / IPv6 `/64` in `public` mode                                                  |
-| `READER_PUBLIC_DAILY_LIMIT`               | `20`                     | Personal UTC-day question cap per normalized client IP / IPv6 `/64` in `public` mode                                                |
-| `READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT` | `2`                      | Maximum simultaneous in-flight model-spending requests per normalized client IP / IPv6 `/64` in `public` mode                       |
-| `READER_PUBLIC_ORIGIN`                    | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy                                                               |
+| Variable                                  | Recommended Render value                            | Purpose                                                                                                                                                        |
+| ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `READER_ACCESS_MODE`                      | `invite` or `public`                                | Controls access: `auto` (default), `invite` (cookie everywhere), `public` (no invite), or `disabled`                                                           |
+| `READER_DEFAULT_DAILY_LIMIT`              | `30`                                                | Default UTC-day question cap per invite (`invite` / off-loopback `auto` modes)                                                                                 |
+| `READER_GLOBAL_DAILY_LIMIT`               | `150`                                               | Internal cross-instance UTC-day question cap across all readers in `invite` and `public` modes                                                                 |
+| `READER_BURST_LIMIT_PER_MINUTE`           | `10`                                                | Rolling 60-second burst cap per invite in `invite`/`auto` modes                                                                                                |
+| `READER_TRUSTED_PROXY_MODE`               | `cloudflare` (Render) or `traefik` (direct Dokploy) | Client IP extraction mode: `traefik` (single-hop rightmost `X-Forwarded-For`), `cloudflare` (`CF-Connecting-IP` for multi-hop/Cloudflare), or `none` (`local`) |
+| `READER_PUBLIC_BURST_LIMIT_PER_MINUTE`    | `10`                                                | Rolling 60-second burst cap per normalized client IP / IPv6 `/64` in `public` mode                                                                             |
+| `READER_PUBLIC_DAILY_LIMIT`               | `20`                                                | Personal UTC-day question cap per normalized client IP / IPv6 `/64` in `public` mode                                                                           |
+| `READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT` | `2`                                                 | Maximum simultaneous in-flight model-spending requests per normalized client IP / IPv6 `/64` in `public` mode                                                  |
+| `READER_PUBLIC_ORIGIN`                    | _(optional)_                                        | Canonical `https://...` origin for `/access` redirects behind a proxy                                                                                          |
 
 `READER_GLOBAL_DAILY_LIMIT` and `ReaderUsageDay.questionsCount` are strictly
 internal operational limits and are never exposed in UI copy, HTML, JSON
@@ -90,10 +90,16 @@ Before switching a deployed instance to `READER_ACCESS_MODE=public`:
 - **Set hard monthly spend limits directly at the providers:** configure hard
   monthly billing/usage caps in **both** the embedding provider dashboard and
   the explainer model provider dashboard as an external circuit breaker.
-- Confirm `READER_TRUSTED_PROXY_MODE` matches the live proxy path (`traefik`
-  for direct Dokploy/Traefik TLS termination, ignoring `CF-Connecting-IP`;
-  `cloudflare` only when Cloudflare orange-cloud proxy sits in front of
-  Dokploy).
+- Confirm `READER_TRUSTED_PROXY_MODE` matches the live proxy path:
+  - Use `traefik` **only** for single-hop direct TLS termination
+    (Dokploy/Traefik), where the rightmost `X-Forwarded-For` entry is the
+    visitor IP (ignores `CF-Connecting-IP`).
+  - Use `cloudflare` on Render (which sits behind Cloudflare + Render's
+    multi-hop proxy, where `traefik` mode would collapse all readers into a
+    single proxy IP) or whenever Cloudflare orange-cloud sits in front of
+    Dokploy. **Restrict origin ingress to Cloudflare IPs** when `cloudflare`
+    mode is enabled so direct-to-origin callers cannot spoof
+    `CF-Connecting-IP`.
 - Confirm `READER_GLOBAL_DAILY_LIMIT` and the public per-client limits
   (`READER_PUBLIC_BURST_LIMIT_PER_MINUTE`, `READER_PUBLIC_DAILY_LIMIT`,
   `READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT`) match your intended ceilings.

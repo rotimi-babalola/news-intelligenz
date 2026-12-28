@@ -104,7 +104,6 @@ type AskSelectionContentProps = {
   unpinnedHref: string;
   simpleHref: string;
   detailedHref: string;
-  onComplete?: () => void;
 };
 
 export async function AskSelectionContent({
@@ -121,18 +120,10 @@ export async function AskSelectionContent({
   unpinnedHref,
   simpleHref,
   detailedHref,
-  onComplete,
 }: AskSelectionContentProps) {
-  let selection: AskSelection;
-  try {
-    selection = await selectionPromise;
-  } catch (cause) {
-    onComplete?.();
-    throw cause;
-  }
+  const selection = await selectionPromise;
 
   if (selection.kind === "error") {
-    onComplete?.();
     const copy = {
       no_match: messages.noMatch,
       proceeding_missing: messages.proceedingMissing,
@@ -179,7 +170,6 @@ export async function AskSelectionContent({
   );
 
   if (!shown) {
-    onComplete?.();
     const emptyAnswer = groupedAnswer(language, [], 0);
     return (
       <>
@@ -221,7 +211,6 @@ export async function AskSelectionContent({
             sourceContext={sourceContext}
             mode="simple"
             detailedHref={detailedHref}
-            onComplete={onComplete}
           />
         </Suspense>
         {followUp}
@@ -233,18 +222,6 @@ export async function AskSelectionContent({
     decorateDossierView(toDossierView(dossier, language), sourceContext),
   );
   const summaryKey = `${language}:${question}:${all ? "1" : "0"}:${pinnedIds.join(",")}`;
-
-  let pendingStreams = 2;
-  const createStreamDone = () => {
-    if (!onComplete) return undefined;
-    let called = false;
-    return () => {
-      if (called) return;
-      called = true;
-      pendingStreams -= 1;
-      if (pendingStreams <= 0) onComplete();
-    };
-  };
 
   return (
     <>
@@ -268,7 +245,6 @@ export async function AskSelectionContent({
               dossiers={selection.dossiers}
               messages={messages}
               sourceContext={sourceContext}
-              onComplete={createStreamDone()}
             />
           </Suspense>
         }
@@ -287,7 +263,6 @@ export async function AskSelectionContent({
           retryHref={retryHref}
           sourceContext={sourceContext}
           mode="detailed"
-          onComplete={createStreamDone()}
         />
       </Suspense>
       {followUp}

@@ -14,6 +14,21 @@ function isValidPort(rawPort: string | undefined): boolean {
   return Number.isInteger(port) && port >= 0 && port <= 65_535;
 }
 
+type Ipv6Hextets = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+function toIpv6Hextets(values: number[]): Ipv6Hextets | null {
+  return values.length === 8 ? (values as Ipv6Hextets) : null;
+}
+
 function parseIpv4Octets(ip: string): [number, number, number, number] | null {
   const parts = ip.split(".");
   if (parts.length !== 4) return null;
@@ -24,16 +39,7 @@ function parseIpv4Octets(ip: string): [number, number, number, number] | null {
     if (value < 0 || value > 255) return null;
     octets.push(value);
   }
-  const [a, b, c, d] = octets;
-  if (
-    a === undefined ||
-    b === undefined ||
-    c === undefined ||
-    d === undefined
-  ) {
-    return null;
-  }
-  return [a, b, c, d];
+  return octets as [number, number, number, number];
 }
 
 function parseIpv6Group(group: string): number | null {
@@ -41,7 +47,7 @@ function parseIpv6Group(group: string): number | null {
   return Number.parseInt(group, 16);
 }
 
-function expandIpv6Hextets(ip: string): number[] | null {
+function expandIpv6Hextets(ip: string): Ipv6Hextets | null {
   const doubleColonParts = ip.split("::");
   if (doubleColonParts.length > 2) return null;
 
@@ -71,7 +77,7 @@ function expandIpv6Hextets(ip: string): number[] | null {
 
   if (doubleColonParts.length === 1) {
     const full = parseSide(doubleColonParts[0] ?? "");
-    return full && full.length === 8 ? full : null;
+    return full ? toIpv6Hextets(full) : null;
   }
 
   const left = parseSide(doubleColonParts[0] ?? "");
@@ -79,7 +85,11 @@ function expandIpv6Hextets(ip: string): number[] | null {
   if (!left || !right) return null;
   const zerosNeeded = 8 - left.length - right.length;
   if (zerosNeeded < 1) return null;
-  return [...left, ...Array<number>(zerosNeeded).fill(0), ...right];
+  return toIpv6Hextets([
+    ...left,
+    ...Array<number>(zerosNeeded).fill(0),
+    ...right,
+  ]);
 }
 
 function formatHextet(value: number): string {
@@ -128,21 +138,9 @@ export function normalizeClientIp(raw: string | null | undefined): string {
   }
 
   const hextets = expandIpv6Hextets(candidate);
-  if (!hextets || hextets.length !== 8) return UNKNOWN_CLIENT;
+  if (!hextets) return UNKNOWN_CLIENT;
 
   const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
-  if (
-    h0 === undefined ||
-    h1 === undefined ||
-    h2 === undefined ||
-    h3 === undefined ||
-    h4 === undefined ||
-    h5 === undefined ||
-    h6 === undefined ||
-    h7 === undefined
-  ) {
-    return UNKNOWN_CLIENT;
-  }
 
   // Convert IPv4-mapped IPv6 addresses (::ffff:a.b.c.d and hex form) to
   // canonical dotted-quad IPv4 so both representations share one bucket.

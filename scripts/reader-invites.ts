@@ -3,7 +3,7 @@ import {
   issueReaderInvite,
   listReaderInvites,
   revokeReaderInvite,
-} from "../src/reader/access.js";
+} from "../src/reader/invites.js";
 
 function usage() {
   console.error(

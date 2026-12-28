@@ -9,12 +9,13 @@ const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 export type ReaderAccessMode = "auto" | "invite" | "public" | "disabled";
 
 export type ReaderAccessErrorCode =
-  "forbidden" | "unauthorized" | "rate_limited" | "service_paused";
+  "forbidden" | "unauthorized" | "service_paused";
 
 export type ReaderRateLimitReason =
   "burst" | "concurrency" | "personal_daily" | "capacity";
 
-export type ReaderQuotaConsume = "none" | "burst" | "question";
+export type ReaderQuotaConsume =
+  "none" | "burst" | "question" | "question_upgrade";
 
 export type PreDbAccessResult =
   | { status: "allowed"; inviteId: null }
@@ -33,10 +34,6 @@ const ACCESS_ERROR_RESPONSES: Record<
 > = {
   forbidden: { status: 403, message: "Same-origin request required." },
   unauthorized: { status: 401, message: "An active invite is required." },
-  rate_limited: {
-    status: 429,
-    message: "The question limit has been reached for now.",
-  },
   service_paused: {
     status: 503,
     message: "Klarantwort is temporarily paused.",

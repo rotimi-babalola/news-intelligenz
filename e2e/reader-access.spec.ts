@@ -578,6 +578,36 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
       }
     }
   });
+
+  test("sequential /ask requests release concurrency slots via after() under maxConcurrent=1", async ({
+    page,
+  }) => {
+    const ip = "203.0.113.88";
+    const getAsk = () =>
+      page.request.get(`${server.baseUrl}/ask?q=Housing+costs&l=en`, {
+        headers: { "x-forwarded-for": ip },
+      });
+
+    // First two sequential /ask renders must succeed without hitting the
+    // concurrency cap (maxConcurrent=1) and without rendering rateLimited.
+    const first = await getAsk();
+    const firstHtml = await first.text();
+    expect(firstHtml).not.toContain(
+      "The question limit has been reached for now.",
+    );
+
+    const second = await getAsk();
+    const secondHtml = await second.text();
+    expect(secondHtml).not.toContain(
+      "The question limit has been reached for now.",
+    );
+
+    // Third request from the same IP hits the personal daily limit (2).
+    const third = await getAsk();
+    const thirdHtml = await third.text();
+    expect(thirdHtml).toContain('id="ask-notice"');
+    expect(thirdHtml).toContain("The question limit has been reached for now.");
+  });
 });
 
 test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /access and /source routes stay HTTP 200", async ({

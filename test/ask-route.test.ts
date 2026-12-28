@@ -431,11 +431,15 @@ test("ask enforces per-client IPv6 /64 concurrency cap and releases slots on com
   });
 
   let callNumber = 0;
+  let databaseCalls = 0;
   let secondSelectionRan = false;
   const deps = {
-    database: () => fakeClient,
+    database: () => {
+      databaseCalls += 1;
+      return fakeClient;
+    },
     authorize: (
-      client: PrismaClient,
+      client: Parameters<typeof authorizeReaderSession>[0],
       headers: Parameters<typeof authorizeReaderSession>[1],
       options?: Parameters<typeof authorizeReaderSession>[2],
     ) =>
@@ -488,12 +492,15 @@ test("ask enforces per-client IPv6 /64 concurrency cap and releases slots on com
   );
   await startedPromise;
 
-  // A concurrent request from another host in the same /64 is refused with 429 + Retry-After.
+  // A concurrent request from another host in the same /64 is refused with 429 + Retry-After
+  // without instantiating a database client.
+  const dbCallsBeforeConcurrent = databaseCalls;
   const concurrent = await handleAskPost(
     makeIpv6Request("2001:db8:cafe:1::9999"),
     deps,
   );
   assert.equal(concurrent.status, 429);
+  assert.equal(databaseCalls, dbCallsBeforeConcurrent);
   assert.ok(Number(concurrent.headers.get("retry-after")) >= 1);
   const concurrentBody = (await concurrent.json()) as {
     error: { code: string; reason: string; message: string };

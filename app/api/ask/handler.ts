@@ -13,8 +13,8 @@ import {
   type AskErrorCode,
 } from "../../../src/reader/selection";
 import {
-  readerAccessRefusalResponse,
   readPreflightedReaderJson,
+  withReaderAccess,
 } from "../reader-access-response";
 
 const bodySchema = z.object({
@@ -77,49 +77,45 @@ export async function handleAskPost(
 
   const { question } = parsed.data;
   const language = inferLanguage(question, parsed.data.language);
-  let prisma: ReturnType<typeof database> | undefined;
-  let release: (() => void) | undefined;
   try {
-    const client = deps.database();
-    prisma = client;
-    const session = await deps.authorize(client, request.headers, {
-      consume: "question",
-    });
-    const refusal = readerAccessRefusalResponse(session);
-    if (refusal) return refusal;
-    if (session.status === "allowed") release = session.release;
+    return await withReaderAccess(
+      request.headers,
+      {
+        consume: "question",
+        getDatabase: deps.database,
+        authorize: deps.authorize,
+      },
+      async (client) => {
+        const selection = await deps.selectForAnswer(client, {
+          question,
+          language,
+          proceedingApiIds: parsed.data.proceedingApiIds,
+        });
+        if (selection.kind === "error")
+          return failure(
+            selection.code,
+            selection.message,
+            askErrorHttpStatus(selection.code),
+          );
 
-    const selection = await deps.selectForAnswer(client, {
-      question,
-      language,
-      proceedingApiIds: parsed.data.proceedingApiIds,
-    });
-    if (selection.kind === "error")
-      return failure(
-        selection.code,
-        selection.message,
-        askErrorHttpStatus(selection.code),
-      );
-
-    const answer = await deps.answerProceedings(client, {
-      question,
-      language,
-      dossiers: selection.dossiers,
-      matched: selection.matched,
-      summaryMode: parsed.data.mode ?? "detailed",
-    });
-    return Response.json({
-      kind: "answer",
-      answer,
-    });
+        const answer = await deps.answerProceedings(client, {
+          question,
+          language,
+          dossiers: selection.dossiers,
+          matched: selection.matched,
+          summaryMode: parsed.data.mode ?? "detailed",
+        });
+        return Response.json({
+          kind: "answer",
+          answer,
+        });
+      },
+    );
   } catch (cause) {
     return failure(
       "generation_failed",
       cause instanceof Error ? cause.message : "Brief generation failed.",
       500,
     );
-  } finally {
-    release?.();
-    await prisma?.$disconnect();
   }
 }

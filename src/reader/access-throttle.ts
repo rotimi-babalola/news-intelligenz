@@ -1,3 +1,5 @@
+import { evictExpiredOrOldest, isWindowExpired } from "./bounded-window";
+
 const THROTTLE_WINDOW_MS = 60_000;
 const MAX_FAILED_UNLOCKS_PER_CLIENT = 10;
 const MAX_DB_MISSES_GLOBAL = 120;
@@ -24,35 +26,6 @@ export type UnlockThrottle = {
   clear(clientKey: string): void;
 };
 
-function isWindowExpired(
-  window: CounterWindow,
-  nowMs: number,
-  windowMs: number,
-): boolean {
-  return (
-    nowMs < window.windowStartMs || nowMs - window.windowStartMs >= windowMs
-  );
-}
-
-function evictExpiredOrOldest(
-  windows: Map<string, CounterWindow>,
-  nowMs: number,
-  windowMs: number,
-  maxKeys: number,
-): void {
-  if (windows.size < maxKeys) return;
-  for (const [key, entry] of windows) {
-    if (isWindowExpired(entry, nowMs, windowMs)) windows.delete(key);
-  }
-  // Evict only the oldest entry (FIFO) so an attacker flooding distinct keys
-  // cannot wipe all active per-client rate limits at once.
-  while (windows.size >= maxKeys) {
-    const oldest = windows.keys().next().value;
-    if (oldest === undefined) break;
-    windows.delete(oldest);
-  }
-}
-
 export function createUnlockThrottle(
   limits: UnlockThrottleLimits = {},
 ): UnlockThrottle {
@@ -65,7 +38,9 @@ export function createUnlockThrottle(
   let globalDbMissWindow: CounterWindow = { windowStartMs: 0, count: 0 };
 
   function evictIfNeeded(nowMs: number) {
-    evictExpiredOrOldest(clientWindows, nowMs, windowMs, maxKeys);
+    evictExpiredOrOldest(clientWindows, maxKeys, (entry) =>
+      isWindowExpired(entry.windowStartMs, nowMs, windowMs),
+    );
   }
 
   return {
@@ -78,7 +53,7 @@ export function createUnlockThrottle(
     ): boolean {
       const entry = clientWindows.get(clientKey);
       if (entry) {
-        if (isWindowExpired(entry, nowMs, windowMs)) {
+        if (isWindowExpired(entry.windowStartMs, nowMs, windowMs)) {
           clientWindows.delete(clientKey);
         } else if (entry.count >= maxPerClient) {
           return true;
@@ -86,7 +61,7 @@ export function createUnlockThrottle(
       }
       if (
         checkGlobal &&
-        !isWindowExpired(globalDbMissWindow, nowMs, windowMs) &&
+        !isWindowExpired(globalDbMissWindow.windowStartMs, nowMs, windowMs) &&
         globalDbMissWindow.count >= maxGlobalDbMisses
       ) {
         return true;
@@ -102,7 +77,9 @@ export function createUnlockThrottle(
       }: { nowMs?: number; dbChecked?: boolean } = {},
     ): boolean {
       if (dbChecked) {
-        if (isWindowExpired(globalDbMissWindow, nowMs, windowMs)) {
+        if (
+          isWindowExpired(globalDbMissWindow.windowStartMs, nowMs, windowMs)
+        ) {
           globalDbMissWindow = { windowStartMs: nowMs, count: 1 };
         } else {
           globalDbMissWindow.count += 1;
@@ -110,7 +87,10 @@ export function createUnlockThrottle(
       }
 
       const existing = clientWindows.get(clientKey);
-      if (!existing || isWindowExpired(existing, nowMs, windowMs)) {
+      if (
+        !existing ||
+        isWindowExpired(existing.windowStartMs, nowMs, windowMs)
+      ) {
         if (existing) clientWindows.delete(clientKey);
         evictIfNeeded(nowMs);
         clientWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });

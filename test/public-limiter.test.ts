@@ -465,6 +465,82 @@ test("createPublicClientLimiter enforces concurrency cap, idempotent release, st
   );
 });
 
+test("createPublicClientLimiter question_upgrade skips burst and concurrency while enforcing and refunding personal daily quota", () => {
+  const limiter = createPublicClientLimiter({ windowMs: 60_000, maxKeys: 4 });
+  const limits = {
+    burstLimitPerMinute: 1,
+    dailyLimit: 2,
+    maxConcurrent: 1,
+  };
+
+  // Initial burst admission occupies both the 1/min burst and 1 concurrency slot.
+  const pre = limiter.tryAdmit("u1", {
+    nowMs: 1_000,
+    today: "2026-12-28",
+    consume: "burst",
+    limits,
+  });
+  assert.equal(pre.allowed, true);
+
+  // question_upgrade succeeds without touching burst or concurrency.
+  const u1 = limiter.tryAdmit("u1", {
+    nowMs: 1_001,
+    today: "2026-12-28",
+    consume: "question_upgrade",
+    limits,
+  });
+  assert.equal(u1.allowed, true);
+  assert.equal(limiter.getDailyUsed("u1", "2026-12-28"), 1);
+
+  // Refunding the upgrade rolls back daily quota cleanly.
+  if (u1.allowed) {
+    u1.refundDaily();
+    u1.refundDaily();
+  }
+  assert.equal(limiter.getDailyUsed("u1", "2026-12-28"), 0);
+
+  const u2 = limiter.tryAdmit("u1", {
+    nowMs: 1_002,
+    today: "2026-12-28",
+    consume: "question_upgrade",
+    limits,
+  });
+  const u3 = limiter.tryAdmit("u1", {
+    nowMs: 1_003,
+    today: "2026-12-28",
+    consume: "question_upgrade",
+    limits,
+  });
+  assert.equal(u2.allowed, true);
+  assert.equal(u3.allowed, true);
+  assert.deepEqual(
+    limiter.tryAdmit("u1", {
+      nowMs: 1_004,
+      today: "2026-12-28",
+      consume: "question_upgrade",
+      limits,
+    }),
+    { allowed: false, scope: "public_daily", reason: "personal_daily" },
+  );
+
+  // Original concurrency lease is still held until released.
+  assert.deepEqual(
+    limiter.tryAdmit("u1", {
+      nowMs: 65_000,
+      today: "2026-12-28",
+      consume: "burst",
+      limits,
+    }),
+    {
+      allowed: false,
+      scope: "public_concurrency",
+      reason: "concurrency",
+      retryAfterSeconds: 5,
+    },
+  );
+  if (pre.allowed) pre.release();
+});
+
 test("readerRateLimitErrorJson emits distinct safe reasons without digits or preview/global wording", () => {
   const reasons = [
     "burst",

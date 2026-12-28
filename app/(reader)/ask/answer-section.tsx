@@ -19,7 +19,6 @@ type AnswerSectionBaseProps = {
   messages: AskMessages;
   retryHref: string;
   sourceContext?: SourceLinkContext;
-  onComplete?: () => void;
 };
 
 type AnswerSectionProps = AnswerSectionBaseProps &
@@ -39,7 +38,6 @@ export async function AnswerSection(
     messages,
     retryHref,
     sourceContext,
-    onComplete,
   } = props;
   const summaryMode = props.mode === "simple" ? "simple" : "detailed";
 
@@ -82,7 +80,5 @@ export async function AnswerSection(
       );
     }
     return <AnswerFailed messages={messages} retryHref={retryHref} />;
-  } finally {
-    onComplete?.();
   }
 }

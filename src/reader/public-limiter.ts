@@ -1,4 +1,5 @@
 import { positiveEnvInt } from "./access-policy";
+import { evictExpiredOrOldest, isWindowExpired } from "./bounded-window";
 
 const DEFAULT_PUBLIC_BURST_LIMIT_PER_MINUTE = 10;
 const DEFAULT_PUBLIC_DAILY_LIMIT = 20;
@@ -33,9 +34,7 @@ export type PublicClientLimiter = {
     options: {
       nowMs?: number;
       today: string;
-      consume: "burst" | "question";
-      countBurst?: boolean;
-      acquireConcurrency?: boolean;
+      consume: "burst" | "question" | "question_upgrade";
       limits: PublicClientLimits;
     },
   ): PublicLimitAdmission;
@@ -59,38 +58,6 @@ export function readPublicClientLimits(
       DEFAULT_PUBLIC_MAX_CONCURRENT_PER_CLIENT,
     ),
   };
-}
-
-function isBurstExpired(
-  entry: BurstEntry,
-  nowMs: number,
-  windowMs: number,
-): boolean {
-  return nowMs < entry.windowStartMs || nowMs - entry.windowStartMs >= windowMs;
-}
-
-function isLeaseStale(
-  lease: InFlightLease,
-  nowMs: number,
-  maxLeaseMs: number,
-): boolean {
-  return nowMs < lease.acquiredAtMs || nowMs - lease.acquiredAtMs >= maxLeaseMs;
-}
-
-function evictExpiredOrOldest<T>(
-  map: Map<string, T>,
-  maxKeys: number,
-  isExpired: (entry: T) => boolean,
-): void {
-  if (map.size < maxKeys) return;
-  for (const [key, entry] of map) {
-    if (isExpired(entry)) map.delete(key);
-  }
-  while (map.size >= maxKeys) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
 }
 
 export function createPublicClientLimiter(
@@ -120,7 +87,7 @@ export function createPublicClientLimiter(
     const existing = inFlightLeases.get(clientKey);
     if (!existing) return [];
     const active = existing.filter(
-      (lease) => !isLeaseStale(lease, nowMs, maxLeaseMs),
+      (lease) => !isWindowExpired(lease.acquiredAtMs, nowMs, maxLeaseMs),
     );
     if (active.length === 0) {
       inFlightLeases.delete(clientKey);
@@ -135,7 +102,7 @@ export function createPublicClientLimiter(
   function sweepStaleLeases(nowMs: number): void {
     for (const [key, leases] of inFlightLeases) {
       const active = leases.filter(
-        (lease) => !isLeaseStale(lease, nowMs, maxLeaseMs),
+        (lease) => !isWindowExpired(lease.acquiredAtMs, nowMs, maxLeaseMs),
       );
       if (active.length === 0) {
         inFlightLeases.delete(key);
@@ -154,15 +121,13 @@ export function createPublicClientLimiter(
   return {
     tryAdmit(
       clientKey: string,
-      {
-        nowMs = Date.now(),
-        today,
-        consume,
-        countBurst = true,
-        acquireConcurrency = true,
-        limits,
-      },
+      { nowMs = Date.now(), today, consume, limits },
     ): PublicLimitAdmission {
+      const countBurst = consume !== "question_upgrade";
+      const acquireConcurrency = consume !== "question_upgrade";
+      const consumesDaily =
+        consume === "question" || consume === "question_upgrade";
+
       // 1. Concurrency check (never evict active in-flight leases).
       let activeLeases: InFlightLease[] = [];
       if (acquireConcurrency) {
@@ -205,7 +170,7 @@ export function createPublicClientLimiter(
         existingBurst = burstWindows.get(clientKey);
         burstActive =
           existingBurst !== undefined &&
-          !isBurstExpired(existingBurst, nowMs, windowMs);
+          !isWindowExpired(existingBurst.windowStartMs, nowMs, windowMs);
         if (existingBurst && !burstActive) {
           burstWindows.delete(clientKey);
           existingBurst = undefined;
@@ -234,14 +199,14 @@ export function createPublicClientLimiter(
           existingBurst.count += 1;
         } else {
           evictExpiredOrOldest(burstWindows, maxKeys, (entry) =>
-            isBurstExpired(entry, nowMs, windowMs),
+            isWindowExpired(entry.windowStartMs, nowMs, windowMs),
           );
           burstWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
         }
       }
 
       let refundDaily = () => {};
-      if (consume === "question") {
+      if (consumesDaily) {
         const existingDaily = dailyCounters.get(clientKey);
         let effectiveDay: string;
         if (existingDaily && existingDaily.day >= today) {
