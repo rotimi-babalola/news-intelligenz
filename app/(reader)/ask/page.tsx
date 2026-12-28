@@ -10,14 +10,8 @@ import {
   messages as catalog,
   type Locale,
 } from "../../../src/i18n";
-import {
-  checkReaderPageAccess,
-  type ReaderAccessDecision,
-} from "../../../src/reader/access";
-import {
-  buildAccessRedirectPath,
-  evaluatePreDbAccess,
-} from "../../../src/reader/access-policy";
+import { checkReaderPageAccess } from "../../../src/reader/access";
+import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
@@ -141,27 +135,11 @@ export default async function AskPage({
     question.length <= MAX_BRIEF_QUESTION_LENGTH &&
     mayGenerateAnswer(requestHeaders);
 
-  const pre = evaluatePreDbAccess(requestHeaders);
-  let sharedPrisma: ReturnType<typeof database> | undefined;
-  let access: ReaderAccessDecision;
-  if (pre.status === "verify_cookie") {
-    sharedPrisma = database();
-    try {
-      access = await checkReaderPageAccess(requestHeaders, {
-        consume: willSpend ? "question" : "none",
-        prisma: sharedPrisma,
-      });
-    } catch (cause) {
-      await sharedPrisma.$disconnect();
-      throw cause;
-    }
-    if (!willSpend || access.status !== "allowed") {
-      await sharedPrisma.$disconnect();
-      sharedPrisma = undefined;
-    }
-  } else {
-    access = pre;
-  }
+  const access = await checkReaderPageAccess(requestHeaders, {
+    consume: willSpend ? "question" : "none",
+    retainClient: willSpend,
+  });
+  const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
   if (access.status === "unauthorized") {
     const currentSearch = question ? href(language).slice("/ask".length) : "";
     redirect(buildAccessRedirectPath("/ask", currentSearch));

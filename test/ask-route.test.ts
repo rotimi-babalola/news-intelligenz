@@ -5,6 +5,7 @@ import { handleAskPost } from "../app/api/ask/handler.js";
 import { POST } from "../app/api/ask/route.js";
 import { answerProceedings } from "../src/reader/ask.js";
 import { makeDossier } from "./dossier-fixture.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 const request = (
   origin: string,
@@ -323,4 +324,81 @@ test("ask supports mode='simple' additively and rejects unknown mode values", as
   assert.equal(payload.answer.simpleSummary?.recordCount, 1);
   assert.equal(payload.answer.simpleSummary?.sources.length, 1);
   assert.equal(payload.answer.citedSources?.length, 1);
+});
+
+test("ask rejects payloads over 16 KB with 413 before database or model work", async () => {
+  let dbCalled = false;
+  const deps = {
+    database: () => {
+      dbCalled = true;
+      throw new Error("database should not be called");
+    },
+    authorize: async () => {
+      throw new Error("authorize should not be called");
+    },
+    selectForAnswer: async () => {
+      throw new Error("selectForAnswer should not be called");
+    },
+    answerProceedings: async () => {
+      throw new Error("answerProceedings should not be called");
+    },
+  };
+
+  const declaredLarge = await handleAskPost(
+    new Request("http://localhost:3000/api/ask", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+        "content-length": "20000",
+      },
+      body: JSON.stringify({ question: "Housing?" }),
+    }),
+    deps,
+  );
+  assert.equal(declaredLarge.status, 413);
+  assert.deepEqual(await declaredLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+
+  const streamedLarge = await handleAskPost(
+    streamedRequest(
+      "http://localhost:3000/api/ask",
+      JSON.stringify({ question: "x".repeat(17_000) }),
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+    ),
+    deps,
+  );
+  assert.equal(streamedLarge.status, 413);
+  assert.equal(await code(streamedLarge), "invalid_request");
+  assert.equal(dbCalled, false);
+});
+
+test("ask returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
+  withEnv(t, { READER_ACCESS_MODE: "disabled" });
+
+  const response = await handleAskPost(
+    request("http://localhost:3000", { question: "x".repeat(20_000) }),
+    {
+      database: () => {
+        throw new Error("database should not be called");
+      },
+      authorize: async () => {
+        throw new Error("authorize should not be called");
+      },
+      selectForAnswer: async () => {
+        throw new Error("selectForAnswer should not be called");
+      },
+      answerProceedings: async () => {
+        throw new Error("answerProceedings should not be called");
+      },
+    },
+  );
+  assert.equal(response.status, 503);
+  assert.equal(await code(response), "service_paused");
 });

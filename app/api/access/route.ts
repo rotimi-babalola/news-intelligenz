@@ -16,7 +16,14 @@ import {
   recordFailedUnlock,
   unlockClientKey,
 } from "../../../src/reader/access-throttle";
-import { readerAccessErrorResponse } from "../reader-access-response";
+import {
+  readBoundedFormData,
+  readBoundedJsonBody,
+} from "../../../src/reader/request-body";
+import {
+  payloadTooLargeResponse,
+  readerAccessErrorResponse,
+} from "../reader-access-response";
 
 const jsonBodySchema = z.object({
   code: z.string().max(200).optional(),
@@ -112,33 +119,52 @@ function respondAuthorized(
   });
 }
 
+type ParseAccessIntentResult =
+  | { ok: true; intent: ParsedAccessIntent }
+  | { ok: false; reason: "too_large" | "invalid" };
+
 async function parseAccessIntent(
   request: Request,
   jsonMode: boolean,
-): Promise<ParsedAccessIntent | null> {
+): Promise<ParseAccessIntentResult> {
   if (jsonMode) {
-    const parsed = jsonBodySchema.safeParse(
-      await request.json().catch(() => null),
-    );
-    if (!parsed.success) return null;
+    const body = await readBoundedJsonBody(request);
+    if (!body.ok && body.reason === "too_large") {
+      return { ok: false, reason: "too_large" };
+    }
+    const parsed = jsonBodySchema.safeParse(body.ok ? body.data : null);
+    if (!parsed.success) return { ok: false, reason: "invalid" };
     return {
-      kind: "unlock",
-      code: parsed.data.code?.trim() ?? "",
-      next: sanitizeAccessNext(parsed.data.next),
+      ok: true,
+      intent: {
+        kind: "unlock",
+        code: parsed.data.code?.trim() ?? "",
+        next: sanitizeAccessNext(parsed.data.next),
+      },
     };
   }
 
-  const formData = await request.formData().catch(() => null);
-  if (!formData) return null;
-  if (formData.get("intent") === "signout") return { kind: "signout" };
-  const codeValue = formData.get("code");
-  const nextValue = formData.get("next");
+  const form = await readBoundedFormData(request);
+  if (!form.ok) {
+    return {
+      ok: false,
+      reason: form.reason === "too_large" ? "too_large" : "invalid",
+    };
+  }
+  if (form.data.get("intent") === "signout") {
+    return { ok: true, intent: { kind: "signout" } };
+  }
+  const codeValue = form.data.get("code");
+  const nextValue = form.data.get("next");
   return {
-    kind: "unlock",
-    code: typeof codeValue === "string" ? codeValue.trim() : "",
-    next: sanitizeAccessNext(
-      typeof nextValue === "string" ? nextValue : undefined,
-    ),
+    ok: true,
+    intent: {
+      kind: "unlock",
+      code: typeof codeValue === "string" ? codeValue.trim() : "",
+      next: sanitizeAccessNext(
+        typeof nextValue === "string" ? nextValue : undefined,
+      ),
+    },
   };
 }
 
@@ -149,7 +175,15 @@ export async function POST(request: Request) {
 
   const secure = isSecureRequest(request.url, request.headers);
   const jsonMode = isJsonRequest(request);
-  const parsed = await parseAccessIntent(request, jsonMode);
+  if (jsonMode && readAccessMode() === "disabled") {
+    return respondUnlockFailure(true, "service_paused", "/");
+  }
+
+  const parsedResult = await parseAccessIntent(request, jsonMode);
+  if (!parsedResult.ok && parsedResult.reason === "too_large") {
+    return payloadTooLargeResponse();
+  }
+  const parsed = parsedResult.ok ? parsedResult.intent : null;
 
   if (parsed?.kind === "signout") {
     return redirectToAccess(

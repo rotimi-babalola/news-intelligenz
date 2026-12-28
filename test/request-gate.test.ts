@@ -492,3 +492,63 @@ test("REDIRECT_TO_ORIGIN redirects retired hosts while keeping Render health che
     "https://klarantwort.app/access",
   );
 });
+
+test("READER_ACCESS_MODE=public allows reader routes off loopback while keeping operator blocks, /access, /source/*, and 405 intact", (t) => {
+  const previous = process.env.READER_ACCESS_MODE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.READER_ACCESS_MODE;
+    else process.env.READER_ACCESS_MODE = previous;
+  });
+  process.env.READER_ACCESS_MODE = "public";
+
+  for (const [route, method] of [
+    ["/", "GET"],
+    ["/ask?q=test", "GET"],
+    ["/api/select", "POST"],
+    ["/api/ask", "POST"],
+    ["/api/ask/follow-up", "POST"],
+  ] as const) {
+    const allowed = proxy(
+      makeProxyRequest(route, { host: "reader.example.org", method }),
+    );
+    assert.notEqual(allowed.status, 302, `${method} ${route}`);
+    assert.notEqual(allowed.status, 401, `${method} ${route}`);
+    assert.notEqual(allowed.status, 403, `${method} ${route}`);
+    assert.notEqual(allowed.status, 503, `${method} ${route}`);
+  }
+
+  for (const opRoute of [
+    "/admin",
+    "/api/collect",
+    "/api/drain",
+    "/ask/fixtures/supported",
+  ]) {
+    const blocked = proxy(
+      makeProxyRequest(opRoute, { host: "reader.example.org" }),
+    );
+    assert.equal(blocked.status, 403, `GET ${opRoute}`);
+  }
+
+  for (const [route, method] of [
+    ["/access", "GET"],
+    ["/access", "HEAD"],
+    ["/source/step/701888", "GET"],
+    ["/source/proceeding/339848", "HEAD"],
+    ["/source/document/291709", "GET"],
+  ] as const) {
+    const open = proxy(
+      makeProxyRequest(route, { host: "reader.example.org", method }),
+    );
+    assert.notEqual(open.status, 302, `${method} ${route}`);
+    assert.notEqual(open.status, 401, `${method} ${route}`);
+    assert.notEqual(open.status, 403, `${method} ${route}`);
+  }
+
+  for (const page of ["/", "/ask"]) {
+    const badMethod = proxy(
+      makeProxyRequest(page, { host: "reader.example.org", method: "POST" }),
+    );
+    assert.equal(badMethod.status, 405, `POST ${page}`);
+    assert.equal(badMethod.headers.get("allow"), "GET, HEAD");
+  }
+});

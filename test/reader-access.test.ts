@@ -1,24 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { POST as accessPost } from "../app/api/access/route.js";
 import {
   buildAccessRedirectPath,
   buildCanonicalRedirectUrl,
   buildClearInviteCookieHeader,
   buildInviteCookieHeader,
+  evaluatePreDbAccess,
   isLocalRequest,
   isSameOriginRequest,
   isSecureRequest,
   parseCookieValue,
   READER_INVITE_COOKIE,
   readAccessMode,
+  readerAccessErrorJson,
   readRedirectOrigin,
   requiresReaderInvite,
   sanitizeAccessNext,
 } from "../src/reader/access-policy.js";
 import {
+  createBurstThrottle,
   createUnlockThrottle,
   unlockClientKey,
 } from "../src/reader/access-throttle.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 test("sanitizeAccessNext permits only safe relative landing and /ask paths", () => {
   assert.equal(sanitizeAccessNext(undefined), "/");
@@ -59,8 +64,44 @@ test("buildAccessRedirectPath preserves safe /ask targets and omits redundant ne
 test("readAccessMode and requiresReaderInvite govern local vs deployed hosts and block X-Forwarded-Host spoofing", () => {
   assert.equal(readAccessMode({}), "auto");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "invite" }), "invite");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: "public" }), "public");
+  assert.equal(readAccessMode({ READER_ACCESS_MODE: " PUBLIC " }), "public");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "disabled" }), "disabled");
   assert.equal(readAccessMode({ READER_ACCESS_MODE: "bogus" }), "auto");
+
+  assert.equal(
+    requiresReaderInvite(new Headers({ host: "klarantwort.app" }), "public"),
+    false,
+  );
+  assert.equal(
+    requiresReaderInvite(new Headers({ host: "127.0.0.1:3000" }), "public"),
+    false,
+  );
+  assert.equal(requiresReaderInvite(new Headers(), "public"), false);
+  assert.deepEqual(
+    evaluatePreDbAccess(new Headers({ host: "klarantwort.app" }), "public"),
+    { status: "allowed", inviteId: null },
+  );
+  assert.deepEqual(
+    evaluatePreDbAccess(
+      new Headers({ host: "klarantwort.app" }),
+      "public",
+      "burst",
+    ),
+    { status: "check_global_quota" },
+  );
+  assert.deepEqual(
+    evaluatePreDbAccess(
+      new Headers({ host: "klarantwort.app" }),
+      "public",
+      "question",
+    ),
+    { status: "check_global_quota" },
+  );
+  assert.deepEqual(
+    evaluatePreDbAccess(new Headers({ host: "klarantwort.app" }), "disabled"),
+    { status: "service_paused" },
+  );
 
   assert.equal(
     requiresReaderInvite(new Headers({ host: "127.0.0.1:3000" }), "auto"),
@@ -455,4 +496,197 @@ test("buildCanonicalRedirectUrl redirects other origins, avoids self-loops, and 
     ),
     null,
   );
+});
+
+test("readerAccessErrorJson avoids preview-only wording and numeric limit disclosure", () => {
+  for (const code of ["rate_limited", "service_paused"] as const) {
+    const { body } = readerAccessErrorJson(code);
+    assert.doesNotMatch(body.error.message, /preview|vorschau/i, code);
+    assert.doesNotMatch(body.error.message, /\d/, code);
+  }
+});
+
+test("createBurstThrottle enforces per-client and global caps, handles clock skew, and evicts FIFO", () => {
+  const throttle = createBurstThrottle({ windowMs: 60_000, maxKeys: 3 });
+
+  // Per-client cap blocks client A without inflating global count or blocking client B.
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 10_000,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    true,
+  );
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 10_001,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    true,
+  );
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 10_002,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    false,
+  );
+  // Global count is still 2, so ip-b gets the 3rd global slot.
+  assert.equal(
+    throttle.tryConsume("ip-b", {
+      nowMs: 10_003,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    true,
+  );
+  // Global cap (3) now blocks a fresh client.
+  assert.equal(
+    throttle.tryConsume("ip-c", {
+      nowMs: 10_004,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    false,
+  );
+
+  // Rolling window expiry resets both client and global counters.
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 70_000,
+      maxPerClient: 2,
+      maxGlobal: 3,
+    }),
+    true,
+  );
+
+  // Backward clock jump resets the window cleanly instead of sticking open/closed.
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 5_000,
+      maxPerClient: 1,
+      maxGlobal: 2,
+    }),
+    true,
+  );
+  assert.equal(
+    throttle.tryConsume("ip-a", {
+      nowMs: 5_001,
+      maxPerClient: 1,
+      maxGlobal: 2,
+    }),
+    false,
+  );
+
+  // FIFO eviction drops the oldest key while preserving active throttled keys.
+  const fifo = createBurstThrottle({ windowMs: 60_000, maxKeys: 3 });
+  assert.equal(
+    fifo.tryConsume("oldest", { nowMs: 1_000, maxPerClient: 1, maxGlobal: 10 }),
+    true,
+  );
+  assert.equal(
+    fifo.tryConsume("attacker", {
+      nowMs: 1_001,
+      maxPerClient: 1,
+      maxGlobal: 10,
+    }),
+    true,
+  );
+  assert.equal(
+    fifo.tryConsume("third", { nowMs: 1_002, maxPerClient: 1, maxGlobal: 10 }),
+    true,
+  );
+  assert.equal(
+    fifo.tryConsume("fourth", { nowMs: 1_003, maxPerClient: 1, maxGlobal: 10 }),
+    true,
+  );
+  assert.equal(
+    fifo.tryConsume("attacker", {
+      nowMs: 1_004,
+      maxPerClient: 1,
+      maxGlobal: 10,
+    }),
+    false,
+  );
+});
+
+test("POST /api/access rejects >16 KB JSON and form payloads with 413 and pauses JSON before body parsing", async (t) => {
+  withEnv(t, { DATABASE_URL: undefined, READER_ACCESS_MODE: "public" });
+
+  const jsonDeclared = await accessPost(
+    new Request("http://localhost:3000/api/access", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+        "content-length": "20000",
+      },
+      body: JSON.stringify({ code: "short" }),
+    }),
+  );
+  assert.equal(jsonDeclared.status, 413);
+  assert.deepEqual(await jsonDeclared.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+
+  const jsonStreamed = await accessPost(
+    streamedRequest(
+      "http://localhost:3000/api/access",
+      JSON.stringify({ code: "x".repeat(17_000) }),
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+    ),
+  );
+  assert.equal(jsonStreamed.status, 413);
+
+  const formDeclared = await accessPost(
+    new Request("http://localhost:3000/api/access", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": "20000",
+      },
+      body: "code=short",
+    }),
+  );
+  assert.equal(formDeclared.status, 413);
+
+  const formStreamed = await accessPost(
+    streamedRequest(
+      "http://localhost:3000/api/access",
+      `code=${"x".repeat(17_000)}`,
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+    ),
+  );
+  assert.equal(formStreamed.status, 413);
+
+  // When disabled, JSON POST short-circuits with 503 before reading the body.
+  withEnv(t, { READER_ACCESS_MODE: "disabled" });
+  const pausedJson = await accessPost(
+    streamedRequest(
+      "http://localhost:3000/api/access",
+      JSON.stringify({ code: "x".repeat(20_000) }),
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+    ),
+  );
+  assert.equal(pausedJson.status, 503);
+  const pausedBody = (await pausedJson.json()) as { error: { code: string } };
+  assert.equal(pausedBody.error.code, "service_paused");
 });

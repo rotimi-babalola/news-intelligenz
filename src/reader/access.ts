@@ -8,19 +8,29 @@ import {
   READER_INVITE_COOKIE,
   readAccessMode,
   type HeaderReader,
+  type PreDbAccessResult,
   type ReaderAccessMode,
+  type ReaderQuotaConsume,
 } from "./access-policy";
+import {
+  createBurstThrottle,
+  unlockClientKey,
+  type BurstThrottle,
+} from "./access-throttle";
 
 const DEFAULT_DAILY_LIMIT = 30;
 const DEFAULT_GLOBAL_DAILY_LIMIT = 150;
 const DEFAULT_BURST_LIMIT_PER_MINUTE = 10;
+const PUBLIC_GLOBAL_BURST_MULTIPLIER = 6;
 const MAX_LIMIT = 10_000;
 const BURST_WINDOW_MS = 60_000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ReaderQuotaConsume = "none" | "burst" | "question";
-type ReaderRateLimitScope = "invite_burst" | "invite_daily" | "global_daily";
+const defaultPublicBurstThrottle = createBurstThrottle();
+
+type ReaderRateLimitScope =
+  "invite_burst" | "invite_daily" | "global_daily" | "public_burst";
 
 export type ReaderAccessDecision =
   | { status: "allowed"; inviteId: string | null }
@@ -79,6 +89,43 @@ function burstLimitPerMinute(
     env.READER_BURST_LIMIT_PER_MINUTE,
     DEFAULT_BURST_LIMIT_PER_MINUTE,
   );
+}
+
+type RawQueryRunner = Pick<PrismaClient, "$queryRawUnsafe">;
+
+async function isGlobalDailyCapReached(
+  db: RawQueryRunner,
+  usageTable: string,
+  today: string,
+  globalCap: number,
+): Promise<boolean> {
+  const usageRows = await db.$queryRawUnsafe<{ questions_count: number }[]>(
+    `SELECT questions_count FROM ${usageTable} WHERE day = $1`,
+    today,
+  );
+  return (usageRows[0]?.questions_count ?? 0) >= globalCap;
+}
+
+async function tryConsumeGlobalDailySlot(
+  db: RawQueryRunner,
+  usageTable: string,
+  today: string,
+  now: Date,
+  globalCap: number,
+): Promise<boolean> {
+  const admitted = await db.$queryRawUnsafe<{ questions_count: number }[]>(
+    `INSERT INTO ${usageTable} (day, questions_count, updated_at)
+     VALUES ($1, 1, $2)
+     ON CONFLICT (day) DO UPDATE
+       SET questions_count = ${usageTable}.questions_count + 1,
+           updated_at = EXCLUDED.updated_at
+       WHERE ${usageTable}.questions_count < $3
+     RETURNING questions_count`,
+    today,
+    now,
+    globalCap,
+  );
+  return admitted.length > 0;
 }
 
 export async function issueReaderInvite(
@@ -185,25 +232,70 @@ export async function verifyReaderInviteCode(
   };
 }
 
-export async function authorizeReaderSession(
+async function authorizeWithPreDb(
   prisma: PrismaClient,
   headers: HeaderReader,
+  pre: PreDbAccessResult,
   {
-    consume = "none",
-    countBurst = true,
-    mode = readAccessMode(),
-    now = new Date(),
-    env = process.env,
+    consume,
+    countBurst,
+    now,
+    env,
+    publicBurstThrottle,
   }: {
-    consume?: ReaderQuotaConsume;
-    countBurst?: boolean;
-    mode?: ReaderAccessMode;
-    now?: Date;
-    env?: Record<string, string | undefined>;
-  } = {},
+    consume: ReaderQuotaConsume;
+    countBurst: boolean;
+    now: Date;
+    env: Record<string, string | undefined>;
+    publicBurstThrottle: BurstThrottle;
+  },
 ): Promise<ReaderAccessDecision> {
-  const pre = evaluatePreDbAccess(headers, mode);
-  if (pre.status !== "verify_cookie") return pre;
+  if (
+    pre.status === "service_paused" ||
+    pre.status === "unauthorized" ||
+    pre.status === "allowed"
+  ) {
+    return pre;
+  }
+
+  const usageTable = qualifiedTable("reader_usage_days");
+  const today = utcDayString(now);
+  const globalCap = globalDailyLimit(env);
+
+  if (pre.status === "check_global_quota") {
+    if (consume === "burst") {
+      const capped = await isGlobalDailyCapReached(
+        prisma,
+        usageTable,
+        today,
+        globalCap,
+      );
+      if (capped) return { status: "rate_limited", scope: "global_daily" };
+
+      const burstCap = burstLimitPerMinute(env);
+      const burstAllowed = publicBurstThrottle.tryConsume(
+        unlockClientKey(headers),
+        {
+          nowMs: now.getTime(),
+          maxPerClient: burstCap,
+          maxGlobal: burstCap * PUBLIC_GLOBAL_BURST_MULTIPLIER,
+        },
+      );
+      return burstAllowed
+        ? { status: "allowed", inviteId: null }
+        : { status: "rate_limited", scope: "public_burst" };
+    }
+    const admitted = await tryConsumeGlobalDailySlot(
+      prisma,
+      usageTable,
+      today,
+      now,
+      globalCap,
+    );
+    return admitted
+      ? { status: "allowed", inviteId: null }
+      : { status: "rate_limited", scope: "global_daily" };
+  }
 
   const invitesTable = qualifiedTable("reader_invites");
   const verifier = hashInviteToken(pre.token);
@@ -223,12 +315,9 @@ export async function authorizeReaderSession(
       : { status: "unauthorized" };
   }
 
-  const usageTable = qualifiedTable("reader_usage_days");
-  const today = utcDayString(now);
   const cutoff = new Date(now.getTime() - BURST_WINDOW_MS);
   const burstCap = burstLimitPerMinute(env);
   const fallbackDailyCap = defaultDailyLimit(env);
-  const globalCap = globalDailyLimit(env);
 
   // Lock reader_invites first, then reader_usage_days so concurrent requests
   // always acquire row locks in one order and refuse before writing when capped.
@@ -270,11 +359,7 @@ export async function authorizeReaderSession(
     if (consume === "burst") {
       // Refuses embedding calls on /api/select and follow-up selection once
       // daily caps are exhausted without consuming a question slot yet.
-      const usageRows = await tx.$queryRawUnsafe<{ questions_count: number }[]>(
-        `SELECT questions_count FROM ${usageTable} WHERE day = $1`,
-        today,
-      );
-      if ((usageRows[0]?.questions_count ?? 0) >= globalCap) {
+      if (await isGlobalDailyCapReached(tx, usageTable, today, globalCap)) {
         return { status: "rate_limited", scope: "global_daily" };
       }
 
@@ -296,21 +381,14 @@ export async function authorizeReaderSession(
       return { status: "allowed", inviteId: invite.id };
     }
 
-    const admittedGlobal = await tx.$queryRawUnsafe<
-      { questions_count: number }[]
-    >(
-      `INSERT INTO ${usageTable} (day, questions_count, updated_at)
-       VALUES ($1, 1, $2)
-       ON CONFLICT (day) DO UPDATE
-         SET questions_count = ${usageTable}.questions_count + 1,
-             updated_at = EXCLUDED.updated_at
-         WHERE ${usageTable}.questions_count < $3
-       RETURNING questions_count`,
+    const admittedGlobal = await tryConsumeGlobalDailySlot(
+      tx,
+      usageTable,
       today,
       now,
       globalCap,
     );
-    if (admittedGlobal.length === 0) {
+    if (!admittedGlobal) {
       return { status: "rate_limited", scope: "global_daily" };
     }
 
@@ -333,24 +411,104 @@ export async function authorizeReaderSession(
   });
 }
 
-// Server-page helper that short-circuits on localhost or invalid cookies without
-// opening a pool and validates active invite sessions and optional quota in DB.
+export async function authorizeReaderSession(
+  prisma: PrismaClient,
+  headers: HeaderReader,
+  {
+    consume = "none",
+    countBurst = true,
+    mode = readAccessMode(),
+    now = new Date(),
+    env = process.env,
+    publicBurstThrottle = defaultPublicBurstThrottle,
+  }: {
+    consume?: ReaderQuotaConsume;
+    countBurst?: boolean;
+    mode?: ReaderAccessMode;
+    now?: Date;
+    env?: Record<string, string | undefined>;
+    publicBurstThrottle?: BurstThrottle;
+  } = {},
+): Promise<ReaderAccessDecision> {
+  const pre = evaluatePreDbAccess(headers, mode, consume);
+  return authorizeWithPreDb(prisma, headers, pre, {
+    consume,
+    countBurst,
+    now,
+    env,
+    publicBurstThrottle,
+  });
+}
+
+async function lookupActiveInviteId(
+  headers: HeaderReader,
+  prisma?: PrismaClient,
+): Promise<string | null> {
+  const token = parseCookieValue(headers.get("cookie"), READER_INVITE_COOKIE);
+  if (!isValidInviteTokenFormat(token)) return null;
+  const client = prisma ?? database();
+  try {
+    const verified = await verifyReaderInviteCode(client, token);
+    return verified.valid ? verified.id : null;
+  } catch {
+    return null;
+  } finally {
+    if (!prisma) await client.$disconnect();
+  }
+}
+
+type ReaderPageAccessResult = ReaderAccessDecision & {
+  prisma?: ReturnType<typeof database>;
+};
+
+// Server-page helper that short-circuits on localhost, public non-spending
+// reads, or invalid cookies without opening a pool and validates active invite
+// sessions and optional quota in DB. When retainClient is true and access is
+// allowed, the caller takes ownership of disconnecting `result.prisma`.
 export async function checkReaderPageAccess(
   headers: HeaderReader,
-  options: { consume?: ReaderQuotaConsume; prisma?: PrismaClient } = {},
-): Promise<ReaderAccessDecision> {
+  options: {
+    consume?: ReaderQuotaConsume;
+    detectActiveSession?: boolean;
+    retainClient?: boolean;
+    prisma?: PrismaClient;
+  } = {},
+): Promise<ReaderPageAccessResult> {
   const mode = readAccessMode();
-  const pre = evaluatePreDbAccess(headers, mode);
-  if (pre.status !== "verify_cookie") return pre;
+  const consume = options.consume ?? "none";
+  const pre = evaluatePreDbAccess(headers, mode, consume);
 
-  const prisma = options.prisma ?? database();
+  if (pre.status === "service_paused" || pre.status === "unauthorized") {
+    return pre;
+  }
+  if (pre.status === "allowed") {
+    if (options.detectActiveSession && mode === "public") {
+      return {
+        status: "allowed",
+        inviteId: await lookupActiveInviteId(headers, options.prisma),
+      };
+    }
+    return pre;
+  }
+
+  const ownsClient = !options.prisma;
+  const client = options.prisma ?? database();
+  let handedOff = false;
   try {
-    return await authorizeReaderSession(prisma, headers, {
-      mode,
-      consume: options.consume ?? "none",
+    const decision = await authorizeWithPreDb(client, headers, pre, {
+      consume,
+      countBurst: true,
+      now: new Date(),
+      env: process.env,
+      publicBurstThrottle: defaultPublicBurstThrottle,
     });
+    if (decision.status === "allowed" && options.retainClient && ownsClient) {
+      handedOff = true;
+      return { ...decision, prisma: client };
+    }
+    return decision;
   } finally {
-    if (!options.prisma) await prisma.$disconnect();
+    if (ownsClient && !handedOff) await client.$disconnect();
   }
 }
 
@@ -359,15 +517,5 @@ export async function checkReaderPageAccess(
 export async function hasActiveReaderSession(
   headers: HeaderReader,
 ): Promise<boolean> {
-  const token = parseCookieValue(headers.get("cookie"), READER_INVITE_COOKIE);
-  if (!isValidInviteTokenFormat(token)) return false;
-  const prisma = database();
-  try {
-    const verified = await verifyReaderInviteCode(prisma, token);
-    return verified.valid;
-  } catch {
-    return false;
-  } finally {
-    await prisma.$disconnect();
-  }
+  return (await lookupActiveInviteId(headers)) !== null;
 }

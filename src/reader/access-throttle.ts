@@ -31,7 +31,82 @@ function isWindowExpired(
   nowMs: number,
   windowMs: number,
 ): boolean {
-  return nowMs - window.windowStartMs >= windowMs;
+  return (
+    nowMs < window.windowStartMs || nowMs - window.windowStartMs >= windowMs
+  );
+}
+
+function evictExpiredOrOldest(
+  windows: Map<string, CounterWindow>,
+  nowMs: number,
+  windowMs: number,
+  maxKeys: number,
+): void {
+  if (windows.size < maxKeys) return;
+  for (const [key, entry] of windows) {
+    if (isWindowExpired(entry, nowMs, windowMs)) windows.delete(key);
+  }
+  // Evict only the oldest entry (FIFO) so an attacker flooding distinct keys
+  // cannot wipe all active per-client rate limits at once.
+  while (windows.size >= maxKeys) {
+    const oldest = windows.keys().next().value;
+    if (oldest === undefined) break;
+    windows.delete(oldest);
+  }
+}
+
+export type BurstThrottle = {
+  tryConsume(
+    clientKey: string,
+    options: { nowMs?: number; maxPerClient: number; maxGlobal: number },
+  ): boolean;
+};
+
+export function createBurstThrottle(
+  limits: { windowMs?: number; maxKeys?: number } = {},
+): BurstThrottle {
+  const windowMs = limits.windowMs ?? THROTTLE_WINDOW_MS;
+  const maxKeys = limits.maxKeys ?? MAX_THROTTLE_KEYS;
+
+  const clientWindows = new Map<string, CounterWindow>();
+  let globalWindow: CounterWindow = { windowStartMs: 0, count: 0 };
+
+  return {
+    tryConsume(
+      clientKey: string,
+      {
+        nowMs = Date.now(),
+        maxPerClient,
+        maxGlobal,
+      }: { nowMs?: number; maxPerClient: number; maxGlobal: number },
+    ): boolean {
+      const existing = clientWindows.get(clientKey);
+      const clientActive =
+        existing !== undefined && !isWindowExpired(existing, nowMs, windowMs);
+      if (existing !== undefined && !clientActive) {
+        clientWindows.delete(clientKey);
+      }
+      if (clientActive && existing.count >= maxPerClient) return false;
+
+      const globalActive = !isWindowExpired(globalWindow, nowMs, windowMs);
+      if (globalActive && globalWindow.count >= maxGlobal) return false;
+
+      if (clientActive) {
+        existing.count += 1;
+      } else {
+        evictExpiredOrOldest(clientWindows, nowMs, windowMs, maxKeys);
+        clientWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
+      }
+
+      if (globalActive) {
+        globalWindow.count += 1;
+      } else {
+        globalWindow = { windowStartMs: nowMs, count: 1 };
+      }
+
+      return true;
+    },
+  };
 }
 
 export function createUnlockThrottle(
@@ -46,17 +121,7 @@ export function createUnlockThrottle(
   let globalDbMissWindow: CounterWindow = { windowStartMs: 0, count: 0 };
 
   function evictIfNeeded(nowMs: number) {
-    if (clientWindows.size < maxKeys) return;
-    for (const [key, entry] of clientWindows) {
-      if (isWindowExpired(entry, nowMs, windowMs)) clientWindows.delete(key);
-    }
-    // Evict only the oldest entry (FIFO) so an attacker flooding distinct keys
-    // cannot wipe all active per-client rate limits at once.
-    while (clientWindows.size >= maxKeys) {
-      const oldest = clientWindows.keys().next().value;
-      if (oldest === undefined) break;
-      clientWindows.delete(oldest);
-    }
+    evictExpiredOrOldest(clientWindows, nowMs, windowMs, maxKeys);
   }
 
   return {

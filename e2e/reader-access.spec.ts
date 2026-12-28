@@ -1,5 +1,31 @@
+import http from "node:http";
 import { expect, test } from "@playwright/test";
 import { startInviteServer, type InviteE2eServer } from "./invite-server";
+
+function getStatusWithHost(
+  baseUrl: string,
+  path: string,
+  host: string,
+): Promise<number> {
+  const url = new URL(path, baseUrl);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: url.hostname,
+        port: url.port,
+        path: `${url.pathname}${url.search}`,
+        method: "GET",
+        headers: { Host: host },
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
 
 test.describe.serial("private invite /access unlock flow", () => {
   let server: InviteE2eServer;
@@ -215,7 +241,7 @@ test.describe.serial("private invite /access unlock flow", () => {
       page.getByRole("heading", { level: 1, name: "Grid charges" }),
     ).toBeVisible();
     await expect(page.locator('#ask-notice[role="status"]')).toContainText(
-      "This preview has reached its question limit for now.",
+      "The question limit has been reached for now.",
     );
 
     // Submitting on / also refuses before any embedding call and shows calm EN/DE status copy.
@@ -224,19 +250,176 @@ test.describe.serial("private invite /access unlock flow", () => {
     await page.getByLabel("Your question").fill("Electricity grid charges?");
     await page.getByRole("button", { name: "Ask" }).click();
     await expect(
-      page.getByText("You have reached the preview question limit for now."),
+      page.getByText("The question limit has been reached for now."),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "DE", exact: true }).click();
     await expect(
-      page.getByText(
-        "Das Fragenlimit für diese Vorschau ist vorerst erreicht.",
-      ),
+      page.getByText("Das Fragenlimit ist vorerst erreicht."),
     ).toBeVisible();
   });
 });
 
-test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /source routes stay HTTP 200", async ({
+test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
+  let server: InviteE2eServer;
+
+  test.beforeAll(async () => {
+    server = await startInviteServer({
+      READER_ACCESS_MODE: "public",
+      READER_GLOBAL_DAILY_LIMIT: "1",
+    });
+  });
+
+  test.afterAll(async () => {
+    await server?.stop();
+  });
+
+  test("anonymous readers load / directly without Sign out, while /access and /source/* stay 200 and operator routes stay 403 off loopback", async ({
+    page,
+  }) => {
+    await page.goto(`${server.baseUrl}/`);
+    await expect(page).toHaveURL(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await expect(page.getByLabel("Your question")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
+
+    const accessRes = await page.request.get(`${server.baseUrl}/access`, {
+      maxRedirects: 0,
+    });
+    expect(accessRes.status()).toBe(200);
+
+    for (const sourcePath of [
+      "/source/step/701888",
+      "/source/proceeding/339848",
+      "/source/document/291709",
+    ]) {
+      const response = await page.request.get(
+        `${server.baseUrl}${sourcePath}`,
+        { maxRedirects: 0 },
+      );
+      expect(response.status()).toBe(200);
+    }
+
+    for (const opPath of [
+      "/admin",
+      "/api/collect",
+      "/ask/fixtures/supported",
+    ]) {
+      expect(
+        await getStatusWithHost(server.baseUrl, opPath, "klarantwort.app"),
+      ).toBe(403);
+    }
+  });
+
+  test("active invite session shows Sign out on / in public mode and signing out keeps / open", async ({
+    page,
+  }) => {
+    const invite = await server.issueInvite("Public-mode invite tester");
+
+    await page.goto(`${server.baseUrl}/access`);
+    await page.getByLabel("Invite code", { exact: true }).fill(invite.token);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(`${server.baseUrl}/access`);
+
+    await page.goto(`${server.baseUrl}/`);
+    await expect(page).toHaveURL(`${server.baseUrl}/`);
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
+  });
+
+  test("oversized payloads return 413 before touching the daily cap, and ReaderUsageDay enforces the cap without leaking counts", async ({
+    page,
+  }) => {
+    const oversized = JSON.stringify({ question: "x".repeat(17_000) });
+    for (const apiPath of [
+      "/api/access",
+      "/api/select",
+      "/api/ask",
+      "/api/ask/follow-up",
+    ]) {
+      const response = await page.request.post(`${server.baseUrl}${apiPath}`, {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+        },
+        data: oversized,
+      });
+      expect(response.status()).toBe(413);
+      const body = (await response.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("invalid_request");
+    }
+
+    // First valid /ask still succeeds because 413 rejections did not consume the slot.
+    await page.goto(`${server.baseUrl}/ask?q=Housing+costs&l=en`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Housing costs" }),
+    ).toBeVisible();
+    await expect(page.locator('#ask-notice[role="status"]')).toBeHidden();
+
+    // Second /ask hits the exhausted global daily cap with calm localized copy
+    // and zero disclosure of limits or counts.
+    await page.goto(`${server.baseUrl}/ask?q=Grid+charges&l=en`);
+    const askNotice = page.locator('#ask-notice[role="status"]');
+    await expect(askNotice).toContainText(
+      "The question limit has been reached for now.",
+    );
+    const askNoticeText = (await askNotice.textContent()) ?? "";
+    expect(askNoticeText).not.toMatch(/preview|vorschau|\d/i);
+
+    // Landing submission also hits 429 and renders calm EN/DE status copy.
+    await page.goto(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await page.getByLabel("Your question").fill("Electricity grid charges?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    const landingStatus = page.getByText(
+      "The question limit has been reached for now.",
+    );
+    await expect(landingStatus).toBeVisible();
+
+    await page.getByRole("button", { name: "DE", exact: true }).click();
+    await expect(
+      page.getByText("Das Fragenlimit ist vorerst erreicht."),
+    ).toBeVisible();
+
+    // Direct API POSTs return 429 rate_limited without disclosing global limits or counts.
+    for (const [apiPath, payload] of [
+      ["/api/select", { question: "Housing costs?" }],
+      ["/api/ask", { question: "Housing costs?" }],
+      [
+        "/api/ask/follow-up",
+        {
+          question: "When?",
+          language: "en",
+          proceedingApiIds: ["339848"],
+        },
+      ],
+    ] as const) {
+      const response = await page.request.post(`${server.baseUrl}${apiPath}`, {
+        headers: {
+          origin: server.baseUrl,
+          "content-type": "application/json",
+        },
+        data: payload,
+      });
+      expect(response.status()).toBe(429);
+      const bodyText = await response.text();
+      const body = JSON.parse(bodyText) as { error: { code: string } };
+      expect(body.error.code).toBe("rate_limited");
+      expect(bodyText).not.toMatch(/preview|vorschau|\d/i);
+      for (const [name, value] of Object.entries(response.headers())) {
+        expect(`${name}: ${value}`).not.toMatch(
+          /limit|remaining|quota|usage|questions.?count/i,
+        );
+      }
+    }
+  });
+});
+
+test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /access and /source routes stay HTTP 200", async ({
   page,
 }) => {
   const pausedServer = await startInviteServer({
@@ -246,18 +429,21 @@ test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /source routes 
     await page.goto(`${pausedServer.baseUrl}/`);
     await page.getByRole("button", { name: "Understood" }).click();
     await expect(
-      page.getByText("Klarantwort is temporarily paused for this preview."),
+      page.getByText("Klarantwort is temporarily paused."),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Ask" })).toBeDisabled();
 
     await page.goto(`${pausedServer.baseUrl}/ask?q=Housing+costs&l=en`);
     await expect(page.locator('#ask-notice[role="status"]')).toContainText(
-      "Klarantwort is temporarily paused for this preview.",
+      "Klarantwort is temporarily paused.",
     );
 
-    await page.goto(`${pausedServer.baseUrl}/access`);
+    const accessPageResponse = await page.goto(
+      `${pausedServer.baseUrl}/access`,
+    );
+    expect(accessPageResponse?.status()).toBe(200);
     await expect(page.locator('#access-error[role="status"]')).toContainText(
-      "Klarantwort is temporarily paused for this preview.",
+      "Klarantwort is temporarily paused.",
     );
     await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
 
@@ -273,17 +459,32 @@ test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /source routes 
     );
     expect(accessApiResponse.status()).toBe(503);
 
-    const apiResponse = await page.request.post(
-      `${pausedServer.baseUrl}/api/select`,
-      {
-        headers: {
-          origin: pausedServer.baseUrl,
-          "content-type": "application/json",
+    for (const [apiPath, payload] of [
+      ["/api/select", { question: "Housing costs?" }],
+      ["/api/ask", { question: "Housing costs?" }],
+      [
+        "/api/ask/follow-up",
+        {
+          question: "When?",
+          language: "en",
+          proceedingApiIds: ["339848"],
         },
-        data: { question: "Housing costs?" },
-      },
-    );
-    expect(apiResponse.status()).toBe(503);
+      ],
+    ] as const) {
+      const apiResponse = await page.request.post(
+        `${pausedServer.baseUrl}${apiPath}`,
+        {
+          headers: {
+            origin: pausedServer.baseUrl,
+            "content-type": "application/json",
+          },
+          data: payload,
+        },
+      );
+      expect(apiResponse.status()).toBe(503);
+      const body = (await apiResponse.json()) as { error: { code: string } };
+      expect(body.error.code).toBe("service_paused");
+    }
 
     const sourceResponse = await page.request.get(
       `${pausedServer.baseUrl}/source/step/701888`,

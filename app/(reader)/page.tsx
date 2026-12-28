@@ -13,7 +13,9 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const access = await checkReaderPageAccess(await headers());
+  const access = await checkReaderPageAccess(await headers(), {
+    detectActiveSession: true,
+  });
   if (access.status === "unauthorized") redirect("/access");
   if (access.status === "service_paused") {
     return <Landing paused />;

@@ -15,8 +15,8 @@ import {
   PROCEEDING_API_ID_PATTERN,
 } from "../../../../src/reader/selection";
 import {
-  preflightReaderApiRequest,
   readerAccessRefusalResponse,
+  readPreflightedReaderJson,
 } from "../../reader-access-response";
 
 const bodySchema = z.object({
@@ -38,10 +38,9 @@ function failure(code: FollowUpApiErrorCode, message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const preflight = preflightReaderApiRequest(request);
-  if (preflight) return preflight;
-
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const body = await readPreflightedReaderJson(request);
+  if (!body.ok) return body.response;
+  const parsed = bodySchema.safeParse(body.data);
   if (!parsed.success) {
     return failure(
       "invalid_request",

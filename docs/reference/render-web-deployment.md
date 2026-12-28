@@ -61,19 +61,38 @@ for full defaults and descriptions.
 - `EXPLAIN_MODEL`, `EXPLAIN_BASE_URL`, `EXPLAIN_API_KEY`, and optional
   `EXPLAIN_FAST_MODEL`.
 
-### Private preview access and usage limits
+### Reader access and usage limits
 
-| Variable                        | Recommended Render value | Purpose                                                                 |
-| ------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `READER_ACCESS_MODE`            | `invite`                 | Enforces invite sessions everywhere (`auto` locally, `disabled` pauses) |
-| `READER_DEFAULT_DAILY_LIMIT`    | `30`                     | Default UTC-day question cap per invite                                 |
-| `READER_GLOBAL_DAILY_LIMIT`     | `150`                    | Cross-instance UTC-day question cap across all invites                  |
-| `READER_BURST_LIMIT_PER_MINUTE` | `10`                     | Rolling 60-second request cap per invite on reader API routes           |
-| `READER_PUBLIC_ORIGIN`          | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy   |
+| Variable                        | Recommended Render value | Purpose                                                                                                                                       |
+| ------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `READER_ACCESS_MODE`            | `invite` or `public`     | Controls access: `auto` (default), `invite` (cookie everywhere), `public` (no invite), or `disabled`                                          |
+| `READER_DEFAULT_DAILY_LIMIT`    | `30`                     | Default UTC-day question cap per invite (`invite` / off-loopback `auto` modes)                                                                |
+| `READER_GLOBAL_DAILY_LIMIT`     | `150`                    | Internal cross-instance UTC-day question cap across all readers in `invite` and `public` modes                                                |
+| `READER_BURST_LIMIT_PER_MINUTE` | `10`                     | Rolling 60-second burst cap: per invite in `invite`/`auto` modes, and per client (with a global ceiling) on selection bursts in `public` mode |
+| `READER_PUBLIC_ORIGIN`          | _(optional)_             | Canonical `https://...` origin for `/access` redirects behind a proxy                                                                         |
+
+`READER_GLOBAL_DAILY_LIMIT` and `ReaderUsageDay.questionsCount` are strictly
+internal operational limits and are never exposed in UI copy, HTML, JSON
+payloads, or HTTP headers.
 
 `HOST` defaults to `127.0.0.1` for local `pnpm start` so loopback security is
 unchanged locally; `Dockerfile.web` binds `0.0.0.0` on Render's `PORT`
 directly.
+
+### Pre-launch checklist for `READER_ACCESS_MODE=public`
+
+Before switching a deployed instance to `READER_ACCESS_MODE=public`:
+
+- **Set hard monthly spend limits directly at the providers:** configure hard
+  monthly billing/usage caps in **both** the embedding provider dashboard and
+  the explainer model provider dashboard as an external circuit breaker.
+- Confirm `READER_GLOBAL_DAILY_LIMIT` is set to your intended daily ceiling.
+- Verify public-mode smoke checks after deploy: `/access` returns `200`, cited
+  `/source/*` pages return `200` with zero model spend, `/` loads without
+  redirecting to `/access`, and operator routes (`/admin`, `/api/collect`)
+  return `403`.
+- Confirm all public reader POST routes reject payloads over 16 KB (`413`).
+- Keep `READER_ACCESS_MODE=disabled` ready as an instant kill switch.
 
 ## Managing friend invites
 
@@ -107,7 +126,7 @@ All reader routes (`/`, `/ask`, `/api/select`, `/api/ask`, `/api/ask/follow-up`)
 immediately return the paused state (`503` on API routes, calm localized notice
 on pages), while `/access` keeps returning HTTP `200` for health checks and
 cited `/source/*` pages remain readable. Change `READER_ACCESS_MODE` back to
-`invite` to resume.
+`invite` or `public` to resume.
 
 ## Redirecting to a new host
 

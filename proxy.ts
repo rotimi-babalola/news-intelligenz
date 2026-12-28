@@ -47,8 +47,10 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 // - Cited source views are read-only public reader routes (zero model spend).
 // - /access and /api/access allow invited readers to unlock or end a session.
 // - Model-spending reader routes require an active invite session outside
-//   localhost (or whenever READER_ACCESS_MODE=invite); authoritative DB checks
-//   run inside the route/page handlers.
+//   localhost (or whenever READER_ACCESS_MODE=invite), are open to readers in
+//   READER_ACCESS_MODE=public (capped by ReaderUsageDay inside handlers), and
+//   pause with 503 / localized notice under READER_ACCESS_MODE=disabled;
+//   authoritative DB checks run inside the route/page handlers.
 // - Operator/admin routes and dev fixtures stay strictly local/private even
 //   when a valid reader invite cookie is present.
 export function classifyRoute(pathname: string, method: string): RouteAccess {

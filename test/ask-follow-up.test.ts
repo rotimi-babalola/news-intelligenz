@@ -15,6 +15,7 @@ import {
   askAbstainHref,
   decideFollowUp,
 } from "../src/reader/follow-up.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 const unusedClient = {} as PrismaClient;
 
@@ -411,4 +412,64 @@ test("areAskFollowUpsEnabled defaults off and enables only for explicit truthy v
 test("askAbstainHref points to home when follow-ups are disabled and #follow-up when enabled", () => {
   assert.equal(askAbstainHref(false), "/");
   assert.equal(askAbstainHref(true), "#follow-up");
+});
+
+test("follow-up route rejects payloads over 16 KB with 413 before database work", async (t) => {
+  withEnv(t, { DATABASE_URL: undefined });
+
+  const declaredLarge = await POST(
+    new Request("http://localhost:3000/api/ask/follow-up", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+        "content-length": "20000",
+      },
+      body: JSON.stringify({
+        question: "When?",
+        language: "en",
+        proceedingApiIds: ["339848"],
+      }),
+    }),
+  );
+  assert.equal(declaredLarge.status, 413);
+  assert.deepEqual(await declaredLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+
+  const streamedLarge = await POST(
+    streamedRequest(
+      "http://localhost:3000/api/ask/follow-up",
+      JSON.stringify({
+        question: "x".repeat(17_000),
+        language: "en",
+        proceedingApiIds: ["339848"],
+      }),
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+    ),
+  );
+  assert.equal(streamedLarge.status, 413);
+  assert.deepEqual(await streamedLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+});
+
+test("follow-up route returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
+  withEnv(t, { READER_ACCESS_MODE: "disabled", DATABASE_URL: undefined });
+
+  const response = await POST(
+    followUpRequest("http://localhost:3000", {
+      question: "x".repeat(20_000),
+      language: "en",
+      proceedingApiIds: ["339848"],
+    }),
+  );
+  assert.equal(response.status, 503);
+  const body = (await response.json()) as { error: { code: string } };
+  assert.equal(body.error.code, "service_paused");
 });

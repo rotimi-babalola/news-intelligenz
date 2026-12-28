@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { POST } from "../app/api/select/route.js";
+import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 const request = (
   origin: string,
@@ -72,4 +73,49 @@ test("select returns a typed search failure when the database is unconfigured", 
   );
   assert.equal(response.status, 500);
   assert.equal(await code(response), "search_failed");
+});
+
+test("select rejects payloads over 16 KB with 413 before database work", async (t) => {
+  withEnv(t, { DATABASE_URL: undefined });
+
+  const declaredLarge = await POST(
+    new Request("http://localhost:3000/api/select", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+        "content-length": "20000",
+      },
+      body: JSON.stringify({ question: "Housing?" }),
+    }),
+  );
+  assert.equal(declaredLarge.status, 413);
+  assert.deepEqual(await declaredLarge.json(), {
+    error: { code: "invalid_request", message: "Request body is too large." },
+  });
+
+  const streamedLarge = await POST(
+    streamedRequest(
+      "http://localhost:3000/api/select",
+      JSON.stringify({ question: "x".repeat(17_000) }),
+      {
+        host: "localhost:3000",
+        origin: "http://localhost:3000",
+        "content-type": "application/json",
+      },
+    ),
+  );
+  assert.equal(streamedLarge.status, 413);
+  assert.equal(await code(streamedLarge), "invalid_request");
+});
+
+test("select returns 503 service_paused before body parsing or DB work when disabled", async (t) => {
+  withEnv(t, { READER_ACCESS_MODE: "disabled", DATABASE_URL: undefined });
+
+  const response = await POST(
+    request("http://localhost:3000", { question: "x".repeat(20_000) }),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(await code(response), "service_paused");
 });
