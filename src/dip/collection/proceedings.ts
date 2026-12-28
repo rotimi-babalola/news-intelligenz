@@ -1,5 +1,4 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   countProceedingsByTerm,
   findProceedingsWithLatestVersion,
@@ -7,12 +6,9 @@ import {
   upsertDipCandidates,
 } from "../db/index";
 import { enqueueJobsBatch } from "../jobs/queue";
-import {
-  DIP_API_BASE_URL,
-  PAGE_WRITE_BATCH_SIZE,
-  VORGANG_ENDPOINT,
-} from "../constants";
-import { TerminalPageError, collectDipPages } from "./pages";
+import { PAGE_WRITE_BATCH_SIZE, VORGANG_ENDPOINT } from "../constants";
+import { fetchDipPage } from "./http";
+import { collectDipPages } from "./pages";
 import type {
   CollectVorgangOptions,
   CollectVorgangResult,
@@ -202,44 +198,5 @@ export async function collectVorgang(
 // Live page fetcher for operational use (tests inject fakes). Sends explicit
 // timezone offsets; callers pass real Date objects, never bare local times.
 export function liveVorgangFetcher(apiKey: string): FetchVorgangPage {
-  return async ({
-    wahlperiode,
-    aktualisiertStart,
-    aktualisiertEnd,
-    cursor,
-  }) => {
-    // The API names its filters f.wahlperiode etc.; URLSearchParams encodes
-    // the dots literally, which the endpoint accepts.
-    const query = new URLSearchParams({ format: "json" });
-    query.set("f.wahlperiode", String(wahlperiode));
-    if (aktualisiertStart) query.set("f.aktualisiert.start", aktualisiertStart);
-    if (aktualisiertEnd) query.set("f.aktualisiert.end", aktualisiertEnd);
-    if (cursor) query.set("cursor", cursor);
-    const response = await fetch(`${DIP_API_BASE_URL}/vorgang?${query}`, {
-      headers: { Authorization: `ApiKey ${apiKey}` },
-    });
-    if (response.status === 429)
-      throw new RateLimitedError(
-        "DIP /vorgang responded 429",
-        parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-      );
-    if (!response.ok) {
-      const message = `DIP /vorgang responded ${response.status}`;
-      if (response.status >= 400 && response.status < 500)
-        throw new TerminalPageError(message);
-      throw new Error(message);
-    }
-    const body = (await response.json()) as {
-      documents?: unknown[];
-      cursor?: string;
-      numFound?: number;
-    };
-    if (!Array.isArray(body.documents) || typeof body.cursor !== "string")
-      throw new Error("DIP /vorgang returned an unexpected payload");
-    return {
-      documents: body.documents,
-      cursor: body.cursor,
-      numFound: body.numFound ?? 0,
-    };
-  };
+  return (params) => fetchDipPage(apiKey, VORGANG_ENDPOINT, params);
 }

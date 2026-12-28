@@ -265,7 +265,8 @@ test("embedTexts batches OpenAI, Voyage and Ollama inputs and reorders by index"
       (error: unknown) =>
         error instanceof EmbeddingRequestError &&
         error.status === 400 &&
-        error.message === "Embedding provider failed: HTTP 400 (bad input)",
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 400 (bad input)",
     );
   } finally {
     process.env = previous;
@@ -300,7 +301,7 @@ test("embedding provider surfaces redacted provider error details and skips HTML
         error instanceof EmbeddingRequestError &&
         error.status === 401 &&
         error.message ===
-          "Embedding provider failed: HTTP 401 (expired_secret_key: Your API key has expired. Create a new API key to continue.)",
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 401 (expired_secret_key: Your API key has expired. Create a new API key to continue.)",
     );
 
     const echoedKey = createEmbeddingProvider({
@@ -335,7 +336,23 @@ test("embedding provider surfaces redacted provider error details and skips HTML
         error instanceof EmbeddingRequestError &&
         error.status === 403 &&
         error.message ===
-          "Embedding provider failed: HTTP 403 (Invalid API key)",
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 403 (Invalid API key)",
+    );
+
+    const voyageEchoedKey = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          { detail: "Rejected key pa-abcdef1234567890abcd" },
+          { status: 401 },
+        ),
+    });
+    await assert.rejects(
+      voyageEchoedKey.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        !error.message.includes("pa-abcdef1234567890abcd") &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 401 (Rejected key <redacted>)",
     );
 
     const ollamaError = createEmbeddingProvider({
@@ -351,7 +368,7 @@ test("embedding provider surfaces redacted provider error details and skips HTML
         error instanceof EmbeddingRequestError &&
         error.status === 404 &&
         error.message ===
-          "Embedding provider failed: HTTP 404 (model 'qwen3-embedding:0.6b' not found)",
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 404 (model 'qwen3-embedding:0.6b' not found)",
     );
 
     const rateLimitWithBody = createEmbeddingProvider({
@@ -372,7 +389,7 @@ test("embedding provider surfaces redacted provider error details and skips HTML
         error instanceof RateLimitedError &&
         error.retryAfterMs === 3000 &&
         error.message ===
-          "Embedding provider failed: HTTP 429 (rate_limit_exceeded: Rate limit reached for requests)",
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 429 (rate_limit_exceeded: Rate limit reached for requests)",
     );
 
     const htmlGatewayError = createEmbeddingProvider({
@@ -390,7 +407,8 @@ test("embedding provider surfaces redacted provider error details and skips HTML
       (error: unknown) =>
         error instanceof EmbeddingRequestError &&
         error.status === 502 &&
-        error.message === "Embedding provider failed: HTTP 502",
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] failed: HTTP 502",
     );
 
     const hugeError = createEmbeddingProvider({
@@ -402,7 +420,94 @@ test("embedding provider surfaces redacted provider error details and skips HTML
       (error: unknown) =>
         error instanceof EmbeddingRequestError &&
         error.message.endsWith("…)") &&
-        error.message.length < 250,
+        error.message.length < 350,
+    );
+
+    const queryError = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json(
+          { error: { code: "model_not_found", message: "No such model" } },
+          { status: 404 },
+        ),
+    });
+    await assert.rejects(
+      queryError.embedText("Hallo", "query"),
+      (error: unknown) =>
+        error instanceof EmbeddingRequestError &&
+        error.message ===
+          "Embedding provider [query model=text-embedding-3-small host=example.com] failed: HTTP 404 (model_not_found: No such model)",
+    );
+
+    const timeoutProvider = createEmbeddingProvider({
+      fetch: async () => {
+        throw new DOMException("aborted", "TimeoutError");
+      },
+    });
+    await assert.rejects(
+      timeoutProvider.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] request failed: timed out after 120000ms" &&
+        error.cause instanceof DOMException &&
+        error.cause.name === "TimeoutError",
+    );
+
+    const nonJsonProvider = createEmbeddingProvider({
+      fetch: async () =>
+        new Response("not-json", {
+          status: 200,
+          headers: { "Content-Type": "text/plain" },
+        }),
+    });
+    await assert.rejects(
+      nonJsonProvider.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] returned non-JSON response" &&
+        error.cause instanceof SyntaxError,
+    );
+
+    const nullBodyProvider = createEmbeddingProvider({
+      fetch: async () => Response.json(null, { status: 200 }),
+    });
+    await assert.rejects(
+      nullBodyProvider.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] returned an unexpected response",
+    );
+
+    const wrongModelProvider = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({
+          model: "other-model",
+          data: [{ embedding: Array(1024).fill(0.1) }],
+        }),
+    });
+    await assert.rejects(
+      wrongModelProvider.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] returned an unexpected model: got other-model",
+    );
+
+    const wrongDimProvider = createEmbeddingProvider({
+      fetch: async () =>
+        Response.json({
+          model: "text-embedding-3-small",
+          data: [{ embedding: [0.1, 0.2, 0.3] }],
+        }),
+    });
+    await assert.rejects(
+      wrongDimProvider.embedText("Hallo"),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message ===
+          "Embedding provider [document model=text-embedding-3-small host=example.com] returned an invalid 1024-dimensional embedding (got length 3)",
     );
   } finally {
     process.env = previous;

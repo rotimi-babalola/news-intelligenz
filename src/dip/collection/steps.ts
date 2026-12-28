@@ -1,6 +1,5 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { mapConcurrent } from "../../concurrency";
-import { RateLimitedError, parseRetryAfterMs } from "../../jobs/index";
 import {
   findDocumentReferencesBySteps,
   insertParliamentaryDiscoveries,
@@ -19,7 +18,8 @@ import {
 } from "../constants";
 import { documentProcessingIdentity } from "../jobs/identity";
 import { enqueueJobsBatch } from "../jobs/queue";
-import { TerminalPageError, collectDipPages } from "./pages";
+import { fetchDipJson, fetchDipPage } from "./http";
+import { collectDipPages } from "./pages";
 import type {
   CollectStepsOptions,
   CollectStepsResult,
@@ -361,68 +361,16 @@ export function liveStepsFetcher(apiKey: string): {
   fetchPage: CollectStepsOptions["fetchPage"];
   fetchVorgang: NonNullable<CollectStepsOptions["fetchVorgang"]>;
 } {
-  const headers = { Authorization: `ApiKey ${apiKey}` };
   return {
-    fetchPage: async ({
-      wahlperiode,
-      aktualisiertStart,
-      aktualisiertEnd,
-      cursor,
-      vorgangIds,
-    }) => {
-      const query = new URLSearchParams({ format: "json" });
-      query.set("f.wahlperiode", String(wahlperiode));
-      for (const id of vorgangIds ?? []) query.append("f.vorgang", id);
-      if (aktualisiertStart)
-        query.set("f.aktualisiert.start", aktualisiertStart);
-      if (aktualisiertEnd) query.set("f.aktualisiert.end", aktualisiertEnd);
-      if (cursor) query.set("cursor", cursor);
-      const response = await fetch(
-        `${DIP_API_BASE_URL}/vorgangsposition?${query}`,
-        { headers },
-      );
-      if (response.status === 429)
-        throw new RateLimitedError(
-          "DIP /vorgangsposition responded 429",
-          parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-        );
-      if (!response.ok) {
-        const message = `DIP /vorgangsposition responded ${response.status}`;
-        if (response.status >= 400 && response.status < 500)
-          throw new TerminalPageError(message);
-        throw new Error(message);
-      }
-      const body = (await response.json()) as {
-        documents?: unknown[];
-        cursor?: string;
-        numFound?: number;
-      };
-      if (!Array.isArray(body.documents) || typeof body.cursor !== "string")
-        throw new Error("DIP /vorgangsposition returned an unexpected payload");
-      return {
-        documents: body.documents,
-        cursor: body.cursor,
-        numFound: body.numFound ?? 0,
-      };
-    },
-    fetchVorgang: async (id: string) => {
-      const response = await fetch(
-        `${DIP_API_BASE_URL}/vorgang/${id}?format=json`,
-        { headers },
-      );
-      if (response.status === 404) return null;
-      if (response.status === 429)
-        throw new RateLimitedError(
-          `DIP /vorgang/${id} responded 429`,
-          parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-        );
-      if (!response.ok) {
-        const message = `DIP /vorgang/${id} responded ${response.status}`;
-        if (response.status >= 400 && response.status < 500)
-          throw new TerminalPageError(message);
-        throw new Error(message);
-      }
-      return (await response.json()) as unknown;
-    },
+    fetchPage: (params) => fetchDipPage(apiKey, STEPS_ENDPOINT, params),
+    fetchVorgang: (id: string) =>
+      fetchDipJson(
+        `${DIP_API_BASE_URL}${VORGANG_ENDPOINT}/${encodeURIComponent(id)}?format=json`,
+        {
+          apiKey,
+          endpoint: `${VORGANG_ENDPOINT}/${id}`,
+          allowNotFound: true,
+        },
+      ),
   };
 }

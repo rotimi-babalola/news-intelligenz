@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createSingleFlight } from "../../in-flight";
-import { parseRetryAfterMs, RateLimitedError } from "../../jobs/index";
+import { fetchProviderJson } from "../../provider-http";
 import {
   DOCUMENT_INSTRUCTION,
   EMBEDDING_DIMENSIONS,
@@ -91,63 +91,7 @@ export class EmbeddingRequestError extends Error {
   }
 }
 
-const PROVIDER_ERROR_MAX_CHARS = 200;
-
-function sanitizeProviderErrorDetail(raw: string): string | null {
-  const collapsed = raw
-    .replace(/\s+/g, " ")
-    .replace(/\bBearer\s+\S+/gi, "Bearer <redacted>")
-    .replace(/\bsk-[A-Za-z0-9_.*-]+/g, "<redacted>")
-    .trim();
-  if (!collapsed) return null;
-  return collapsed.length > PROVIDER_ERROR_MAX_CHARS
-    ? `${collapsed.slice(0, PROVIDER_ERROR_MAX_CHARS - 1)}…`
-    : collapsed;
-}
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-async function readProviderErrorDetail(
-  response: Response,
-): Promise<string | null> {
-  let raw: string;
-  try {
-    raw = await response.text();
-  } catch {
-    return null;
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as {
-      error?:
-        string | { code?: unknown; type?: unknown; message?: unknown } | null;
-      detail?: unknown;
-      message?: unknown;
-    };
-    if (typeof parsed.error === "string")
-      return sanitizeProviderErrorDetail(parsed.error);
-    if (parsed.error && typeof parsed.error === "object") {
-      const code =
-        nonEmptyString(parsed.error.code) ?? nonEmptyString(parsed.error.type);
-      const message = nonEmptyString(parsed.error.message);
-      if (code && message)
-        return sanitizeProviderErrorDetail(`${code}: ${message}`);
-      if (code || message)
-        return sanitizeProviderErrorDetail((code ?? message)!);
-    }
-    const detail =
-      nonEmptyString(parsed.detail) ?? nonEmptyString(parsed.message);
-    return detail ? sanitizeProviderErrorDetail(detail) : null;
-  } catch {
-    if (trimmed.startsWith("<")) return null;
-    return sanitizeProviderErrorDetail(trimmed);
-  }
-}
-
-export function assertEmbedding(embedding: number[]) {
+export function assertEmbedding(embedding: number[], context?: string) {
   if (
     !Array.isArray(embedding) ||
     embedding.length !== EMBEDDING_DIMENSIONS ||
@@ -155,10 +99,14 @@ export function assertEmbedding(embedding: number[]) {
       (value) => typeof value === "number" && Number.isFinite(value),
     ) ||
     !embedding.some((value) => value !== 0)
-  )
+  ) {
+    const lengthDetail = Array.isArray(embedding)
+      ? ` (got length ${embedding.length})`
+      : "";
     throw new Error(
-      `Provider returned an invalid ${EMBEDDING_DIMENSIONS}-dimensional embedding`,
+      `${context ?? "Provider"} returned an invalid ${EMBEDDING_DIMENSIONS}-dimensional embedding${lengthDetail}`,
     );
+  }
 }
 
 export function createEmbeddingProvider({
@@ -199,62 +147,70 @@ export function createEmbeddingProvider({
       url.hostname !== "localhost"
     )
       throw new Error("Remote embedding endpoints must use HTTPS");
+    const label = `Embedding provider [${kind} model=${config.model} host=${url.host}]`;
     const prepared = texts.map((text) => embeddingInput(text, kind, config));
-    const response = await (fetchImpl ?? globalThis.fetch)(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+    const rawBody = await fetchProviderJson(url, {
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.apiKey
+            ? { Authorization: `Bearer ${config.apiKey}` }
+            : {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          input: prepared.length === 1 ? prepared[0] : prepared,
+          ...(config.format === "ollama"
+            ? { truncate: false }
+            : config.format === "voyage"
+              ? {
+                  input_type: kind,
+                  output_dimension: EMBEDDING_DIMENSIONS,
+                  truncation: false,
+                }
+              : {
+                  dimensions: EMBEDDING_DIMENSIONS,
+                  encoding_format: "float",
+                }),
+        }),
       },
-      body: JSON.stringify({
-        model: config.model,
-        input: prepared.length === 1 ? prepared[0] : prepared,
-        ...(config.format === "ollama"
-          ? { truncate: false }
-          : config.format === "voyage"
-            ? {
-                input_type: kind,
-                output_dimension: EMBEDDING_DIMENSIONS,
-                truncation: false,
-              }
-            : {
-                dimensions: EMBEDDING_DIMENSIONS,
-                encoding_format: "float",
-              }),
-      }),
-      signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
+      fetchFn: fetchImpl,
+      label,
+      timeoutMs: EMBEDDING_TIMEOUT_MS,
+      secrets: [config.apiKey],
+      httpError: (message, status) =>
+        new EmbeddingRequestError(message, status),
     });
-    if (!response.ok) {
-      const detail = await readProviderErrorDetail(response);
-      const base = `Embedding provider failed: HTTP ${response.status}`;
-      const message = detail ? `${base} (${detail})` : base;
-      if (response.status === 429)
-        throw new RateLimitedError(
-          message,
-          parseRetryAfterMs(response.headers.get("retry-after")) ?? 60_000,
-        );
-      throw new EmbeddingRequestError(message, response.status);
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      throw new Error(`${label} returned an unexpected response`);
     }
-    const body = (await response.json()) as {
+    const body = rawBody as {
       model?: string;
       embeddings?: number[][];
       data?: { index?: number; embedding: number[] }[];
       usage?: { total_tokens?: number };
     };
-    if (body.model && body.model !== config.model)
-      throw new Error("Embedding provider returned an unexpected model");
+    if (
+      typeof body.model === "string" &&
+      body.model &&
+      body.model !== config.model
+    )
+      throw new Error(
+        `${label} returned an unexpected model: got ${body.model}`,
+      );
     let embeddings: (number[] | undefined)[];
     if (config.format === "ollama") {
       embeddings = Array.isArray(body.embeddings) ? body.embeddings : [];
       if (embeddings.length !== texts.length)
         throw new Error(
-          `Embedding provider returned ${embeddings.length} embeddings for ${texts.length} inputs`,
+          `${label} returned ${embeddings.length} embeddings for ${texts.length} inputs`,
         );
     } else {
       const items = Array.isArray(body.data) ? body.data : [];
       if (items.length !== texts.length)
         throw new Error(
-          `Embedding provider returned ${items.length} embeddings for ${texts.length} inputs`,
+          `${label} returned ${items.length} embeddings for ${texts.length} inputs`,
         );
       embeddings = new Array<number[] | undefined>(texts.length);
       const seen = new Set<number>();
@@ -267,16 +223,14 @@ export function createEmbeddingProvider({
           target >= texts.length ||
           seen.has(target)
         )
-          throw new Error(
-            "Embedding provider returned invalid embedding indices",
-          );
+          throw new Error(`${label} returned invalid embedding indices`);
         seen.add(target);
         embeddings[target] = item?.embedding;
       }
     }
     const validated: number[][] = [];
     for (const embedding of embeddings) {
-      assertEmbedding(embedding ?? []);
+      assertEmbedding(embedding ?? [], label);
       validated.push(embedding!);
     }
     if (typeof body.usage?.total_tokens === "number")
