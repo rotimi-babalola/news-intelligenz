@@ -6,7 +6,6 @@ import {
   askAbstainHref,
 } from "../../../src/reader/follow-up";
 import type { ReaderGroupedAnswer } from "../../../src/reader/grouped";
-import { ArrowUpRight } from "../../_components/icons";
 import { AnswerSections } from "./answer-sections";
 import { AnswerGapNote, SourceChipList } from "./answer-summary";
 import shell from "./ask.module.css";
@@ -61,12 +60,10 @@ export function SimpleAnswerFailed({
         <p className={styles.pendingBody}>{messages.simple.failedBody}</p>
         <div className={styles.failedActions}>
           <Link className={styles.actionLink} href={retryHref}>
-            <span>{messages.retry}</span>
-            <ArrowUpRight className={shell.icon} />
+            {messages.retry}
           </Link>
           <Link className={styles.digDeeper} href={detailedHref}>
-            <span>{messages.simple.digDeeper}</span>
-            <ArrowUpRight className={shell.icon} />
+            {messages.simple.digDeeper}
           </Link>
         </div>
       </div>
@@ -178,10 +175,8 @@ export function SimpleAnswerView({
 
         {detailedHref ? (
           <div className={styles.ctaRow}>
-            <p className={styles.ctaHint}>{messages.simple.digDeeperHint}</p>
             <Link className={styles.digDeeper} href={detailedHref}>
-              <span>{messages.simple.digDeeper}</span>
-              <ArrowUpRight className={shell.icon} />
+              {messages.simple.digDeeper}
             </Link>
           </div>
         ) : null}

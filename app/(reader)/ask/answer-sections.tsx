@@ -117,8 +117,6 @@ export function AnswerSections({
           headingLevel={baseHeadingLevel}
         />
       )}
-
-      <p className={styles.boundary}>{messages.answer.boundary}</p>
     </>
   );
 }

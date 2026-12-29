@@ -21,8 +21,6 @@ import {
   ReaderSpendRefusedError,
   type ReaderSpendGuard,
 } from "../../../src/reader/spend-guard";
-import { ArrowUpRight } from "../../_components/icons";
-import shell from "./ask.module.css";
 import reading from "./ask-reading.module.css";
 import { ExpandableTopic } from "./expandable-topic";
 import styles from "./proceedings-summary.module.css";
@@ -115,34 +113,17 @@ export function ProceedingsSummaryView({
                 />
                 <p className={styles.summaryMeta}>
                   {item.type ? (
-                    <>
-                      <span lang={item.typeLang}>{item.type}</span>
-                      <span
-                        className={styles.summaryMetaSep}
-                        aria-hidden="true"
-                      >
-                        ·
-                      </span>
-                    </>
+                    <span lang={item.typeLang}>{item.type}</span>
                   ) : null}
                   <span lang={item.stageLang}>{stageText}</span>
                   {dateText ? (
-                    <>
-                      <span
-                        className={styles.summaryMetaSep}
-                        aria-hidden="true"
-                      >
-                        ·
-                      </span>
-                      <span className={styles.summaryDate}>{dateText}</span>
-                    </>
+                    <span className={styles.summaryDate}>{dateText}</span>
                   ) : null}
                 </p>
                 <p className={styles.summaryRelevance}>{item.relevance}</p>
               </div>
               <Link className={styles.summarySourceLink} href={item.sourceUrl}>
-                <span>{messages.record.sourceLink}</span>
-                <ArrowUpRight className={shell.icon} />
+                {messages.record.sourceLink}
               </Link>
             </li>
           );

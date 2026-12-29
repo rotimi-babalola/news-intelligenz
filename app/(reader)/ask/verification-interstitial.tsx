@@ -36,7 +36,6 @@ export function AskVerificationInterstitial({
         copyHref={copyHref}
       />
       <section className={styles.verifyCard} aria-labelledby="verify-heading">
-        <p className={styles.verifyEyebrow}>{verificationMessages.eyebrow}</p>
         <h2 id="verify-heading" className={styles.verifyHeading}>
           {verificationMessages.heading}
         </h2>

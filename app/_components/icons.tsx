@@ -32,22 +32,6 @@ export function ArrowUpRight(props: IconProps) {
   );
 }
 
-export function ArrowUp(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5" />
-    </Icon>
-  );
-}
-
-export function ArrowDown(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
-    </Icon>
-  );
-}
-
 export function ArrowLeft(props: IconProps) {
   return (
     <Icon {...props}>
@@ -60,14 +44,6 @@ export function Close(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M4 4l8 8M12 4l-8 8" />
-    </Icon>
-  );
-}
-
-export function ArrowRight(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M4 8h8M9 4.5 12.5 8 9 11.5" />
     </Icon>
   );
 }

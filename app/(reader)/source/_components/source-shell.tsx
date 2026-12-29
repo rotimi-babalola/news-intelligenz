@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Locale, SourceMessages } from "../../../../src/i18n";
 import type { SourceBackTarget } from "../../../../src/reader/source-context";
-import { ArrowDown, ArrowLeft } from "../../../_components/icons";
+import { ArrowLeft } from "../../../_components/icons";
 import { ReaderTheme } from "../../_components/reader-theme";
 import styles from "../source.module.css";
 
@@ -16,7 +16,6 @@ type SourceShellProps = {
   messages: SourceMessages;
   languageHrefs: Record<Locale, string>;
   back: SourceBackTarget;
-  eyebrow: string;
   title: string;
   titleLang?: "de";
   subtitle?: string | null;
@@ -32,7 +31,6 @@ export function SourceShell({
   messages,
   languageHrefs,
   back,
-  eyebrow,
   title,
   titleLang,
   subtitle,
@@ -92,7 +90,6 @@ export function SourceShell({
               ? messages.backToAnswer
               : messages.backToHome}
           </Link>
-          <p className={styles.eyebrow}>{eyebrow}</p>
           <h1 className={styles.title} lang={titleLang}>
             {title}
           </h1>
@@ -101,7 +98,7 @@ export function SourceShell({
               {subtitle}
             </p>
           ) : null}
-          {meta ? <p className={styles.meta}>{meta}</p> : null}
+          {meta ? <div className={styles.meta}>{meta}</div> : null}
           {anchors?.length ? (
             <nav
               className={styles.anchors}
@@ -114,7 +111,6 @@ export function SourceShell({
                   href={anchor.href}
                 >
                   {anchor.label}
-                  <ArrowDown className={styles.icon} />
                 </a>
               ))}
             </nav>

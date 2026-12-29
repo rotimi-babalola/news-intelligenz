@@ -6,14 +6,13 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "title": "Understand what the Bundestag is deciding.",
-    "lede": "Ask in German or English, and every answer cites the official record.",
+    "lede": "Ask in German or English. Every answer cites the official record.",
     "label": "Your question",
-    "placeholder": "Type your question",
     "submit": "Ask",
     "verifyingButton": "Verifying",
     "searchingButton": "Searching",
     "openingButton": "Opening",
-    "examplesLabel": "Or start with one of these",
+    "examplesLabel": "Example questions",
     "examples": [
       "Which plans aim to lower housing costs?",
       "How should electricity grid charges be reorganised from 2029?",
@@ -36,7 +35,7 @@
       "verification_failed": "We could not verify your browser. Please try again.",
       "verification_expired": "Your browser check expired. Please try again.",
       "verification_unavailable": "Browser verification is temporarily unavailable. Cited /source pages remain available.",
-      "rate_limited": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later.",
+      "rate_limited": "Klarantwort has reached its capacity for now. Cited /source pages remain available. Try again later.",
       "service_paused": "Klarantwort is temporarily paused. Cited /source pages remain available.",
       "proceeding_missing": "The proceeding record for this timeline is missing.",
       "search_failed": "The search failed. Try again."
@@ -49,9 +48,8 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "questionLabel": "Your question",
     "back": "Ask another question",
-    "example": "DESIGN EXAMPLE · Illustrative records and citation, not verified parliamentary evidence.",
+    "example": "Design example: illustrative records and citations, not verified parliamentary evidence.",
     "missing": "No question was provided.",
     "answerLanguage": "English answer",
     "answering": {
@@ -82,9 +80,8 @@
       "detailed": "Detailed"
     },
     "record": {
-      "section": "01 / THE PROCEEDING",
-      "sectionMany": "01 / THE PROCEEDINGS",
-      "sectionNote": "The documented stage, before the answer.",
+      "section": "The proceeding",
+      "sectionMany": "The proceedings",
       "typeLabel": "Type",
       "stageLabel": "Deliberation state",
       "lastActivityLabel": "Last stored activity",
@@ -127,13 +124,11 @@
       }
     },
     "answer": {
-      "section": "02 / YOUR CITED ANSWER",
       "heading": "What the documents say",
       "sourceLabel": "Source",
-      "boundary": "Grounded in the stored DIP record. Open the source beside a claim to check its context.",
       "unknownHeading": "What remains unknown",
       "unknownCaveat": "A proposal is not an implemented measure. This answer covers only the records available here.",
-      "missingHeading": "Requested facts the records do not state",
+      "missingHeading": "Not stated in records",
       "unresolvedHeading": "What the records leave unresolved",
       "badges": {
         "partial": "Partial answer",
@@ -229,8 +224,7 @@
         "one": "Based on 1 parliamentary record",
         "other": "Based on {count} parliamentary records"
       },
-      "digDeeper": "Dig deeper",
-      "digDeeperHint": "View matched proceedings and claim-by-claim citations",
+      "digDeeper": "View proceedings and citations",
       "fallbackLead": {
         "one": "Key verified findings from the matched parliamentary record:",
         "other": "Key verified findings across the {count} matched parliamentary records:"
@@ -247,7 +241,6 @@
       "statusManyUnknown": "Status across {count} parliamentary proceedings: no deliberation stage is recorded yet."
     },
     "pending": {
-      "section": "02 / YOUR CITED ANSWER",
       "heading": "Preparing your cited answer",
       "body": "Checking the stored evidence. You can already explore the record above.",
       "retryingHeading": "Trying again…",
@@ -258,7 +251,6 @@
       "context": "Finding matching proceedings…"
     },
     "failed": {
-      "section": "02 / YOUR CITED ANSWER",
       "heading": "The answer could not be generated",
       "body": "The proceeding and timeline are still available. Try again to generate the cited answer."
     },
@@ -266,15 +258,12 @@
     "followUp": {
       "heading": "Ask another question",
       "pinnedHeading": "Ask a follow-up",
-      "pinnedEyebrow": "03 / FOLLOW-UPS",
       "pinnedScope": {
         "one": "Pinned to this proceeding. Follow-ups stay in this tab only and are not stored if you reload.",
         "other": "Pinned to these {count} proceedings. Follow-ups stay in this tab only and are not stored if you reload."
       },
       "label": "Your question",
       "pinnedLabel": "Your follow-up question",
-      "placeholder": "Type your question",
-      "pinnedPlaceholder": "Ask a follow-up about this proceeding",
       "submit": "Ask",
       "help": "Ask in German or English. Every supported claim links to its source.",
       "asking": "Asking…",
@@ -284,7 +273,7 @@
       "reloadCleared": "Previous follow-ups were cleared on reload because this thread is not stored. Your first question and answer remain above.",
       "dismiss": "Dismiss",
       "switchPrompt": {
-        "heading": "This looks like another proceeding — switch?",
+        "heading": "Switch to another proceeding?",
         "body": "Your follow-up matches a different parliamentary record much more closely than what is pinned here. Nothing has been switched yet.",
         "typeFallback": "Parliamentary proceeding",
         "accept": "Switch to this proceeding",
@@ -304,7 +293,7 @@
         "invalid_request": "Enter a question of up to 1,000 characters.",
         "forbidden": "Follow-ups are only available from this page.",
         "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
-        "rate_limited": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later.",
+        "rate_limited": "Klarantwort has reached its capacity for now. Cited /source pages remain available. Try again later.",
         "service_paused": "Klarantwort is temporarily paused. Cited /source pages remain available.",
         "proceeding_missing": "The pinned proceeding record is missing; no follow-up answer can be offered.",
         "proceeding_not_found": "The pinned proceeding could not be found. Try asking a new question.",
@@ -319,14 +308,14 @@
     "backToTop": "Back to top",
     "skipToAnswer": "Skip to the cited answer",
     "searchFailed": "The question search is unavailable right now. Try again.",
-    "rateLimited": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later.",
+    "rateLimited": "Klarantwort has reached its capacity for now. Cited /source pages remain available. Try again later.",
     "servicePaused": "Klarantwort is temporarily paused. Cited /source pages remain available.",
     "questionTooLong": "That question is too long. Keep it under {max} characters."
   },
   "disclaimer": {
     "title": "AI assistant for parliamentary proceedings",
-    "body": "Please note that the generated answers are created from official documents, but they are not binding answers. Current AI language models can sometimes present information incorrectly. We recommend checking the linked sources.",
-    "summary": "AI-generated from official documents. Not a binding answer — check the linked sources.",
+    "body": "Answers come from official documents, but they are not binding. AI models can make mistakes. Check the linked sources.",
+    "summary": "AI-generated from official documents. Not a binding answer. Check the linked sources.",
     "dismiss": "Understood",
     "close": "Close"
   },
@@ -343,18 +332,16 @@
     "pageSectionsLabel": "On this page",
     "sidebarLabel": "Source context",
     "sourceLanguageNote": "The source stays in German. The language setting changes the interface only.",
-    "externalLinkHost": "External link · {host}",
+    "externalLinkHost": "Opens on {host}",
     "noPdfLink": "No original PDF link is stored for this record.",
-    "footerPublic": "Public source · No sign-in needed",
+    "footerPublic": "Public source, no sign-in needed.",
     "footerDisclaimer": "Klarantwort explains parliamentary activity using official DIP records. DIP does not cover all government activity.",
     "step": {
-      "eyebrow": "SOURCE / PROCEEDING STEP",
       "anchorPassage": "Cited passage",
       "anchorDocument": "Linked document",
       "parentMissing": "The parent proceeding record is not stored. Only this proceeding step and its document reference are available.",
       "passageHeading": "The cited passage",
-      "passageLead": "Original text from the stored parliamentary step.",
-      "passageDocumentLabel": "DOCUMENT {number}",
+      "passageDocumentLabel": "Document {number}",
       "passageMissing": "No step text is stored for this proceeding step in DIP.",
       "openPdf": "Open original PDF",
       "aboutHeading": "About this step",
@@ -371,11 +358,9 @@
       "documentLabel": "Document",
       "relatedProceedingHeading": "Related proceeding",
       "viewProceeding": "View proceeding and timeline",
-      "checkOriginalHeading": "Check the original",
-      "checkOriginalBody": "Public parliamentary records from DIP."
+      "checkOriginalHeading": "Check the original"
     },
     "proceeding": {
-      "eyebrow": "SOURCE / PROCEEDING",
       "missingTitle": "Proceeding record missing",
       "anchorTimeline": "Timeline",
       "anchorDocuments": "Documents",
@@ -385,7 +370,7 @@
       "evidenceAsOf": "Evidence shown here: as of {date}. This timeline is not a statement of the law in force today.",
       "evidenceUndated": "This timeline covers only the stored steps shown here and is not a statement of the law in force today.",
       "stepsHeading": "Recorded steps",
-      "stepsOrderNote": "Chronological · oldest first",
+      "stepsOrderNote": "Oldest first",
       "stepsEmpty": "No proceeding steps are stored.",
       "viewStep": "View step",
       "documentsHeading": "Documents",
@@ -402,22 +387,16 @@
       "institutionsLabel": "Institutions",
       "stepsCountLabel": "Recorded steps",
       "originalsHeading": "The original records",
-      "originalsBody": "Official parliamentary records collected from the Bundestag DIP archive.",
       "openLatestPdf": "Open latest official PDF",
       "scopeHeading": "About parliamentary records",
       "scopeBody": "DIP covers parliamentary proceedings and linked documents in the Bundestag and Bundesrat. It does not cover all government decisions or administrative practice."
     },
     "document": {
-      "eyebrow": "SOURCE / DOCUMENT",
-      "eyebrowNotProcessed": "SOURCE / DOCUMENT · NOT PROCESSED",
-      "eyebrowMetadataOnly": "SOURCE / DOCUMENT · METADATA ONLY",
-      "eyebrowPageMissing": "SOURCE / DOCUMENT · PAGE NOT STORED",
       "headingFallback": "Document {number}",
       "metaPage": "Page {page}",
       "anchorExcerpt": "Jump to cited text",
       "anchorStep": "Related proceeding step",
       "excerptHeading": "Cited page",
-      "excerptMetaOf": "Page {page} of {count} · German original",
       "sectionPages": "pages {start}–{end}",
       "excerptMore": "More text",
       "excerptNotice": "This is stored extracted page text from the official document, not the complete PDF.",
@@ -427,7 +406,6 @@
       "nextPage": "Next page",
       "pageOf": "Page {page} of {count}",
       "relatedStepHeading": "Source context",
-      "relatedStepBody": "This document is linked from the following parliamentary proceeding step.",
       "viewStep": "View proceeding step",
       "unavailableNotProcessedHeading": "The text of this document has not been processed yet",
       "unavailableStaleHeading": "The updated revision of this document has not been processed yet",
@@ -446,7 +424,7 @@
         "one": "Only {count} page is stored for this document. Stored page text cannot be shown for page {page}.",
         "other": "Only {count} pages are stored for this document. Stored page text cannot be shown for page {page}."
       },
-      "meaningHeading": "What this means for the source",
+      "meaningHeading": "What this means",
       "meaningBody": "Unavailable text does not mean the answer is wrong, and it does not prove the claim either. Open the official PDF to verify the wording directly.",
       "meaningBodyNoPdf": "Unavailable text does not mean the answer is wrong, and it does not prove the claim either. Use the linked proceeding step and timeline below to check the stored record.",
       "otherWaysHeading": "Other ways to check",
@@ -476,11 +454,9 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "eyebrow": "PRIVATE PREVIEW",
     "title": "Enter your invite code to ask Klarantwort.",
-    "lede": "Klarantwort is shared privately with invited readers for feedback. Enter the code you received to continue.",
+    "lede": "Klarantwort is shared privately with invited readers for feedback.",
     "codeLabel": "Invite code",
-    "codePlaceholder": "Paste your invite code",
     "submit": "Continue",
     "submitting": "Checking invite…",
     "signedInNotice": "An active invite session is currently stored on this device.",
@@ -506,11 +482,10 @@
       "burst": "You are sending requests too quickly. Please wait a moment and try again.",
       "concurrency": "Another answer is still loading. Please wait a moment and try again.",
       "personal_daily": "You have used all of your questions for today. Your allowance resets tomorrow (UTC), and cited /source pages remain available.",
-      "capacity": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later."
+      "capacity": "Klarantwort has reached its capacity for now. Cited /source pages remain available. Try again later."
     }
   },
   "verification": {
-    "eyebrow": "HUMAN VERIFICATION",
     "heading": "Quick check before loading your answer",
     "body": "A quick browser check keeps Klarantwort open without user accounts. Once complete, your question loads automatically.",
     "checking": "Checking your browser…",

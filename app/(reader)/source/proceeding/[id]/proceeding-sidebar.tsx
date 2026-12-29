@@ -77,7 +77,6 @@ export function ProceedingSidebar({
         <h2 id="proceeding-originals" className={styles.sidebarHeading}>
           {copy.originalsHeading}
         </h2>
-        <p className={styles.mutedText}>{copy.originalsBody}</p>
         <PdfAction
           href={projected.latestPdfHref}
           host={projected.latestPdfHost}

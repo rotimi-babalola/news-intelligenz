@@ -16,7 +16,7 @@ export function QuestionContextLoading({
 }) {
   return (
     <p className={styles.contextLine}>
-      {messages.answerLanguage} ·{" "}
+      <span>{messages.answerLanguage}</span>
       <span className={styles.contextSkeleton} aria-hidden="true" />
       <span className={styles.srOnly}>{messages.loading.context}</span>
     </p>
@@ -48,14 +48,12 @@ export function QuestionContextSummary({
 
   return (
     <p className={styles.contextLine}>
-      {messages.answerLanguage} · {count}
+      <span>{messages.answerLanguage}</span>
+      <span>{count}</span>
       {scopeLink ? (
-        <>
-          {" · "}
-          <Link className={styles.showAll} href={scopeLink.href}>
-            {scopeLink.label}
-          </Link>
-        </>
+        <Link className={styles.showAll} href={scopeLink.href}>
+          {scopeLink.label}
+        </Link>
       ) : null}
     </p>
   );
@@ -128,7 +126,6 @@ export function QuestionBlock({
       </HomeLink>
       {example ? <p className={styles.example}>{messages.example}</p> : null}
       {exampleNote ? <p className={styles.example}>{exampleNote}</p> : null}
-      <p className={styles.eyebrow}>{messages.questionLabel}</p>
       <QuestionTransition>
         <h1
           id="question-heading"

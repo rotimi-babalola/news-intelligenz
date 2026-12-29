@@ -3,10 +3,8 @@ import type { ReactNode } from "react";
 import type { AskMessages, Locale } from "../../../src/i18n";
 import { formatDate, plural } from "../../../src/i18n";
 import type { DossierViewItem } from "../../../src/reader/dossier";
-import { ArrowUpRight } from "../../_components/icons";
 import { ScrollArea } from "../_components/scroll-area";
 import styles from "./ask-reading.module.css";
-import shell from "./ask.module.css";
 import { InlineDisclosure } from "./inline-disclosure";
 
 type DossierSectionProps = {
@@ -30,10 +28,10 @@ export function DossierSection({
   return (
     <InlineDisclosure
       id="proceeding-section"
-      eyebrow={
+      title={
         items.length > 1 ? messages.record.sectionMany : messages.record.section
       }
-      note={messages.record.sectionNote}
+      titleId="proceeding-heading"
       meta={plural(language, totalSteps, messages.record.steps)}
       summary={summary}
       expandLabel={plural(
@@ -72,16 +70,9 @@ function DossierCard({
 }) {
   return (
     <article className={styles.dossier}>
-      <div className={styles.dossierTitleRow}>
-        <h2 className={styles.dossierTitle} lang="de">
-          {item.title ?? item.apiId}
-        </h2>
-        {language === "en" && item.title ? (
-          <span className={styles.langTag} aria-label="German">
-            DE
-          </span>
-        ) : null}
-      </div>
+      <h3 className={styles.dossierTitle} lang="de">
+        {item.title ?? item.apiId}
+      </h3>
       {language === "en" && item.title ? (
         <p className={styles.titleNote}>{messages.record.titleNote}</p>
       ) : null}
@@ -115,15 +106,14 @@ function DossierCard({
 
       <Link className={styles.recordLink} href={item.sourceUrl}>
         {messages.record.sourceLink}
-        <ArrowUpRight className={shell.icon} />
       </Link>
 
-      <h3 className={styles.timelineHeading}>
+      <h4 className={styles.timelineHeading}>
         {messages.record.timelineHeading}
         <span className={styles.timelineCount}>
           {plural(language, item.steps.length, messages.record.steps)}
         </span>
-      </h3>
+      </h4>
       {item.steps.length ? (
         <ScrollArea
           label={messages.record.timelineHeading}
@@ -151,8 +141,7 @@ function DossierCard({
                     href={step.url}
                     aria-label={`${messages.record.stepLink}: ${step.label || step.title}`}
                   >
-                    {index + 1} · {messages.record.stepLink}
-                    <ArrowUpRight className={shell.icon} />
+                    {messages.record.stepLink}
                   </Link>
                 </div>
               </li>

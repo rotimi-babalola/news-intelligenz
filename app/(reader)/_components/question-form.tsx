@@ -80,7 +80,6 @@ export function QuestionForm({
             autoComplete="off"
             spellCheck={false}
             value={question}
-            placeholder={messages.placeholder}
             disabled={paused}
             onChange={(event) => onQuestionChange(event.target.value)}
             onKeyDown={onKeyDown}

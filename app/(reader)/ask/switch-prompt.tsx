@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { RefObject } from "react";
 import { plural, type AskMessages, type Locale } from "../../../src/i18n";
 import type { SwitchCandidate } from "../../../src/reader/follow-up";
-import { ArrowUpRight } from "../../_components/icons";
 import styles from "./ask.module.css";
 
 type SwitchPromptProps = {
@@ -58,7 +57,6 @@ export function SwitchPrompt({
       <div className={styles.switchActions}>
         <Link className={styles.switchAccept} href={switchHref}>
           {copy.accept}
-          <ArrowUpRight className={styles.icon} />
         </Link>
         <button
           type="button"

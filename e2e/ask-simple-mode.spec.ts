@@ -18,8 +18,8 @@ test("Default /ask fixture opens in Simple mode with unified plain-language card
 
   // Section 01 / 02 split is hidden in Simple mode.
   await expect(page.locator("#proceeding-section")).toHaveCount(0);
-  await expect(page.getByText("01 / THE PROCEEDINGS")).toHaveCount(0);
-  await expect(page.getByText("02 / YOUR CITED ANSWER")).toHaveCount(0);
+  await expect(page.getByText("The proceedings")).toHaveCount(0);
+  await expect(page.getByText("What the documents say")).toHaveCount(0);
 
   const section = page.locator("#answer-section");
   await expect(section).toBeVisible();
@@ -50,8 +50,10 @@ test("Default /ask fixture opens in Simple mode with unified plain-language card
   );
   expect(sourceHref).not.toContain("m=detailed");
 
-  // Clicking "Dig deeper" opens Detailed mode with 01/02 disclosures intact.
-  const digDeeper = section.getByRole("link", { name: "Dig deeper" });
+  // Clicking "View proceedings and citations" opens Detailed mode with disclosures intact.
+  const digDeeper = section.getByRole("link", {
+    name: "View proceedings and citations",
+  });
   await expect(digDeeper).toHaveAttribute(
     "href",
     "/ask/fixtures/multi?m=detailed",
@@ -65,7 +67,7 @@ test("Default /ask fixture opens in Simple mode with unified plain-language card
     }),
   ).toHaveAttribute("aria-current", "true");
   await expect(page.locator("#proceeding-section")).toBeVisible();
-  await expect(page.getByText("02 / YOUR CITED ANSWER")).toBeVisible();
+  await expect(page.getByText("What the documents say")).toBeVisible();
 
   // Switching back to Simple returns to the clean URL omitting m.
   await page
@@ -174,7 +176,7 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
     "data-ask-skeleton-mode",
     "simple",
   );
-  await expect(simpleSkeleton).not.toContainText("01 / THE PROCEEDING");
+  await expect(simpleSkeleton).not.toContainText("The proceeding");
 
   await page.goto("/ask/fixtures/supported?m=detailed&state=loading");
   const detailedSkeleton = page.locator('[data-ask-skeleton="true"]');
@@ -182,7 +184,7 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
     "data-ask-skeleton-mode",
     "detailed",
   );
-  await expect(detailedSkeleton).toContainText("01 / THE PROCEEDING");
+  await expect(detailedSkeleton).toContainText("The proceeding");
 
   await page.goto("/ask/fixtures/multi?state=retrying");
   await expect(page.getByRole("group", { name: "Reading mode" })).toBeVisible();
@@ -197,7 +199,9 @@ test("Simple mode renders lifecycle states cleanly and hides mode switcher on mi
     page.locator("#answer-section").locator('[role="alert"]'),
   ).toContainText("The answer could not be generated");
   await expect(
-    page.locator("#answer-section").getByRole("link", { name: "Dig deeper" }),
+    page
+      .locator("#answer-section")
+      .getByRole("link", { name: "View proceedings and citations" }),
   ).toHaveAttribute("href", "/ask/fixtures/multi?m=detailed&state=failed");
 
   // Matched proceedings that all abstain render outcome cards directly while
