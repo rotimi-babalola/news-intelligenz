@@ -73,6 +73,13 @@ for full defaults and descriptions.
 | `READER_PUBLIC_BURST_LIMIT_PER_MINUTE`    | `10`                                                | Rolling 60-second burst cap per normalized client IP / IPv6 `/64` in `public` mode                                                                             |
 | `READER_PUBLIC_DAILY_LIMIT`               | `20`                                                | Personal UTC-day question cap per normalized client IP / IPv6 `/64` in `public` mode                                                                           |
 | `READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT` | `2`                                                 | Maximum simultaneous in-flight model-spending requests per normalized client IP / IPv6 `/64` in `public` mode                                                  |
+| `TURNSTILE_SITE_KEY`                      | _(from Cloudflare Turnstile)_                       | Public site key for the Turnstile Managed widget (required in `public` mode unless bypassed)                                                                   |
+| `TURNSTILE_SECRET_KEY`                    | _(from Cloudflare Turnstile)_                       | Server-only secret key for Turnstile Siteverify (never expose to browser)                                                                                      |
+| `TURNSTILE_EXPECTED_HOSTNAMES`            | `klarantwort.app`                                   | Comma-separated allowed hostnames returned by Siteverify; production must exclude `localhost` and `127.0.0.1`                                                  |
+| `READER_VERIFICATION_SECRET`              | _(32+ random bytes)_                                | HMAC-SHA256 secret signing the stateless `HttpOnly` `klarantwort_verified` cookie (`openssl rand -base64 32`)                                                  |
+| `READER_VERIFICATION_TTL_SECONDS`         | `1800`                                              | Lifetime of the signed verification cookie in seconds (default `1800` / 30 minutes)                                                                            |
+| `TURNSTILE_SITEVERIFY_URL`                | _(optional)_                                        | Override Siteverify URL (defaults to Cloudflare's Siteverify endpoint; `http://127.0.0.1` / `localhost` allowed for local/E2E tests)                           |
+| `READER_BOT_VERIFICATION_BYPASS`          | _(unset in production)_                             | Explicit local/CI test bypass (`1` or `true`). Never set in production                                                                                         |
 | `READER_PUBLIC_ORIGIN`                    | _(optional)_                                        | Canonical `https://...` origin for `/access` redirects behind a proxy                                                                                          |
 
 `READER_GLOBAL_DAILY_LIMIT` and `ReaderUsageDay.questionsCount` are strictly
@@ -103,6 +110,21 @@ Before switching a deployed instance to `READER_ACCESS_MODE=public`:
 - Confirm `READER_GLOBAL_DAILY_LIMIT` and the public per-client limits
   (`READER_PUBLIC_BURST_LIMIT_PER_MINUTE`, `READER_PUBLIC_DAILY_LIMIT`,
   `READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT`) match your intended ceilings.
+- Configure Cloudflare Turnstile (one-time setup in **Cloudflare Dashboard →
+  Turnstile → Add widget**, Managed mode; your domain does not need to use
+  Cloudflare DNS or proxy):
+  - Set `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`,
+    `TURNSTILE_EXPECTED_HOSTNAMES` (production hostname(s) only, excluding
+    `localhost` and `127.0.0.1`), and a random 32+ byte
+    `READER_VERIFICATION_SECRET` (`openssl rand -base64 32`).
+  - Leave `READER_BOT_VERIFICATION_BYPASS` and `TURNSTILE_SITEVERIFY_URL` unset
+    in production. Missing config fails closed with `403
+verification_unavailable`.
+  - **Rollout prerequisite:** do not enable `READER_ACCESS_MODE=public` with
+    Turnstile (without `READER_BOT_VERIFICATION_BYPASS=1`) in production until
+    the browser Turnstile widget on `/` and the cold `/ask` verification
+    interstitial (#246) land; until then `GET /ask?q=...` is not gated by
+    Turnstile and `/` does not send a token to `/api/select`.
 - Verify public-mode smoke checks after deploy: `/access` returns `200`, cited
   `/source/*` pages return `200` with zero model spend (and remain completely
   exempt from per-IP rate limiting and concurrency caps), `/` loads without

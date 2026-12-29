@@ -7,29 +7,35 @@ import {
   isLocalRequest,
   readerAccessErrorJson,
 } from "./src/reader/access-policy";
+import { isTurnstileActive } from "./src/reader/bot-verification";
 
 const PUBLIC_READER_SOURCE_PATH =
   /^\/source\/(?:step|proceeding|document)\/\d+\/?$/;
 const READ_ONLY_READER_PAGES = new Set(["/", "/ask", "/ask/"]);
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 type RouteAccess =
   "public-reader-source" | "reader-access" | "reader-app" | "operator-only";
 
-function applySecurityHeaders(response: NextResponse): NextResponse {
+function applySecurityHeaders(
+  response: NextResponse,
+  { enableTurnstileCsp = false }: { enableTurnstileCsp?: boolean } = {},
+): NextResponse {
   // Next.js needs its own inline bootstrap scripts and, in dev, eval + the HMR socket.
-  const scriptSrc =
-    process.env.NODE_ENV === "production"
-      ? "script-src 'self' 'unsafe-inline'"
-      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  const scriptSrcParts = ["'self'", "'unsafe-inline'"];
+  if (process.env.NODE_ENV !== "production")
+    scriptSrcParts.push("'unsafe-eval'");
+  if (enableTurnstileCsp) scriptSrcParts.push(TURNSTILE_ORIGIN);
   response.headers.set(
     "Content-Security-Policy",
     [
       "default-src 'none'",
-      scriptSrc,
+      `script-src ${scriptSrcParts.join(" ")}`,
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' data:",
       "connect-src 'self' ws: wss:",
+      ...(enableTurnstileCsp ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
       "base-uri 'none'",
       "frame-ancestors 'none'",
     ].join("; "),
@@ -63,7 +69,9 @@ export function classifyRoute(pathname: string, method: string): RouteAccess {
   if (
     ((method === "GET" || method === "HEAD") &&
       (pathname === "/access" || pathname === "/access/")) ||
-    ((method === "POST" || method === "DELETE") && pathname === "/api/access")
+    ((method === "POST" || method === "DELETE") &&
+      pathname === "/api/access") ||
+    (method === "POST" && pathname === "/api/verify-human")
   ) {
     return "reader-access";
   }
@@ -161,7 +169,9 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  return applySecurityHeaders(NextResponse.next());
+  const enableTurnstileCsp =
+    READ_ONLY_READER_PAGES.has(pathname) && isTurnstileActive();
+  return applySecurityHeaders(NextResponse.next(), { enableTurnstileCsp });
 }
 
 export const config = {

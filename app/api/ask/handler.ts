@@ -6,6 +6,7 @@ import {
 } from "../../../src/dip/constants";
 import { authorizeReaderSession } from "../../../src/reader/access";
 import { answerProceedings, selectForAnswer } from "../../../src/reader/ask";
+import type { TurnstileVerifier } from "../../../src/reader/bot-verification";
 import { inferLanguage } from "../../../src/reader/language";
 import {
   askErrorHttpStatus,
@@ -27,6 +28,7 @@ const bodySchema = z.object({
     .array(z.string().max(20).regex(PROCEEDING_API_ID_PATTERN))
     .max(MULTI_PROCEEDING_LIMIT)
     .optional(),
+  turnstileToken: z.string().optional(),
 });
 
 type ErrorCode = "invalid_request" | "generation_failed" | AskErrorCode;
@@ -36,6 +38,7 @@ type AskHandlerDeps = {
   authorize: typeof authorizeReaderSession;
   selectForAnswer: typeof selectForAnswer;
   answerProceedings: typeof answerProceedings;
+  verifyTurnstile?: TurnstileVerifier;
 };
 
 const defaultDeps: AskHandlerDeps = {
@@ -77,48 +80,51 @@ export async function handleAskPost(
 
   const { question } = parsed.data;
   const language = inferLanguage(question, parsed.data.language);
-  try {
-    return await withReaderAccess(
-      request.headers,
-      {
-        consume: "question",
-        lazySpend: true,
-        getDatabase: deps.database,
-        authorize: deps.authorize,
+  return withReaderAccess(
+    request.headers,
+    {
+      consume: "question",
+      lazySpend: true,
+      getDatabase: deps.database,
+      authorize: deps.authorize,
+      botVerification: {
+        request,
+        turnstileToken: parsed.data.turnstileToken,
+        verifier: deps.verifyTurnstile,
       },
-      async (client, spendGuard) => {
-        const selection = await deps.selectForAnswer(client, {
-          question,
-          language,
-          proceedingApiIds: parsed.data.proceedingApiIds,
-          beforeSpend: spendGuard?.claim,
-        });
-        if (selection.kind === "error")
-          return failure(
-            selection.code,
-            selection.message,
-            askErrorHttpStatus(selection.code),
-          );
+      onError: (cause) =>
+        failure(
+          "generation_failed",
+          cause instanceof Error ? cause.message : "Brief generation failed.",
+          500,
+        ),
+    },
+    async (client, spendGuard) => {
+      const selection = await deps.selectForAnswer(client, {
+        question,
+        language,
+        proceedingApiIds: parsed.data.proceedingApiIds,
+        beforeSpend: spendGuard?.claim,
+      });
+      if (selection.kind === "error")
+        return failure(
+          selection.code,
+          selection.message,
+          askErrorHttpStatus(selection.code),
+        );
 
-        const answer = await deps.answerProceedings(client, {
-          question,
-          language,
-          dossiers: selection.dossiers,
-          matched: selection.matched,
-          summaryMode: parsed.data.mode ?? "detailed",
-          beforeSpend: spendGuard?.claim,
-        });
-        return Response.json({
-          kind: "answer",
-          answer,
-        });
-      },
-    );
-  } catch (cause) {
-    return failure(
-      "generation_failed",
-      cause instanceof Error ? cause.message : "Brief generation failed.",
-      500,
-    );
-  }
+      const answer = await deps.answerProceedings(client, {
+        question,
+        language,
+        dossiers: selection.dossiers,
+        matched: selection.matched,
+        summaryMode: parsed.data.mode ?? "detailed",
+        beforeSpend: spendGuard?.claim,
+      });
+      return Response.json({
+        kind: "answer",
+        answer,
+      });
+    },
+  );
 }

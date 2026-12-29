@@ -122,23 +122,26 @@ export function readTrustedProxyMode(
   return "traefik";
 }
 
-export function normalizeClientIp(raw: string | null | undefined): string {
+function normalizeIpInternal(
+  raw: string | null | undefined,
+  maskIpv6: boolean,
+): string | null {
   const trimmed = raw?.trim();
-  if (!trimmed) return UNKNOWN_CLIENT;
+  if (!trimmed) return null;
 
   const candidate = stripPortAndBrackets(trimmed);
-  if (!candidate) return UNKNOWN_CLIENT;
+  if (!candidate) return null;
 
   const version = isIP(candidate);
   if (version === 4) {
     return candidate;
   }
   if (version !== 6) {
-    return UNKNOWN_CLIENT;
+    return null;
   }
 
   const hextets = expandIpv6Hextets(candidate);
-  if (!hextets) return UNKNOWN_CLIENT;
+  if (!hextets) return null;
 
   const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
 
@@ -155,9 +158,17 @@ export function normalizeClientIp(raw: string | null | undefined): string {
     return `${(h6 >> 8) & 0xff}.${h6 & 0xff}.${(h7 >> 8) & 0xff}.${h7 & 0xff}`;
   }
 
+  if (!maskIpv6) {
+    return candidate;
+  }
+
   // Mask IPv6 addresses to their canonical /64 prefix so host rotation
   // within one allocation shares a single rate-limit and concurrency bucket.
   return `${formatHextet(h0)}:${formatHextet(h1)}:${formatHextet(h2)}:${formatHextet(h3)}::/64`;
+}
+
+export function normalizeClientIp(raw: string | null | undefined): string {
+  return normalizeIpInternal(raw, true) ?? UNKNOWN_CLIENT;
 }
 
 function rightmostForwardedFor(headers: HeaderReader): string | undefined {
@@ -173,6 +184,33 @@ function realIpHeader(headers: HeaderReader): string | undefined {
   return headers.get("x-real-ip")?.trim() || undefined;
 }
 
+function rawForwardedIp(
+  headers: HeaderReader,
+  env: Record<string, string | undefined>,
+): string | undefined {
+  const mode = readTrustedProxyMode(env);
+  if (mode === "none") return undefined;
+
+  if (mode === "cloudflare") {
+    const cfIp = headers.get("cf-connecting-ip")?.trim() || undefined;
+    if (cfIp) return cfIp;
+  }
+
+  return rightmostForwardedFor(headers) ?? realIpHeader(headers);
+}
+
+// Extracts the real client IP (unmasked IPv6) for external verification APIs
+// such as Turnstile Siteverify; returns undefined when unavailable or disabled.
+export function extractClientIp(
+  headers: HeaderReader,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const candidate = rawForwardedIp(headers, env);
+  return candidate
+    ? (normalizeIpInternal(candidate, false) ?? undefined)
+    : undefined;
+}
+
 export function extractClientKey(
   headers: HeaderReader,
   env: Record<string, string | undefined> = process.env,
@@ -180,12 +218,7 @@ export function extractClientKey(
   const mode = readTrustedProxyMode(env);
   if (mode === "none") return LOCAL_CLIENT;
 
-  if (mode === "cloudflare") {
-    const cfIp = headers.get("cf-connecting-ip")?.trim() || undefined;
-    if (cfIp) return normalizeClientIp(cfIp);
-  }
-
-  const candidate = rightmostForwardedFor(headers) ?? realIpHeader(headers);
+  const candidate = rawForwardedIp(headers, env);
   if (candidate) return normalizeClientIp(candidate);
 
   return isLocalRequest(headers) ? LOCAL_CLIENT : UNKNOWN_CLIENT;

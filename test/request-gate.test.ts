@@ -89,6 +89,8 @@ test("route classification cleanly separates public sources, reader access, read
   assert.equal(classifyRoute("/api/access", "POST"), "reader-access");
   assert.equal(classifyRoute("/api/access", "DELETE"), "reader-access");
   assert.equal(classifyRoute("/api/access", "GET"), "operator-only");
+  assert.equal(classifyRoute("/api/verify-human", "POST"), "reader-access");
+  assert.equal(classifyRoute("/api/verify-human", "GET"), "operator-only");
 
   for (const path of [
     "/",
@@ -551,4 +553,90 @@ test("READER_ACCESS_MODE=public allows reader routes off loopback while keeping 
     assert.equal(badMethod.status, 405, `POST ${page}`);
     assert.equal(badMethod.headers.get("allow"), "GET, HEAD");
   }
+});
+
+test("proxy adds Turnstile CSP strictly on active public-mode / and /ask pages", (t) => {
+  const saved = {
+    READER_ACCESS_MODE: process.env.READER_ACCESS_MODE,
+    TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
+    TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+    TURNSTILE_EXPECTED_HOSTNAMES: process.env.TURNSTILE_EXPECTED_HOSTNAMES,
+    READER_VERIFICATION_SECRET: process.env.READER_VERIFICATION_SECRET,
+    READER_BOT_VERIFICATION_BYPASS: process.env.READER_BOT_VERIFICATION_BYPASS,
+  };
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  process.env.READER_ACCESS_MODE = "public";
+  process.env.TURNSTILE_SITE_KEY = "0x4AAAAAAAtestsite";
+  process.env.TURNSTILE_SECRET_KEY = "0x4AAAAAAAtestsecret";
+  process.env.TURNSTILE_EXPECTED_HOSTNAMES = "klarantwort.app";
+  process.env.READER_VERIFICATION_SECRET =
+    "test-verification-secret-at-least-32-chars";
+  delete process.env.READER_BOT_VERIFICATION_BYPASS;
+
+  // Active public mode reader pages allow Turnstile script-src and frame-src only.
+  for (const page of ["/", "/ask?q=test"]) {
+    const res = proxy(makeProxyRequest(page, { host: "klarantwort.app" }));
+    const csp = res.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /default-src 'none'/, page);
+    assert.match(csp, /base-uri 'none'/, page);
+    assert.match(csp, /frame-ancestors 'none'/, page);
+    assert.match(
+      csp,
+      /script-src[^;]*https:\/\/challenges\.cloudflare\.com/,
+      page,
+    );
+    assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com/, page);
+  }
+
+  // /source/*, /access, and /api/* NEVER receive Turnstile CSP permissions.
+  for (const [route, method] of [
+    ["/source/step/701888", "GET"],
+    ["/source/proceeding/339848", "GET"],
+    ["/source/document/291709", "GET"],
+    ["/access", "GET"],
+    ["/api/verify-human", "POST"],
+    ["/api/select", "POST"],
+  ] as const) {
+    const res = proxy(
+      makeProxyRequest(route, { host: "klarantwort.app", method }),
+    );
+    const csp = res.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /default-src 'none'/, route);
+    assert.doesNotMatch(csp, /challenges\.cloudflare\.com|frame-src/, route);
+  }
+
+  // Bypassed, misconfigured, invite, auto, and disabled modes never widen CSP.
+  process.env.READER_BOT_VERIFICATION_BYPASS = "1";
+  const bypassedCsp =
+    proxy(makeProxyRequest("/", { host: "klarantwort.app" })).headers.get(
+      "content-security-policy",
+    ) ?? "";
+  assert.doesNotMatch(bypassedCsp, /challenges\.cloudflare\.com|frame-src/);
+
+  delete process.env.READER_BOT_VERIFICATION_BYPASS;
+  for (const mode of ["invite", "auto", "disabled"] as const) {
+    process.env.READER_ACCESS_MODE = mode;
+    const csp =
+      proxy(makeProxyRequest("/", { host: "klarantwort.app" })).headers.get(
+        "content-security-policy",
+      ) ?? "";
+    assert.doesNotMatch(csp, /challenges\.cloudflare\.com|frame-src/, mode);
+  }
+
+  process.env.READER_ACCESS_MODE = "public";
+  delete process.env.TURNSTILE_SITE_KEY;
+  const misconfiguredCsp =
+    proxy(makeProxyRequest("/", { host: "klarantwort.app" })).headers.get(
+      "content-security-policy",
+    ) ?? "";
+  assert.doesNotMatch(
+    misconfiguredCsp,
+    /challenges\.cloudflare\.com|frame-src/,
+  );
 });

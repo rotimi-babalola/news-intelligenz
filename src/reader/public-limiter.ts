@@ -1,5 +1,9 @@
 import { positiveEnvInt } from "./access-policy";
-import { evictExpiredOrOldest, isWindowExpired } from "./bounded-window";
+import {
+  createRollingWindowCounter,
+  evictExpiredOrOldest,
+  isWindowExpired,
+} from "./bounded-window";
 
 const DEFAULT_PUBLIC_BURST_LIMIT_PER_MINUTE = 10;
 const DEFAULT_PUBLIC_DAILY_LIMIT = 20;
@@ -9,7 +13,6 @@ const DEFAULT_MAX_KEYS = 5_000;
 const DEFAULT_MAX_LEASE_MS = 5 * 60_000;
 const DEFAULT_CONCURRENCY_RETRY_AFTER_SECONDS = 5;
 
-type BurstEntry = { windowStartMs: number; count: number };
 type DailyEntry = { day: string; count: number };
 type InFlightLease = { id: number; acquiredAtMs: number };
 
@@ -87,7 +90,7 @@ export function createPublicClientLimiter(
     config.concurrencyRetryAfterSeconds ??
     DEFAULT_CONCURRENCY_RETRY_AFTER_SECONDS;
 
-  const burstWindows = new Map<string, BurstEntry>();
+  const burstCounter = createRollingWindowCounter({ windowMs, maxKeys });
   const dailyCounters = new Map<string, DailyEntry>();
   const inFlightLeases = new Map<string, InFlightLease[]>();
   let nextLeaseId = 1;
@@ -223,45 +226,24 @@ export function createPublicClientLimiter(
       }
 
       // 3. Per-client rolling burst check.
-      let existingBurst: BurstEntry | undefined;
-      let burstActive = false;
       if (countBurst) {
-        existingBurst = burstWindows.get(clientKey);
-        burstActive =
-          existingBurst !== undefined &&
-          !isWindowExpired(existingBurst.windowStartMs, nowMs, windowMs);
-        if (existingBurst && !burstActive) {
-          burstWindows.delete(clientKey);
-          existingBurst = undefined;
-        }
-        if (
-          burstActive &&
-          existingBurst &&
-          existingBurst.count >= limits.burstLimitPerMinute
-        ) {
-          const retryAfterSeconds = Math.max(
-            1,
-            Math.ceil((existingBurst.windowStartMs + windowMs - nowMs) / 1000),
-          );
+        const burst = burstCounter.check(clientKey, {
+          nowMs,
+          limit: limits.burstLimitPerMinute,
+        });
+        if (!burst.allowed) {
           return {
             allowed: false,
             scope: "public_burst",
             reason: "burst",
-            retryAfterSeconds,
+            retryAfterSeconds: burst.retryAfterSeconds,
           };
         }
       }
 
       // All checks passed — commit mutations synchronously.
       if (countBurst) {
-        if (burstActive && existingBurst) {
-          existingBurst.count += 1;
-        } else {
-          evictExpiredOrOldest(burstWindows, maxKeys, (entry) =>
-            isWindowExpired(entry.windowStartMs, nowMs, windowMs),
-          );
-          burstWindows.set(clientKey, { windowStartMs: nowMs, count: 1 });
-        }
+        burstCounter.record(clientKey, nowMs);
       }
 
       let refundDaily = () => {};

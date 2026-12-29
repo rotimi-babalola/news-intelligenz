@@ -3,6 +3,7 @@ import { database } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import { authorizeReaderSession } from "../../../src/reader/access";
 import { selectForAnswer } from "../../../src/reader/ask";
+import type { TurnstileVerifier } from "../../../src/reader/bot-verification";
 import { inferLanguage } from "../../../src/reader/language";
 import {
   askErrorHttpStatus,
@@ -16,6 +17,7 @@ import {
 const bodySchema = z.object({
   question: z.string().trim().min(1).max(MAX_BRIEF_QUESTION_LENGTH),
   language: z.enum(["en", "de"]).optional(),
+  turnstileToken: z.string().optional(),
 });
 
 type ErrorCode = "invalid_request" | AskErrorCode;
@@ -24,6 +26,7 @@ type SelectHandlerDeps = {
   database: typeof database;
   authorize: typeof authorizeReaderSession;
   selectForAnswer: typeof selectForAnswer;
+  verifyTurnstile?: TurnstileVerifier;
 };
 
 const defaultDeps: SelectHandlerDeps = {
@@ -58,38 +61,41 @@ export async function handleSelectPost(
   // landing must resolve with the same language it sends to /ask or the pinned
   // set differs from the cold one.
   const language = inferLanguage(question, parsed.data.language);
-  try {
-    return await withReaderAccess(
-      request.headers,
-      {
-        consume: "burst",
-        lazySpend: true,
-        getDatabase: deps.database,
-        authorize: deps.authorize,
+  return withReaderAccess(
+    request.headers,
+    {
+      consume: "burst",
+      lazySpend: true,
+      getDatabase: deps.database,
+      authorize: deps.authorize,
+      botVerification: {
+        request,
+        turnstileToken: parsed.data.turnstileToken,
+        verifier: deps.verifyTurnstile,
       },
-      async (prisma, spendGuard) => {
-        const selection = await deps.selectForAnswer(prisma, {
-          question,
-          language,
-          beforeSpend: spendGuard?.check,
-        });
-        if (selection.kind === "error")
-          return failure(
-            selection.code,
-            selection.message,
-            askErrorHttpStatus(selection.code),
-          );
-        return Response.json({
-          kind: "resolved",
-          proceedingApiIds: selection.dossiers.map((dossier) => dossier.apiId),
-        });
-      },
-    );
-  } catch (cause) {
-    return failure(
-      "search_failed",
-      cause instanceof Error ? cause.message : "Search failed.",
-      500,
-    );
-  }
+      onError: (cause) =>
+        failure(
+          "search_failed",
+          cause instanceof Error ? cause.message : "Search failed.",
+          500,
+        ),
+    },
+    async (prisma, spendGuard) => {
+      const selection = await deps.selectForAnswer(prisma, {
+        question,
+        language,
+        beforeSpend: spendGuard?.check,
+      });
+      if (selection.kind === "error")
+        return failure(
+          selection.code,
+          selection.message,
+          askErrorHttpStatus(selection.code),
+        );
+      return Response.json({
+        kind: "resolved",
+        proceedingApiIds: selection.dossiers.map((dossier) => dossier.apiId),
+      });
+    },
+  );
 }

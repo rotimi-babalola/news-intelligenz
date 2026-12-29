@@ -309,6 +309,7 @@ test("public API routes emit opaque capacity 429s without running selection/gene
   const prisma = await isolatedDatabase();
   withEnv(t, {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_GLOBAL_DAILY_LIMIT: "2",
   });
   try {
@@ -426,6 +427,7 @@ test("in-memory public burst throttle rejects POST /api/select and POST /api/ask
   const clientIp = "203.0.113.249";
   withEnv(t, {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_TRUSTED_PROXY_MODE: "traefik",
     READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "1",
     READER_PUBLIC_DAILY_LIMIT: "10",
