@@ -12,15 +12,24 @@ import {
   type ProceedingBrief,
 } from "../src/dip/explain/index.js";
 import { createBriefSnapshot } from "../src/dip/explain/evidence.js";
-import { saveProceedingBrief, saveReaderSummary } from "../src/dip/db/index.js";
+import {
+  findQueryEmbedding,
+  saveProceedingBrief,
+  saveQueryEmbedding,
+  saveReaderSummary,
+} from "../src/dip/db/index.js";
 import { answerSnapshotFingerprint } from "../src/dip/explain/answer-summary.js";
 import { simpleSnapshotFingerprint } from "../src/dip/explain/simple-summary.js";
 import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { createEmbeddingProvider } from "../src/dip/search/embedding.js";
 import {
   authorizeReaderSession,
+  checkReaderPageAccess,
   getPersonalDailyQuota,
 } from "../src/reader/access.js";
+import { READER_INVITE_COOKIE } from "../src/reader/access-policy.js";
+import { issueReaderInvite } from "../src/reader/invites.js";
+import { ReaderSpendRefusedError } from "../src/reader/spend-guard.js";
 import { buildAnswerSummaryCatalog } from "../src/reader/answer-summary.js";
 import { answerProceedings, selectForAnswer } from "../src/reader/ask.js";
 import { groupedAnswer, toSectionInput } from "../src/reader/grouped.js";
@@ -780,6 +789,757 @@ test("public follow-up switch checks caps without consuming daily quota, while a
     );
     assert.equal(cappedSwitch.status, 429);
     assert.equal(selectChecks, selectBeforeCapped);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("invite mode preserves personal and global daily quotas on full cache hits across API and page flows", async (t) => {
+  const prisma = await isolatedDatabase();
+  const now = new Date("2026-12-29T09:00:00.000Z");
+  const today = "2026-12-29";
+  const env = {
+    READER_ACCESS_MODE: "invite",
+    READER_GLOBAL_DAILY_LIMIT: "1",
+    READER_DEFAULT_DAILY_LIMIT: "1",
+    READER_BURST_LIMIT_PER_MINUTE: "20",
+  };
+  withEnv(t, env);
+
+  try {
+    const invite = await issueReaderInvite(prisma, "Cache tester", {
+      dailyLimit: 1,
+    });
+    const question = "How should electricity grid charges change in 2029?";
+    const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+    const identity = "invite-cache-hit-v1";
+    const providerCalls: string[] = [];
+    const provider = makeExplainerProvider(identity, (op) =>
+      providerCalls.push(op),
+    );
+
+    await seedDossierRecord(prisma, dossier, now);
+    const brief = makeCachedBrief(dossier.apiId, question);
+    const snapshot = await createBriefSnapshot(prisma, dossier);
+    const briefKey = snapshot.cacheKey({
+      question,
+      language: "en",
+      providerIdentity: identity,
+    });
+    await saveProceedingBrief(prisma, briefKey, dossier.apiId, "en", brief);
+
+    const base = groupedAnswer(
+      "en",
+      [toSectionInput({ dossier, brief }, "en")],
+      1,
+    );
+    const { sectionRecords } = buildAnswerSummaryCatalog(base.sections);
+    const firstClaimId = sectionRecords[0]?.claims[0]?.id;
+    assert.ok(firstClaimId);
+
+    const answerKey = summaryCacheKey({
+      kind: "answer",
+      question,
+      language: "en",
+      snapshot: answerSnapshotFingerprint([dossier], sectionRecords),
+      providerIdentity: identity,
+    });
+    await saveReaderSummary(prisma, {
+      key: answerKey,
+      kind: "answer",
+      language: "en",
+      summary: {
+        lead: { text: "Cached detailed lead.", claimIds: [firstClaimId] },
+        points: [{ text: "Cached detailed point.", claimIds: [firstClaimId] }],
+      },
+    });
+
+    const proceedings = buildSimpleSummaryProceedings(base.sections);
+    const simpleKey = summaryCacheKey({
+      kind: "simple",
+      question,
+      language: "en",
+      snapshot: simpleSnapshotFingerprint(
+        [dossier],
+        proceedings,
+        sectionRecords,
+      ),
+      providerIdentity: identity,
+    });
+    await saveReaderSummary(prisma, {
+      key: simpleKey,
+      kind: "simple",
+      language: "en",
+      summary: {
+        lead: { text: "Cached simple lead.", claimIds: [firstClaimId] },
+        points: [{ text: "Cached simple point.", claimIds: [firstClaimId] }],
+      },
+    });
+
+    let embedCalls = 0;
+    const embeddingProvider = createEmbeddingProvider({
+      config: () => ({
+        model: "test-model",
+        indexId: "invite-test-index",
+        baseUrl: "https://api.openai.com/v1",
+        apiKey: "sk-test",
+        format: "openai",
+        documentInstruction: "",
+        queryInstruction: "",
+      }),
+      fetch: async () => {
+        embedCalls += 1;
+        return new Response(
+          JSON.stringify({
+            model: "test-model",
+            data: [{ index: 0, embedding: unitVector }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+    const store = {
+      load: (key: string) => findQueryEmbedding(prisma, key),
+      save: (key: string, vector: number[]) =>
+        saveQueryEmbedding(prisma, key, vector),
+    };
+    await embeddingProvider.embedText(question, "query", { store });
+    assert.equal(embedCalls, 1);
+
+    // Exhaust both personal invite cap and global daily cap before cache hits.
+    await prisma.readerUsageDay.create({
+      data: { day: today, questionsCount: 1 },
+    });
+    await prisma.readerInvite.update({
+      where: { id: invite.id },
+      data: { usageDay: today, questionsToday: 1 },
+    });
+
+    const headers = new Headers({
+      host: "klarantwort.app",
+      origin: "https://klarantwort.app",
+      "content-type": "application/json",
+      cookie: `${READER_INVITE_COOKIE}=${invite.token}`,
+    });
+
+    // Detailed and Simple /api/ask cache hits succeed without spending.
+    for (const mode of ["detailed", "simple"] as const) {
+      const res = await handleAskPost(
+        new Request("https://klarantwort.app/api/ask", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ question, language: "en", mode }),
+        }),
+        {
+          database: () => prisma,
+          authorize: (db, reqHeaders, opts) =>
+            authorizeReaderSession(db, reqHeaders, { ...opts, now, env }),
+          selectForAnswer: (client, params) =>
+            selectForAnswer(client, params, async (query) => {
+              await embeddingProvider.embedText(query, "query", {
+                beforeSpend: params.beforeSpend,
+                store,
+              });
+              return [dossier];
+            }),
+          answerProceedings: (client, params) =>
+            answerProceedings(client, params, {
+              generateBrief: (req) =>
+                generateProceedingBrief(client, req, provider, {
+                  beforeSpend: params.beforeSpend,
+                }),
+              generateSummary: (req) =>
+                generateAnswerSummary(client, req, provider, {
+                  beforeSpend: params.beforeSpend,
+                }),
+              generateSimple: (req) =>
+                generateSimpleSummary(client, req, provider, {
+                  beforeSpend: params.beforeSpend,
+                }),
+            }),
+        },
+      );
+      assert.equal(res.status, 200);
+    }
+
+    // /api/select cache hit succeeds without spending.
+    const selectRes = await handleSelectPost(
+      new Request("https://klarantwort.app/api/select", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question, language: "en" }),
+      }),
+      {
+        database: () => prisma,
+        authorize: (db, reqHeaders, opts) =>
+          authorizeReaderSession(db, reqHeaders, { ...opts, now, env }),
+        selectForAnswer: (client, params) =>
+          selectForAnswer(client, params, async (query) => {
+            await embeddingProvider.embedText(query, "query", {
+              beforeSpend: params.beforeSpend,
+              store,
+            });
+            return [dossier];
+          }),
+      },
+    );
+    assert.equal(selectRes.status, 200);
+
+    // /ask page access flow (lazySpend + retainClient + prismaProvider) succeeds on cache hit.
+    const pageAccess = await checkReaderPageAccess(headers, {
+      consume: "question",
+      lazySpend: true,
+      retainClient: true,
+      prismaProvider: () => prisma,
+    });
+    assert.equal(pageAccess.status, "allowed");
+    assert.ok(pageAccess.prisma);
+    assert.ok(pageAccess.spendGuard);
+    try {
+      const selected = await selectForAnswer(
+        pageAccess.prisma,
+        {
+          question,
+          language: "en",
+          beforeSpend: pageAccess.spendGuard.claim,
+        },
+        async (query) => {
+          await embeddingProvider.embedText(query, "query", {
+            beforeSpend: pageAccess.spendGuard?.claim,
+            store,
+          });
+          return [dossier];
+        },
+      );
+      assert.equal(selected.kind, "selected");
+      await answerProceedings(
+        prisma,
+        {
+          question,
+          language: "en",
+          dossiers: selected.dossiers,
+          matched: selected.matched,
+          summaryMode: "detailed",
+          beforeSpend: pageAccess.spendGuard.claim,
+        },
+        {
+          generateBrief: (req) =>
+            generateProceedingBrief(prisma, req, provider, {
+              beforeSpend: pageAccess.spendGuard?.claim,
+            }),
+          generateSummary: (req) =>
+            generateAnswerSummary(prisma, req, provider, {
+              beforeSpend: pageAccess.spendGuard?.claim,
+            }),
+        },
+      );
+    } finally {
+      await pageAccess.prisma.$disconnect();
+    }
+
+    assert.equal(embedCalls, 1);
+    assert.deepEqual(providerCalls, []);
+    assert.equal(
+      (await prisma.readerUsageDay.findUniqueOrThrow({ where: { day: today } }))
+        .questionsCount,
+      1,
+    );
+    assert.equal(
+      (
+        await prisma.readerInvite.findUniqueOrThrow({
+          where: { id: invite.id },
+        })
+      ).questionsToday,
+      1,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("invite mode coalesces concurrent misses, rolls back on global cap, and survives disconnected access.prisma", async (t) => {
+  const prisma = await isolatedDatabase();
+  const now = new Date("2026-12-29T09:00:00.000Z");
+  const today = "2026-12-29";
+  const env = {
+    READER_ACCESS_MODE: "invite",
+    READER_GLOBAL_DAILY_LIMIT: "5",
+    READER_DEFAULT_DAILY_LIMIT: "5",
+    READER_BURST_LIMIT_PER_MINUTE: "20",
+  };
+  withEnv(t, env);
+
+  try {
+    const inviteA = await issueReaderInvite(prisma, "Invite A", {
+      dailyLimit: 5,
+    });
+    const inviteB = await issueReaderInvite(prisma, "Invite B", {
+      dailyLimit: 5,
+    });
+    const question = "What changes for district heating pricing?";
+    const dossier = makeDossier("340222", { type: "Kleine Anfrage" });
+    await seedDossierRecord(prisma, dossier, now);
+
+    let globalCountWhenStarted = -1;
+    let briefCalls = 0;
+    const provider = makeExplainerProvider("invite-miss-v1", () => {}, {
+      generate: async () => {
+        briefCalls += 1;
+        const row = await prisma.readerUsageDay.findUnique({
+          where: { day: today },
+        });
+        globalCountWhenStarted = row?.questionsCount ?? 0;
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        return {
+          claims: [
+            {
+              section: "answer",
+              text: "District heating pricing changes.",
+              quote:
+                dossier.evidence[0]?.entity === "dokument"
+                  ? dossier.evidence[0].passage
+                  : "passage",
+              evidenceId: "1",
+            },
+          ],
+          missing: [],
+        };
+      },
+      summarizeAnswer: async () => ({
+        lead: { text: "Heating prices change.", claimIds: ["c1"] },
+        points: [{ text: "District heating updates.", claimIds: ["c1"] }],
+      }),
+    });
+
+    const makeMiss = (token: string) =>
+      handleAskPost(
+        new Request("https://klarantwort.app/api/ask", {
+          method: "POST",
+          headers: {
+            host: "klarantwort.app",
+            origin: "https://klarantwort.app",
+            "content-type": "application/json",
+            cookie: `${READER_INVITE_COOKIE}=${token}`,
+          },
+          body: JSON.stringify({ question, language: "en", mode: "detailed" }),
+        }),
+        {
+          database: () => prisma,
+          authorize: (db, reqHeaders, opts) =>
+            authorizeReaderSession(db, reqHeaders, { ...opts, now, env }),
+          selectForAnswer: async () => ({
+            kind: "selected",
+            matched: 1,
+            dossiers: [dossier],
+          }),
+          answerProceedings: (client, params) =>
+            answerProceedings(client, params, {
+              generateBrief: (req) =>
+                generateProceedingBrief(client, req, provider, {
+                  beforeSpend: params.beforeSpend,
+                }),
+              generateSummary: (req) =>
+                generateAnswerSummary(client, req, provider, {
+                  beforeSpend: params.beforeSpend,
+                }),
+            }),
+        },
+      );
+
+    // Concurrent identical misses coalesce onto one brief call and charge 1 total.
+    const [resA, resB] = await Promise.all([
+      makeMiss(inviteA.token),
+      makeMiss(inviteB.token),
+    ]);
+    assert.equal(resA.status, 200);
+    assert.equal(resB.status, 200);
+    assert.equal(briefCalls, 1);
+    assert.equal(globalCountWhenStarted, 1);
+    assert.equal(
+      (await prisma.readerUsageDay.findUniqueOrThrow({ where: { day: today } }))
+        .questionsCount,
+      1,
+    );
+    const [rowA, rowB] = await Promise.all([
+      prisma.readerInvite.findUniqueOrThrow({ where: { id: inviteA.id } }),
+      prisma.readerInvite.findUniqueOrThrow({ where: { id: inviteB.id } }),
+    ]);
+    assert.deepEqual(
+      [rowA.questionsToday, rowB.questionsToday].sort((a, b) => a - b),
+      [0, 1],
+    );
+
+    // Global cap refusal leaves invite.questionsToday unchanged (atomic rollback).
+    const cappedEnv = { ...env, READER_GLOBAL_DAILY_LIMIT: "1" };
+    const cappedInvite = await issueReaderInvite(prisma, "Global capped", {
+      dailyLimit: 5,
+    });
+    const cappedAuth = await authorizeReaderSession(
+      prisma,
+      new Headers({
+        host: "klarantwort.app",
+        cookie: `${READER_INVITE_COOKIE}=${cappedInvite.token}`,
+      }),
+      { consume: "question", lazySpend: true, now, env: cappedEnv },
+    );
+    assert.equal(cappedAuth.status, "allowed");
+    assert.ok(cappedAuth.spendGuard);
+    await assert.rejects(
+      () => cappedAuth.spendGuard!.claim(),
+      (cause: unknown) =>
+        cause instanceof ReaderSpendRefusedError &&
+        cause.decision.reason === "capacity",
+    );
+    assert.equal(
+      (
+        await prisma.readerInvite.findUniqueOrThrow({
+          where: { id: cappedInvite.id },
+        })
+      ).questionsToday,
+      0,
+    );
+
+    // Disconnecting access.prisma returned by checkReaderPageAccess must not break
+    // spendGuard.claim() because the guard uses prismaProvider.
+    const pageInvite = await issueReaderInvite(prisma, "Page lifetime", {
+      dailyLimit: 2,
+    });
+    const pageAccess = await checkReaderPageAccess(
+      new Headers({
+        host: "klarantwort.app",
+        cookie: `${READER_INVITE_COOKIE}=${pageInvite.token}`,
+      }),
+      {
+        consume: "question",
+        lazySpend: true,
+        retainClient: true,
+        prismaProvider: () => prisma,
+      },
+    );
+    assert.equal(pageAccess.status, "allowed");
+    assert.ok(pageAccess.prisma);
+    assert.ok(pageAccess.spendGuard);
+    await pageAccess.prisma.$disconnect();
+    await pageAccess.spendGuard.claim();
+    assert.equal(
+      (
+        await prisma.readerInvite.findUniqueOrThrow({
+          where: { id: pageInvite.id },
+        })
+      ).questionsToday,
+      1,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("invite mode follow-up switch checks caps without spending, cached follow-up spends 0, uncached spends 1", async (t) => {
+  const prisma = await isolatedDatabase();
+  const now = new Date("2026-12-29T09:00:00.000Z");
+  const today = "2026-12-29";
+  const env = {
+    READER_ACCESS_MODE: "invite",
+    READER_GLOBAL_DAILY_LIMIT: "1",
+    READER_DEFAULT_DAILY_LIMIT: "1",
+    READER_BURST_LIMIT_PER_MINUTE: "20",
+  };
+  withEnv(t, env);
+
+  try {
+    const invite = await issueReaderInvite(prisma, "Follow-up tester", {
+      dailyLimit: 1,
+    });
+    const pinned = makeDossier("339848", { type: "Kleine Anfrage" });
+    const candidate = {
+      apiId: "340999",
+      title: "Mietpreisbremse",
+      type: "Gesetzentwurf",
+    };
+
+    const makeFollowUp = (
+      question: string,
+      kind: "switch" | "cached_answer" | "uncached_answer",
+    ) =>
+      handleFollowUpPost(
+        new Request("https://klarantwort.app/api/ask/follow-up", {
+          method: "POST",
+          headers: {
+            host: "klarantwort.app",
+            origin: "https://klarantwort.app",
+            "content-type": "application/json",
+            cookie: `${READER_INVITE_COOKIE}=${invite.token}`,
+          },
+          body: JSON.stringify({
+            question,
+            language: "en",
+            proceedingApiIds: [pinned.apiId],
+          }),
+        }),
+        {
+          database: () => prisma,
+          authorize: (db, reqHeaders, opts) =>
+            authorizeReaderSession(db, reqHeaders, { ...opts, now, env }),
+          selectForFollowUp: async (_client, params) => {
+            if (kind !== "cached_answer") {
+              await params.beforeSpend?.();
+            }
+            if (kind === "switch") {
+              return { kind: "switch", candidate };
+            }
+            return { kind: "answer", dossiers: [pinned], matched: 1 };
+          },
+          answerProceedings: async (_client, params) => {
+            if (kind === "uncached_answer") {
+              await params.beforeSpend?.();
+            }
+            return groupedAnswer("en", [], 1);
+          },
+          getPersonalDailyQuota: (reqHeaders, opts) =>
+            getPersonalDailyQuota(reqHeaders, { ...opts, now, env }),
+        },
+      );
+
+    // 1. Switch spends 0.
+    const switchRes = await makeFollowUp("What about rent caps?", "switch");
+    assert.equal(switchRes.status, 200);
+    assert.equal(await prisma.readerUsageDay.count(), 0);
+    assert.equal(
+      (
+        await prisma.readerInvite.findUniqueOrThrow({
+          where: { id: invite.id },
+        })
+      ).questionsToday,
+      0,
+    );
+
+    // 2. Cached follow-up spends 0.
+    const cachedRes = await makeFollowUp("Cached follow-up?", "cached_answer");
+    assert.equal(cachedRes.status, 200);
+    const cachedBody = (await cachedRes.json()) as {
+      personalQuota?: { remaining: number; limit: number };
+    };
+    assert.deepEqual(cachedBody.personalQuota, { remaining: 1, limit: 1 });
+    assert.equal(await prisma.readerUsageDay.count(), 0);
+
+    // 3. Uncached follow-up spends 1.
+    const uncachedRes = await makeFollowUp(
+      "Uncached follow-up?",
+      "uncached_answer",
+    );
+    assert.equal(uncachedRes.status, 200);
+    const uncachedBody = (await uncachedRes.json()) as {
+      personalQuota?: { remaining: number; limit: number };
+    };
+    assert.deepEqual(uncachedBody.personalQuota, { remaining: 0, limit: 1 });
+    assert.equal(
+      (await prisma.readerUsageDay.findUniqueOrThrow({ where: { day: today } }))
+        .questionsCount,
+      1,
+    );
+    assert.equal(
+      (
+        await prisma.readerInvite.findUniqueOrThrow({
+          where: { id: invite.id },
+        })
+      ).questionsToday,
+      1,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("public mode preserves daily quotas across cold L1 restart via Postgres query_embeddings", async (t) => {
+  const prisma = await isolatedDatabase();
+  const limiter = createPublicClientLimiter();
+  const now = new Date("2026-12-29T09:00:00.000Z");
+  const today = "2026-12-29";
+  const env = {
+    READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
+    READER_TRUSTED_PROXY_MODE: "traefik",
+    READER_GLOBAL_DAILY_LIMIT: "1",
+    READER_PUBLIC_DAILY_LIMIT: "1",
+    READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "10",
+    READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "2",
+  };
+  withEnv(t, env);
+
+  try {
+    const question = "How does the cold-restart query cache work?";
+    const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+    const identity = "public-cold-restart-v1";
+    const provider = makeExplainerProvider(identity, () => {
+      throw new Error("should not call explainer provider on cache hit");
+    });
+
+    await seedDossierRecord(prisma, dossier, now);
+    const brief = makeCachedBrief(dossier.apiId, question);
+    const snapshot = await createBriefSnapshot(prisma, dossier);
+    const briefKey = snapshot.cacheKey({
+      question,
+      language: "en",
+      providerIdentity: identity,
+    });
+    await saveProceedingBrief(prisma, briefKey, dossier.apiId, "en", brief);
+
+    const base = groupedAnswer(
+      "en",
+      [toSectionInput({ dossier, brief }, "en")],
+      1,
+    );
+    const { sectionRecords } = buildAnswerSummaryCatalog(base.sections);
+    const firstClaimId = sectionRecords[0]?.claims[0]?.id;
+    assert.ok(firstClaimId);
+
+    const answerKey = summaryCacheKey({
+      kind: "answer",
+      question,
+      language: "en",
+      snapshot: answerSnapshotFingerprint([dossier], sectionRecords),
+      providerIdentity: identity,
+    });
+    await saveReaderSummary(prisma, {
+      key: answerKey,
+      kind: "answer",
+      language: "en",
+      summary: {
+        lead: { text: "Cached lead.", claimIds: [firstClaimId] },
+        points: [{ text: "Cached point.", claimIds: [firstClaimId] }],
+      },
+    });
+
+    const embedConfig = () => ({
+      model: "restart-model",
+      indexId: "restart-index",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "sk-test",
+      format: "openai" as const,
+      documentInstruction: "",
+      queryInstruction: "",
+    });
+    const store = {
+      load: (key: string) => findQueryEmbedding(prisma, key),
+      save: (key: string, vector: number[]) =>
+        saveQueryEmbedding(prisma, key, vector),
+    };
+
+    // Warm Postgres query_embeddings using provider 1.
+    let firstEmbedCalls = 0;
+    const warmProvider = createEmbeddingProvider({
+      config: embedConfig,
+      fetch: async () => {
+        firstEmbedCalls += 1;
+        return new Response(
+          JSON.stringify({
+            model: "restart-model",
+            data: [{ index: 0, embedding: unitVector }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+    await warmProvider.embedText(question, "query", { store });
+    assert.equal(firstEmbedCalls, 1);
+
+    // Exhaust both public personal and global daily caps.
+    await prisma.readerUsageDay.create({
+      data: { day: today, questionsCount: 1 },
+    });
+    limiter.tryClaimDaily("203.0.113.90", {
+      today,
+      limits: { burstLimitPerMinute: 10, dailyLimit: 1, maxConcurrent: 2 },
+    });
+
+    // Simulate process restart / separate bundle with a brand-new empty L1 provider.
+    let coldEmbedCalls = 0;
+    const coldProvider = createEmbeddingProvider({
+      config: embedConfig,
+      fetch: async () => {
+        coldEmbedCalls += 1;
+        throw new Error("should not call embedding provider on L2 cache hit");
+      },
+    });
+
+    const headers = new Headers({
+      host: "klarantwort.app",
+      origin: "https://klarantwort.app",
+      "content-type": "application/json",
+      "x-forwarded-for": "203.0.113.90",
+    });
+
+    const askRes = await handleAskPost(
+      new Request("https://klarantwort.app/api/ask", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question, language: "en", mode: "detailed" }),
+      }),
+      {
+        database: () => prisma,
+        authorize: (db, reqHeaders, opts) =>
+          authorizeReaderSession(db, reqHeaders, {
+            ...opts,
+            now,
+            env,
+            publicLimiter: limiter,
+          }),
+        selectForAnswer: (client, params) =>
+          selectForAnswer(client, params, async (query) => {
+            await coldProvider.embedText(query, "query", {
+              beforeSpend: params.beforeSpend,
+              store,
+            });
+            return [dossier];
+          }),
+        answerProceedings: (client, params) =>
+          answerProceedings(client, params, {
+            generateBrief: (req) =>
+              generateProceedingBrief(client, req, provider, {
+                beforeSpend: params.beforeSpend,
+              }),
+            generateSummary: (req) =>
+              generateAnswerSummary(client, req, provider, {
+                beforeSpend: params.beforeSpend,
+              }),
+          }),
+      },
+    );
+    assert.equal(askRes.status, 200);
+
+    const selectRes = await handleSelectPost(
+      new Request("https://klarantwort.app/api/select", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question, language: "en" }),
+      }),
+      {
+        database: () => prisma,
+        authorize: (db, reqHeaders, opts) =>
+          authorizeReaderSession(db, reqHeaders, {
+            ...opts,
+            now,
+            env,
+            publicLimiter: limiter,
+          }),
+        selectForAnswer: (client, params) =>
+          selectForAnswer(client, params, async (query) => {
+            await coldProvider.embedText(query, "query", {
+              beforeSpend: params.beforeSpend,
+              store,
+            });
+            return [dossier];
+          }),
+      },
+    );
+    assert.equal(selectRes.status, 200);
+
+    assert.equal(coldEmbedCalls, 0);
+    assert.equal(
+      (await prisma.readerUsageDay.findUniqueOrThrow({ where: { day: today } }))
+        .questionsCount,
+      1,
+    );
   } finally {
     await prisma.$disconnect();
   }

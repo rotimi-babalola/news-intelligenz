@@ -307,6 +307,18 @@ model DipEmbedding {
   @@map("dip_embeddings")
 }
 
+// Shared persistent cache for normalized query embeddings so reloads,
+// restarts, and multi-instance renders never re-bill or re-charge daily
+// quota for an already-embedded question. Keyed by SHA-256 of indexId +
+// normalized query text so raw user questions are not stored here.
+model QueryEmbedding {
+  key       String                       @id @db.Text
+  embedding Unsupported("vector(1024)")
+  createdAt DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("query_embeddings")
+}
+
 // Current document reference per step, from the step's fundstelle. History
 // lives in step version snapshots; the parent link is denormalized here so
 // references resolve without joining through steps.

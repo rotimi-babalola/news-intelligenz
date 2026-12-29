@@ -26,7 +26,7 @@ import shell from "./ask.module.css";
 import reading from "./ask-reading.module.css";
 import { ExpandableTopic } from "./expandable-topic";
 import styles from "./proceedings-summary.module.css";
-import { PublicQuotaSync } from "./public-quota-sync";
+import { QuotaSync } from "./quota-sync";
 
 type ProceedingsSummaryStreamProps = {
   question: string;
@@ -65,7 +65,7 @@ export async function ProceedingsSummaryStream({
 
   return (
     <>
-      <PublicQuotaSync />
+      <QuotaSync />
       <ProceedingsSummaryView
         summary={decorateProceedingsSummary(summary, sourceContext)}
         language={language}

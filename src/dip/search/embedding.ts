@@ -73,13 +73,21 @@ export function embeddingInput(
     : `Instruct: ${instruction}\nDocument:${text}`;
 }
 
-// A repeated question should not pay for its query embedding again. Process
-// local: a multi-instance deployment needs a shared cache (see #134). Bounded
-// FIFO is enough because the working set is a reader session, not the corpus.
+// A repeated question should not pay for its query embedding again. The L1
+// cache is shared via globalThis across Next.js route-handler and RSC bundles;
+// callers may also pass a persistent store (PostgreSQL `query_embeddings`) so
+// reloads and restarts stay cache hits without charging daily quota.
 const QUERY_EMBEDDING_CACHE_LIMIT = 500;
 
+type QueryEmbeddingStore = {
+  load(key: string): Promise<number[] | null>;
+  save(key: string, embedding: number[]): Promise<void>;
+};
+
 function queryKey(text: string, indexId: string) {
-  return `${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`;
+  return createHash("sha256")
+    .update(`${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`)
+    .digest("hex");
 }
 
 export class EmbeddingRequestError extends Error {
@@ -121,6 +129,14 @@ export function createEmbeddingProvider({
   let cachedQueries = 0;
   const queryEmbeddings = new Map<string, number[]>();
   const coalesce = createSingleFlight();
+
+  function rememberQueryEmbedding(key: string, embedding: number[]) {
+    if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
+      const oldest = queryEmbeddings.keys().next().value;
+      if (oldest !== undefined) queryEmbeddings.delete(oldest);
+    }
+    queryEmbeddings.set(key, embedding);
+  }
 
   async function requestEmbeddings(
     texts: string[],
@@ -264,7 +280,10 @@ export function createEmbeddingProvider({
     async embedText(
       text: string,
       kind: "query" | "document" = "document",
-      options: { beforeSpend?: () => Promise<void> } = {},
+      options: {
+        beforeSpend?: () => Promise<void>;
+        store?: QueryEmbeddingStore;
+      } = {},
     ): Promise<number[]> {
       const config = loadConfig();
       if (kind !== "query") {
@@ -281,18 +300,37 @@ export function createEmbeddingProvider({
       return coalesce.guarded(cacheKey, {
         check: async () => {
           const hit = queryEmbeddings.get(cacheKey);
-          if (!hit) return { hit: false };
-          cachedQueries++;
-          return { hit: true, value: hit };
+          if (hit) {
+            cachedQueries++;
+            return { hit: true, value: hit };
+          }
+          if (options.store) {
+            try {
+              const persisted = await options.store.load(cacheKey);
+              if (persisted !== null) {
+                assertEmbedding(persisted, "Query embedding cache");
+                rememberQueryEmbedding(cacheKey, persisted);
+                cachedQueries++;
+                return { hit: true, value: persisted };
+              }
+            } catch (cause) {
+              console.error("Failed to read query embedding cache", cause);
+            }
+          }
+          return { hit: false };
         },
         beforeSpend: options.beforeSpend,
         run: async () => {
           const [embedding] = await requestEmbeddings([text], kind, config);
-          if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
-            const oldest = queryEmbeddings.keys().next().value;
-            if (oldest !== undefined) queryEmbeddings.delete(oldest);
+          rememberQueryEmbedding(cacheKey, embedding!);
+          if (options.store) {
+            try {
+              await options.store.save(cacheKey, embedding!);
+            } catch (cause) {
+              // Cache persistence is best-effort: never discard a paid embedding.
+              console.error("Failed to save query embedding cache", cause);
+            }
           }
-          queryEmbeddings.set(cacheKey, embedding!);
           return embedding!;
         },
       });
@@ -300,23 +338,39 @@ export function createEmbeddingProvider({
   };
 }
 
-const defaultProvider = createEmbeddingProvider();
+// Store the default provider on globalThis so separate Next.js route-handler
+// and RSC bundles share one L1 query-embedding cache and single-flight map
+// (mirroring sharedDatabase in src/db.ts and getDefaultPublicLimiter).
+const globalForEmbedding = globalThis as typeof globalThis & {
+  __klarantwortEmbeddingProvider?: ReturnType<typeof createEmbeddingProvider>;
+};
+
+function getDefaultEmbeddingProvider() {
+  if (!globalForEmbedding.__klarantwortEmbeddingProvider) {
+    globalForEmbedding.__klarantwortEmbeddingProvider =
+      createEmbeddingProvider();
+  }
+  return globalForEmbedding.__klarantwortEmbeddingProvider;
+}
 
 export function embeddingCost() {
-  return defaultProvider.cost();
+  return getDefaultEmbeddingProvider().cost();
 }
 
 export function embedText(
   text: string,
   kind: "query" | "document" = "document",
-  options?: { beforeSpend?: () => Promise<void> },
+  options?: {
+    beforeSpend?: () => Promise<void>;
+    store?: QueryEmbeddingStore;
+  },
 ): Promise<number[]> {
-  return defaultProvider.embedText(text, kind, options);
+  return getDefaultEmbeddingProvider().embedText(text, kind, options);
 }
 
 export function embedTexts(
   texts: string[],
   kind: "query" | "document" = "document",
 ): Promise<number[][]> {
-  return defaultProvider.embedTexts(texts, kind);
+  return getDefaultEmbeddingProvider().embedTexts(texts, kind);
 }

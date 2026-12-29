@@ -13,7 +13,7 @@ import {
 } from "../../../src/reader/spend-guard";
 import { AnswerFailed } from "./answer-failed";
 import { AnswerView } from "./answer-view";
-import { PublicQuotaSync } from "./public-quota-sync";
+import { QuotaSync } from "./quota-sync";
 import { RateLimitNotice } from "./rate-limit-notice";
 import { SimpleAnswerFailed, SimpleAnswerView } from "./simple-answer";
 
@@ -67,7 +67,7 @@ export async function AnswerSection(
     if (props.mode === "simple") {
       return (
         <>
-          <PublicQuotaSync />
+          <QuotaSync />
           <SimpleAnswerView
             answer={decorated}
             messages={messages}
@@ -79,7 +79,7 @@ export async function AnswerSection(
     }
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync />
         <AnswerView
           answer={decorated}
           messages={messages}
@@ -102,7 +102,7 @@ export async function AnswerSection(
     if (props.mode === "simple") {
       return (
         <>
-          <PublicQuotaSync />
+          <QuotaSync />
           <SimpleAnswerFailed
             messages={messages}
             retryHref={retryHref}
@@ -113,7 +113,7 @@ export async function AnswerSection(
     }
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync />
         <AnswerFailed messages={messages} retryHref={retryHref} />
       </>
     );

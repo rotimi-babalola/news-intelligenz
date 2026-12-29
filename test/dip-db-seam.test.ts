@@ -15,6 +15,7 @@ const DIP_TABLES = [
   "documentSection",
   "dipCheckpoint",
   "dipEmbedding",
+  "queryEmbedding",
   "proceedingBrief",
   "readerSummary",
   "parliamentaryDiscovery",

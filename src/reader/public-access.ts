@@ -11,8 +11,8 @@ import {
 } from "./public-limiter";
 import {
   ReaderSpendRefusedError,
-  type PublicSpendGuard,
   type ReaderRateLimitDecision,
+  type ReaderSpendGuards,
 } from "./spend-guard";
 
 export type PrismaProvider = PrismaClient | (() => PrismaClient);
@@ -187,7 +187,7 @@ function createPublicSpendGuard(
     publicLimiter: PublicClientLimiter;
     globalCap: number;
   },
-): PublicSpendGuard {
+): ReaderSpendGuards {
   let claimed: Promise<void> | null = null;
   const claim = (): Promise<void> => {
     if (!claimed) {
@@ -242,7 +242,7 @@ export async function authorizePublicAccess(
       status: "allowed";
       inviteId: null;
       release: () => void;
-      spendGuard?: PublicSpendGuard;
+      spendGuard?: ReaderSpendGuards;
     }
   | ReaderRateLimitDecision
 > {

@@ -17,7 +17,7 @@ export type ReaderRateLimitDecision = {
 
 export type ReaderSpendGuard = () => Promise<void>;
 
-export type PublicSpendGuard = {
+export type ReaderSpendGuards = {
   // Verifies personal and global daily caps without consuming a slot.
   check: ReaderSpendGuard;
   // Atomically claims at most one personal and global daily slot (memoized).
@@ -25,8 +25,8 @@ export type PublicSpendGuard = {
 };
 
 // Thrown immediately before an uncached outbound provider call when a lazy
-// public-mode daily quota check refuses spend. Callers must rethrow instead of
-// turning it into a generic search or generation failure.
+// daily quota check refuses spend. Callers must rethrow instead of turning it
+// into a generic search or generation failure.
 export class ReaderSpendRefusedError extends Error {
   constructor(readonly decision: ReaderRateLimitDecision) {
     super(`Reader spend refused: ${decision.reason}`);

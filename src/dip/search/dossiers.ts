@@ -95,7 +95,7 @@ export async function searchProceedingDossiers(
   const { config, embedding } = await resolveQueryEmbedding(
     query,
     options.embed,
-    { beforeSpend: options.beforeSpend },
+    { prisma, beforeSpend: options.beforeSpend },
   );
   const dossiers = await searchDossiersByEmbedding(
     prisma,
@@ -125,7 +125,7 @@ export async function searchFollowUpDossiers(
   const { config, embedding } = await resolveQueryEmbedding(
     query,
     options.embed,
-    { beforeSpend: options.beforeSpend },
+    { prisma, beforeSpend: options.beforeSpend },
   );
   const [pinned, global] = await Promise.all([
     searchPinnedDossiersByEmbedding(prisma, config, embedding, pinnedApiIds),

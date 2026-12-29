@@ -6,7 +6,12 @@ import {
   type EmbeddingConfig,
 } from "./embedding";
 import { DIP_API_BASE_URL, QUERY_INSTRUCTION } from "../constants";
-import { searchDipEmbeddings, type DipSearchScope } from "../db/index";
+import {
+  findQueryEmbedding,
+  saveQueryEmbedding,
+  searchDipEmbeddings,
+  type DipSearchScope,
+} from "../db/index";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
   isCurrentDocumentVariant,
@@ -26,6 +31,7 @@ export async function resolveQueryEmbedding(
   embed?: EmbedQuery,
   options: {
     beforeSpend?: () => Promise<void>;
+    prisma?: PrismaClient;
   } = {},
 ): Promise<{ config: EmbeddingConfig; embedding: number[] }> {
   const config = embeddingConfig();
@@ -34,8 +40,17 @@ export async function resolveQueryEmbedding(
     await options.beforeSpend?.();
     embedding = await embed(embeddingInput(query, "query", config));
   } else {
+    const prisma = options.prisma;
     embedding = await embedText(query, "query", {
       beforeSpend: options.beforeSpend,
+      ...(prisma
+        ? {
+            store: {
+              load: (key) => findQueryEmbedding(prisma, key),
+              save: (key, vector) => saveQueryEmbedding(prisma, key, vector),
+            },
+          }
+        : {}),
     });
   }
   assertEmbedding(embedding);
@@ -152,6 +167,7 @@ export async function searchDip(
   const { config, embedding } = await resolveQueryEmbedding(
     query,
     options.embed,
+    { prisma },
   );
   return searchDipByEmbedding(prisma, {
     config,

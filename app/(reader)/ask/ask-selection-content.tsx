@@ -31,7 +31,7 @@ import {
   ProceedingsSummaryStream,
 } from "./proceedings-summary";
 import { QuestionContextSummary, type ScopeLink } from "./question-block";
-import { PublicQuotaSync } from "./public-quota-sync";
+import { QuotaSync } from "./quota-sync";
 import { RateLimitNotice } from "./rate-limit-notice";
 import { SimpleAnswerPending, SimpleAnswerView } from "./simple-answer";
 
@@ -158,7 +158,7 @@ export async function AskSelectionContent({
 
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync />
         <p className={styles.notice}>
           {copy}{" "}
           <Link className={styles.noticeRetry} href={noticeRetryHref}>
@@ -197,7 +197,7 @@ export async function AskSelectionContent({
     const emptyAnswer = groupedAnswer(language, [], 0);
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync />
         {mode === "simple" ? (
           <SimpleAnswerView answer={emptyAnswer} messages={messages} />
         ) : (
