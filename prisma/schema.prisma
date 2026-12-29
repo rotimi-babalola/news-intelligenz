@@ -309,13 +309,15 @@ model DipEmbedding {
 
 // Shared persistent cache for normalized query embeddings so reloads,
 // restarts, and multi-instance renders never re-bill or re-charge daily
-// quota for an already-embedded question. Keyed by SHA-256 of indexId +
-// normalized query text so raw user questions are not stored here.
+// quota for an already-embedded question. Keyed by SHA-256 of indexId,
+// model, dimensions, queryInstruction, and normalized query text so raw user
+// questions are not stored here.
 model QueryEmbedding {
   key       String                       @id @db.Text
   embedding Unsupported("vector(1024)")
   createdAt DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@index([createdAt])
   @@map("query_embeddings")
 }
 

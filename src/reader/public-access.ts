@@ -10,7 +10,7 @@ import {
   type PublicLimitAdmission,
 } from "./public-limiter";
 import {
-  ReaderSpendRefusedError,
+  createSpendGuards,
   type ReaderRateLimitDecision,
   type ReaderSpendGuards,
 } from "./spend-guard";
@@ -188,35 +188,19 @@ function createPublicSpendGuard(
     globalCap: number;
   },
 ): ReaderSpendGuards {
-  let claimed: Promise<void> | null = null;
-  const claim = (): Promise<void> => {
-    if (!claimed) {
-      claimed = (async () => {
-        const refusal = await resolvePublicDailyQuota(
-          prismaOrFactory,
-          clientKey,
-          { consume: "question", now, env, publicLimiter, globalCap },
-        );
-        if (refusal) throw new ReaderSpendRefusedError(refusal);
-      })();
-    }
-    return claimed;
-  };
-  const check = async (): Promise<void> => {
-    if (claimed) {
-      await claimed;
-      return;
-    }
-    const refusal = await resolvePublicDailyQuota(prismaOrFactory, clientKey, {
-      consume: "burst",
-      now,
-      env,
-      publicLimiter,
-      globalCap,
-    });
-    if (refusal) throw new ReaderSpendRefusedError(refusal);
-  };
-  return { check, claim };
+  const shared = { now, env, publicLimiter, globalCap };
+  return createSpendGuards({
+    claim: () =>
+      resolvePublicDailyQuota(prismaOrFactory, clientKey, {
+        consume: "question",
+        ...shared,
+      }),
+    check: () =>
+      resolvePublicDailyQuota(prismaOrFactory, clientKey, {
+        consume: "burst",
+        ...shared,
+      }),
+  });
 }
 
 export async function authorizePublicAccess(

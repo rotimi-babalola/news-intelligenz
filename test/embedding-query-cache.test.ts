@@ -179,3 +179,48 @@ test("L2 store persists hashed key without raw query text and degrades gracefull
     console.error = previousError;
   }
 });
+
+test("L2 cache key isolates queryInstruction changes even when indexId is fixed", async () => {
+  const entries = new Map<string, number[]>();
+  const otherVector = Array.from(
+    { length: EMBEDDING_DIMENSIONS },
+    (_, index) => (index === 1 ? 1 : 0),
+  );
+  let instruction = "instruction-a";
+  let fetchCalls = 0;
+
+  const provider = createEmbeddingProvider({
+    config: () => ({
+      ...testConfig(),
+      indexId: "pinned-index-id",
+      queryInstruction: instruction,
+    }),
+    fetch: async () => {
+      fetchCalls++;
+      return new Response(
+        JSON.stringify({
+          model: "query-cache-model",
+          embeddings: [fetchCalls === 1 ? unitVector() : otherVector],
+          usage: { total_tokens: 5 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+
+  const store = {
+    load: async (key: string) => entries.get(key) ?? null,
+    save: async (key: string, embedding: number[]) => {
+      entries.set(key, embedding);
+    },
+  };
+
+  const first = await provider.embedText("Wärmeplanung", "query", { store });
+  instruction = "instruction-b";
+  const second = await provider.embedText("Wärmeplanung", "query", { store });
+
+  assert.equal(fetchCalls, 2);
+  assert.equal(entries.size, 2);
+  assert.deepEqual(first, unitVector());
+  assert.deepEqual(second, otherVector);
+});

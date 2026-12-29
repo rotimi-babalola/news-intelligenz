@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { sharedDatabase } from "../../../src/db";
 import type { AskMessages, Locale } from "../../../src/i18n";
@@ -27,6 +28,8 @@ type AnswerSectionBaseProps = {
   rateLimitRetryHref: string;
   sourceContext?: SourceLinkContext;
   beforeSpend?: ReaderSpendGuard;
+  accessRedirectHref: string;
+  shouldSyncQuota?: () => boolean;
   quotaLimit?: number;
 };
 
@@ -49,6 +52,8 @@ export async function AnswerSection(
     rateLimitRetryHref,
     sourceContext,
     beforeSpend,
+    accessRedirectHref,
+    shouldSyncQuota,
     quotaLimit,
   } = props;
   const summaryMode = props.mode === "simple" ? "simple" : "detailed";
@@ -67,7 +72,7 @@ export async function AnswerSection(
     if (props.mode === "simple") {
       return (
         <>
-          <QuotaSync />
+          <QuotaSync shouldSync={shouldSyncQuota} />
           <SimpleAnswerView
             answer={decorated}
             messages={messages}
@@ -79,7 +84,7 @@ export async function AnswerSection(
     }
     return (
       <>
-        <QuotaSync />
+        <QuotaSync shouldSync={shouldSyncQuota} />
         <AnswerView
           answer={decorated}
           messages={messages}
@@ -89,6 +94,9 @@ export async function AnswerSection(
     );
   } catch (cause) {
     if (cause instanceof ReaderSpendRefusedError) {
+      if (cause.decision.status === "unauthorized") {
+        redirect(accessRedirectHref);
+      }
       return (
         <RateLimitNotice
           language={language}
@@ -102,7 +110,7 @@ export async function AnswerSection(
     if (props.mode === "simple") {
       return (
         <>
-          <QuotaSync />
+          <QuotaSync shouldSync={shouldSyncQuota} />
           <SimpleAnswerFailed
             messages={messages}
             retryHref={retryHref}
@@ -113,7 +121,7 @@ export async function AnswerSection(
     }
     return (
       <>
-        <QuotaSync />
+        <QuotaSync shouldSync={shouldSyncQuota} />
         <AnswerFailed messages={messages} retryHref={retryHref} />
       </>
     );

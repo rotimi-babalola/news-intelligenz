@@ -5,3 +5,5 @@ CREATE TABLE "query_embeddings" (
 
     CONSTRAINT "query_embeddings_pkey" PRIMARY KEY ("key")
 );
+
+CREATE INDEX "query_embeddings_created_at_idx" ON "query_embeddings"("created_at");

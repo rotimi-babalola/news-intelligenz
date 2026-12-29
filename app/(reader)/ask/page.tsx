@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
-import { database, sharedDatabase } from "../../../src/db";
+import { sharedDatabase } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import {
   format,
@@ -58,26 +58,25 @@ function single(value: string | string[] | undefined) {
 }
 
 type AskPageSelection =
-  AskSelection | { kind: "rate_limited"; reason: ReaderRateLimitReason };
+  | AskSelection
+  | { kind: "rate_limited"; reason: ReaderRateLimitReason }
+  | { kind: "unauthorized" };
 
 async function resolveSelection({
   question,
   language,
   ids,
   all,
-  prisma: sharedPrisma,
   beforeSpend,
 }: {
   question: string;
   language: Locale;
   ids: string[];
   all: boolean;
-  prisma?: ReturnType<typeof database>;
   beforeSpend?: ReaderSpendGuard;
 }): Promise<AskPageSelection> {
-  let prisma = sharedPrisma;
   try {
-    prisma ??= database();
+    const prisma = sharedDatabase();
     return await selectForAnswer(prisma, {
       question,
       language,
@@ -87,7 +86,9 @@ async function resolveSelection({
     });
   } catch (cause) {
     if (cause instanceof ReaderSpendRefusedError) {
-      return { kind: "rate_limited", reason: cause.decision.reason };
+      return cause.decision.status === "unauthorized"
+        ? { kind: "unauthorized" }
+        : { kind: "rate_limited", reason: cause.decision.reason };
     }
     console.error("Ask selection failed", cause);
     return {
@@ -95,8 +96,6 @@ async function resolveSelection({
       code: "search_failed",
       message: "The question search is unavailable right now. Try again.",
     };
-  } finally {
-    await prisma?.$disconnect();
   }
 }
 
@@ -156,22 +155,25 @@ export default async function AskPage({
     question.length <= MAX_BRIEF_QUESTION_LENGTH &&
     mayGenerateAnswer(requestHeaders);
 
+  const accessRedirectHref = buildAccessRedirectPath(
+    "/ask",
+    question ? href(language).slice("/ask".length) : "",
+  );
   const access = await checkReaderPageAccess(requestHeaders, {
     consume: willSpend ? "question" : "none",
     lazySpend: willSpend,
-    retainClient: willSpend,
     prismaProvider: sharedDatabase,
   });
-  const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
   const spendGuard =
     access.status === "allowed" ? access.spendGuard?.claim : undefined;
+  const didSpend =
+    access.status === "allowed" ? access.spendGuard?.didSpend : undefined;
   if (access.status === "allowed" && access.release) {
     const release = access.release;
     after(() => release());
   }
   if (access.status === "unauthorized") {
-    const currentSearch = question ? href(language).slice("/ask".length) : "";
-    redirect(buildAccessRedirectPath("/ask", currentSearch));
+    redirect(accessRedirectHref);
   }
   if (access.status === "service_paused") {
     return (
@@ -193,7 +195,9 @@ export default async function AskPage({
     );
   }
   if (access.status === "rate_limited") {
-    const quota = await getPersonalDailyQuota(requestHeaders);
+    const quota = await getPersonalDailyQuota(requestHeaders, {
+      prisma: sharedDatabase,
+    });
     return (
       <AskView
         language={language}
@@ -221,9 +225,8 @@ export default async function AskPage({
     );
   }
 
-  // Read strictly personal daily quota before resolveSelection disconnects sharedPrisma.
   const quota = await getPersonalDailyQuota(requestHeaders, {
-    prisma: sharedPrisma,
+    prisma: sharedDatabase,
   });
 
   if (!question) {
@@ -293,7 +296,6 @@ export default async function AskPage({
     language,
     ids,
     all,
-    prisma: sharedPrisma,
     beforeSpend: spendGuard,
   });
 
@@ -349,6 +351,8 @@ export default async function AskPage({
           simpleHref={simpleHref}
           detailedHref={detailedHref}
           beforeSpend={spendGuard}
+          accessRedirectHref={accessRedirectHref}
+          shouldSyncQuota={didSpend}
           quotaLimit={quota?.limit}
         />
       </Suspense>

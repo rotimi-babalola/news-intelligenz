@@ -84,9 +84,17 @@ type QueryEmbeddingStore = {
   save(key: string, embedding: number[]): Promise<void>;
 };
 
-function queryKey(text: string, indexId: string) {
+function queryKey(text: string, config: EmbeddingConfig) {
   return createHash("sha256")
-    .update(`${indexId}\u0000${text.trim().replace(/\s+/g, " ").toLowerCase()}`)
+    .update(
+      JSON.stringify([
+        config.indexId,
+        config.model,
+        EMBEDDING_DIMENSIONS,
+        config.queryInstruction,
+        text.trim().replace(/\s+/g, " ").toLowerCase(),
+      ]),
+    )
     .digest("hex");
 }
 
@@ -291,7 +299,7 @@ export function createEmbeddingProvider({
         const [embedding] = await requestEmbeddings([text], kind, config);
         return embedding!;
       }
-      const cacheKey = queryKey(text, config.indexId);
+      const cacheKey = queryKey(text, config);
       const cached = queryEmbeddings.get(cacheKey);
       if (cached) {
         cachedQueries++;
