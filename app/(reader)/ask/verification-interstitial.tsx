@@ -3,7 +3,7 @@ import type {
   Locale,
   VerificationMessages,
 } from "../../../src/i18n";
-import styles from "./ask.module.css";
+import styles from "./verification.module.css";
 import { QuestionBlock } from "./question-block";
 import { AskVerificationClient } from "./verification-client";
 

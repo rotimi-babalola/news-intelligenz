@@ -3,7 +3,7 @@
 import type { Locale, VerificationMessages } from "../../../src/i18n";
 import { useTheme } from "../../theme-provider";
 import { TurnstileWidget } from "../_components/turnstile-widget";
-import styles from "./ask.module.css";
+import styles from "./verification.module.css";
 import { useAskVerification } from "./use-verification";
 
 const CALM_ERROR_CODES = new Set([
@@ -24,15 +24,8 @@ export function AskVerificationClient({
   messages: VerificationMessages;
 }) {
   const { theme } = useTheme();
-  const {
-    state,
-    mounted,
-    widgetResetCount,
-    onToken,
-    onExpired,
-    onError,
-    onRetry,
-  } = useAskVerification();
+  const { state, mounted, widgetRef, onToken, onExpired, onError, onRetry } =
+    useAskVerification();
 
   const statusText = !mounted
     ? ""
@@ -48,13 +41,13 @@ export function AskVerificationClient({
   return (
     <div className={styles.verifyInteractive}>
       <TurnstileWidget
+        ref={widgetRef}
         className={styles.verifyWidget}
         siteKey={siteKey}
         action={action}
         language={language}
         theme={theme}
         appearance="always"
-        resetCount={widgetResetCount}
         onToken={onToken}
         onExpired={onExpired}
         onError={onError}

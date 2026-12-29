@@ -432,4 +432,38 @@ test("verification lifecycle transitions cleanly, preserves typed question on er
     }),
     navigatingState,
   );
+
+  // Interactive verification transitions cleanly from verifying or idle and is ignored elsewhere.
+  const startedInteractive = landingReducer(typed("Wohnungen"), {
+    type: "verificationStarted",
+    interactive: true,
+  });
+  assert.deepEqual(startedInteractive, {
+    status: "verifying",
+    question: "Wohnungen",
+    interactive: true,
+  });
+  assert.deepEqual(
+    landingReducer(verifying, { type: "verificationInteractive" }),
+    {
+      status: "verifying",
+      question: "Wohnungen",
+      interactive: true,
+    },
+  );
+  assert.deepEqual(
+    landingReducer(typed("Wohnungen"), { type: "verificationInteractive" }),
+    typed("Wohnungen"),
+  );
+  assert.deepEqual(
+    landingReducer(searchingState, { type: "verificationInteractive" }),
+    searchingState,
+  );
+  assert.deepEqual(
+    landingReducer(startedInteractive, { type: "verificationSucceeded" }),
+    {
+      status: "searching",
+      question: "Wohnungen",
+    },
+  );
 });

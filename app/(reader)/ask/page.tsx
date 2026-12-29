@@ -17,7 +17,6 @@ import {
 } from "../../../src/reader/access";
 import {
   buildAccessRedirectPath,
-  readAccessMode,
   type ReaderRateLimitReason,
 } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
@@ -157,26 +156,6 @@ export default async function AskPage({
     Boolean(question) &&
     question.length <= MAX_BRIEF_QUESTION_LENGTH &&
     mayGenerateAnswer(requestHeaders);
-
-  if (readAccessMode() === "disabled") {
-    return (
-      <AskView
-        language={language}
-        messages={messages}
-        languageHrefs={question ? languageHrefs : undefined}
-      >
-        <p
-          id="ask-notice"
-          tabIndex={-1}
-          role="status"
-          className={styles.notice}
-        >
-          {messages.servicePaused}
-        </p>
-        <AskFocus targetId="ask-notice" />
-      </AskView>
-    );
-  }
 
   if (willSpend) {
     const bot = evaluatePageBotVerification(requestHeaders);

@@ -188,21 +188,17 @@ export async function startInviteServer(
       return aggregate._sum.questionsCount ?? 0;
     },
     async seedMatchingEmbedding(embeddingEnv: Record<string, string>) {
-      const savedEnv = {
-        DATABASE_URL: process.env.DATABASE_URL,
-        EMBEDDING_API_FORMAT: process.env.EMBEDDING_API_FORMAT,
-        EMBEDDING_MODEL: process.env.EMBEDDING_MODEL,
-        EMBEDDING_BASE_URL: process.env.EMBEDDING_BASE_URL,
-        EMBEDDING_INDEX_ID: process.env.EMBEDDING_INDEX_ID,
-        EMBEDDING_DOCUMENT_INSTRUCTION:
-          process.env.EMBEDDING_DOCUMENT_INSTRUCTION,
-        EMBEDDING_QUERY_INSTRUCTION: process.env.EMBEDDING_QUERY_INSTRUCTION,
+      // qualifiedTable() reads the schema query param from process.env.DATABASE_URL.
+      const overrides: Record<string, string> = {
+        DATABASE_URL: schemaUrl.toString(),
+        ...embeddingEnv,
       };
+      const savedEnv = new Map<string, string | undefined>();
+      for (const [key, value] of Object.entries(overrides)) {
+        savedEnv.set(key, process.env[key]);
+        process.env[key] = value;
+      }
       try {
-        process.env.DATABASE_URL = schemaUrl.toString();
-        for (const [key, value] of Object.entries(embeddingEnv)) {
-          process.env[key] = value;
-        }
         const config = embeddingConfig();
         const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
           i === 0 ? 1 : 0,
@@ -217,9 +213,9 @@ export async function startInviteServer(
           embedding: vector,
         });
       } finally {
-        for (const [key, value] of Object.entries(savedEnv)) {
-          if (value === undefined) delete process.env[key];
-          else process.env[key] = value;
+        for (const [key, previous] of savedEnv) {
+          if (previous === undefined) delete process.env[key];
+          else process.env[key] = previous;
         }
       }
     },

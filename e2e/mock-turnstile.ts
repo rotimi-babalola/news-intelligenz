@@ -167,7 +167,7 @@ export async function startMockEmbeddingServer(): Promise<MockEmbeddingServer> {
 }
 
 type TurnstileStubMode =
-  "auto-pass" | "fail-then-pass" | "expire-then-pass" | "interactive";
+  "auto-pass" | "fail-then-pass" | "manual" | "interactive";
 
 function buildStubScript(mode: TurnstileStubMode): string {
   return `(() => {
@@ -177,8 +177,10 @@ function buildStubScript(mode: TurnstileStubMode): string {
     resetCount: 0,
     removeCount: 0,
     lastOptions: null,
+    errorOnReset: false,
     triggerExpire: () => {},
     triggerError: () => {},
+    triggerBeforeInteractive: () => {},
   };
   let seq = 0;
   let active = null;
@@ -197,20 +199,41 @@ function buildStubScript(mode: TurnstileStubMode): string {
     return "mock-valid-" + emitCount;
   }
 
-  function runChallenge(entry) {
+  function renderInteractiveButton(entry) {
+    clearContainer(entry.container);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-mock-turnstile-btn", "true");
+    btn.textContent = "Verify browser";
+    btn.style.minHeight = "44px";
+    btn.style.padding = "0 16px";
+    btn.addEventListener("click", () => {
+      if (!entry.removed) entry.options.callback(nextToken());
+    });
+    entry.container.appendChild(btn);
+  }
+
+  function runChallenge(entry, isReset) {
     if (!entry || entry.removed) return;
     clearContainer(entry.container);
+    if (isReset && state.errorOnReset) {
+      setTimeout(() => {
+        if (!entry.removed && typeof entry.options["error-callback"] === "function") {
+          entry.options["error-callback"]();
+        }
+      }, 0);
+      return;
+    }
+    if (mode === "manual") {
+      if (isReset) {
+        setTimeout(() => {
+          if (!entry.removed) entry.options.callback(nextToken());
+        }, 0);
+      }
+      return;
+    }
     if (mode === "interactive") {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.setAttribute("data-mock-turnstile-btn", "true");
-      btn.textContent = "Verify browser";
-      btn.style.minHeight = "44px";
-      btn.style.padding = "0 16px";
-      btn.addEventListener("click", () => {
-        if (!entry.removed) entry.options.callback(nextToken());
-      });
-      entry.container.appendChild(btn);
+      renderInteractiveButton(entry);
       if (typeof entry.options["before-interactive-callback"] === "function") {
         setTimeout(() => {
           if (!entry.removed) entry.options["before-interactive-callback"]();
@@ -233,6 +256,14 @@ function buildStubScript(mode: TurnstileStubMode): string {
       active.options["error-callback"]();
     }
   };
+  state.triggerBeforeInteractive = () => {
+    if (active && !active.removed) {
+      renderInteractiveButton(active);
+      if (typeof active.options["before-interactive-callback"] === "function") {
+        active.options["before-interactive-callback"]();
+      }
+    }
+  };
   window.__mockTurnstile = state;
 
   window.turnstile = {
@@ -250,13 +281,13 @@ function buildStubScript(mode: TurnstileStubMode): string {
         appearance: options.appearance,
         size: options.size,
       };
-      runChallenge(entry);
+      runChallenge(entry, false);
       return id;
     },
     reset(id) {
       state.resetCount += 1;
       if (active && active.id === id && !active.removed) {
-        runChallenge(active);
+        runChallenge(active, true);
       }
     },
     remove(id) {

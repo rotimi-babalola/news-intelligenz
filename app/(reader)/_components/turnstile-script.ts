@@ -1,5 +1,6 @@
 const TURNSTILE_SCRIPT_SRC =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TURNSTILE_SCRIPT_TIMEOUT_MS = 10_000;
 
 type TurnstileWidgetId = string;
 
@@ -53,9 +54,17 @@ export function loadTurnstileScript(): Promise<TurnstileApi> {
     }
 
     const cleanup = () => {
+      clearTimeout(timeoutId);
       script.removeEventListener("load", handleLoad);
       script.removeEventListener("error", handleError);
     };
+
+    const timeoutId = setTimeout(() => {
+      cleanup();
+      script.remove();
+      scriptPromise = null;
+      reject(new Error("Turnstile script timed out."));
+    }, TURNSTILE_SCRIPT_TIMEOUT_MS);
 
     const handleLoad = () => {
       cleanup();

@@ -167,10 +167,10 @@ test.describe.serial("public mode Turnstile browser flows", () => {
     await context.close();
   });
 
-  test("verification failure and expiry on / reset widget cleanly, keep typed question intact in EN/DE, and spend zero model/DB quota", async ({
+  test("verification failure and expiry on / do not auto-reset, keep typed question intact in EN/DE, and spend zero model/DB quota", async ({
     browser,
   }) => {
-    // 1. Failure flow (fail-then-pass)
+    // 1. Failure flow (fail-then-pass) staying on EN verifies zero auto-reset until Retry.
     siteverify.resetCalls();
     embeddings.resetCalls();
     const failUsageBefore = await server.getGlobalUsageCount();
@@ -192,7 +192,8 @@ test.describe.serial("public mode Turnstile browser flows", () => {
     expect(embeddings.getCallCount()).toBe(0);
     expect(await server.getGlobalUsageCount()).toBe(failUsageBefore);
 
-    const failResets = await failPage.evaluate(
+    await failPage.waitForTimeout(150);
+    const failResetsBeforeRetry = await failPage.evaluate(
       () =>
         (
           window as unknown as {
@@ -200,33 +201,31 @@ test.describe.serial("public mode Turnstile browser flows", () => {
           }
         ).__mockTurnstile?.resetCount ?? 0,
     );
-    expect(failResets).toBeGreaterThanOrEqual(1);
+    expect(failResetsBeforeRetry).toBe(0);
 
-    // Switch to DE and confirm calm localized copy + preserved question.
-    await failPage.getByRole("button", { name: "DE", exact: true }).click();
-    await expect(
-      failPage.getByText(
-        "Ihr Browser konnte nicht bestätigt werden. Bitte versuchen Sie es erneut.",
-      ),
-    ).toBeVisible();
-    await expect(failPage.getByLabel("Ihre Frage")).toHaveValue(
-      "Electricity grid charges?",
-    );
-
-    // Retry succeeds with the freshly issued token after widget reset.
-    await failPage.getByRole("button", { name: "Erneut versuchen" }).click();
+    // Retry resets once and succeeds with the freshly issued token.
+    await failPage.getByRole("button", { name: "Try again" }).click();
     await expect(failPage).toHaveURL(
-      /\/ask\?q=Electricity\+grid\+charges%3F&p=339848&l=de$/,
+      /\/ask\?q=Electricity\+grid\+charges%3F&p=339848&l=en$/,
     );
     await expect(failPage.locator("[data-ask-skeleton='true']")).toBeHidden();
+    const failResetsAfterRetry = await failPage.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __mockTurnstile?: { resetCount: number };
+          }
+        ).__mockTurnstile?.resetCount ?? 0,
+    );
+    expect(failResetsAfterRetry).toBe(1);
     await failContext.close();
 
-    // 2. Expiry flow (expire-then-pass)
+    // 2. Expiry flow (manual mode): idle expiry stays silent; expiry while submitting shows calm retryable error with zero auto-reset.
     embeddings.resetCalls();
     const expireUsageBefore = await server.getGlobalUsageCount();
     const expireContext = await browser.newContext();
     const expirePage = await expireContext.newPage();
-    await installTurnstileWidgetStub(expirePage, { mode: "expire-then-pass" });
+    await installTurnstileWidgetStub(expirePage, { mode: "manual" });
 
     await expirePage.goto(`${server.baseUrl}/`);
     await expirePage.getByRole("button", { name: "Understood" }).click();
@@ -240,7 +239,52 @@ test.describe.serial("public mode Turnstile browser flows", () => {
           }
         ).__mockTurnstile?.renderCount ?? 0) >= 1,
     );
+    // Idle expiry on an unsubmitted draft must NOT flash an error alert or auto-reset.
     await expirePage.evaluate(() => {
+      (
+        window as unknown as {
+          __mockTurnstile?: { triggerExpire: () => void };
+        }
+      ).__mockTurnstile?.triggerExpire();
+    });
+    await expirePage.waitForTimeout(100);
+    await expect(
+      expirePage.getByText("Your browser check expired. Please try again."),
+    ).toBeHidden();
+    expect(
+      await expirePage.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __mockTurnstile?: { resetCount: number };
+            }
+          ).__mockTurnstile?.resetCount ?? 0,
+      ),
+    ).toBe(0);
+    await expireContext.close();
+
+    // Submit while pending, then trigger expiry during active verification:
+    // zero auto-reset occurs until Retry is clicked, then Retry resets once and succeeds.
+    const activeExpireContext = await browser.newContext();
+    const activeExpirePage = await activeExpireContext.newPage();
+    await installTurnstileWidgetStub(activeExpirePage, { mode: "manual" });
+    await activeExpirePage.goto(`${server.baseUrl}/`);
+    await activeExpirePage.getByRole("button", { name: "Understood" }).click();
+    await activeExpirePage.getByLabel("Your question").fill("Housing policy?");
+    await activeExpirePage.waitForFunction(
+      () =>
+        ((
+          window as unknown as {
+            __mockTurnstile?: { renderCount: number };
+          }
+        ).__mockTurnstile?.renderCount ?? 0) >= 1,
+    );
+
+    await activeExpirePage.getByRole("button", { name: "Ask" }).click();
+    await expect(
+      activeExpirePage.getByRole("button", { name: "Verifying" }),
+    ).toBeDisabled();
+    await activeExpirePage.evaluate(() => {
       (
         window as unknown as {
           __mockTurnstile?: { triggerExpire: () => void };
@@ -249,15 +293,17 @@ test.describe.serial("public mode Turnstile browser flows", () => {
     });
 
     await expect(
-      expirePage.getByText("Your browser check expired. Please try again."),
+      activeExpirePage.getByText(
+        "Your browser check expired. Please try again.",
+      ),
     ).toBeVisible();
-    await expect(expirePage.getByLabel("Your question")).toHaveValue(
+    await expect(activeExpirePage.getByLabel("Your question")).toHaveValue(
       "Housing policy?",
     );
     expect(embeddings.getCallCount()).toBe(0);
     expect(await server.getGlobalUsageCount()).toBe(expireUsageBefore);
 
-    const expireResets = await expirePage.evaluate(
+    const expireResetsBeforeRetry = await activeExpirePage.evaluate(
       () =>
         (
           window as unknown as {
@@ -265,20 +311,273 @@ test.describe.serial("public mode Turnstile browser flows", () => {
           }
         ).__mockTurnstile?.resetCount ?? 0,
     );
-    expect(expireResets).toBeGreaterThanOrEqual(1);
+    expect(expireResetsBeforeRetry).toBe(0);
 
-    await expirePage.getByRole("button", { name: "DE", exact: true }).click();
+    await activeExpirePage.getByRole("button", { name: "Try again" }).click();
+    await expect(activeExpirePage).toHaveURL(
+      /\/ask\?q=Housing\+policy%3F&p=339848&l=en$/,
+    );
     await expect(
-      expirePage.getByText(
-        "Ihre Browser-Prüfung ist abgelaufen. Bitte versuchen Sie es erneut.",
+      activeExpirePage.locator("[data-ask-skeleton='true']"),
+    ).toBeHidden();
+    expect(
+      await activeExpirePage.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __mockTurnstile?: { resetCount: number };
+            }
+          ).__mockTurnstile?.resetCount ?? 0,
+      ),
+    ).toBe(1);
+    await activeExpireContext.close();
+  });
+
+  test("error-callback does not loop on / or /ask, interactive callback after Ask stays calm, and Retry recovers", async ({
+    browser,
+  }) => {
+    siteverify.resetCalls();
+    embeddings.resetCalls();
+    const usageBefore = await server.getGlobalUsageCount();
+
+    // 1. error-callback on / does not auto-reset and Retry recovers.
+    const landingErrContext = await browser.newContext();
+    const landingErrPage = await landingErrContext.newPage();
+    await installTurnstileWidgetStub(landingErrPage, { mode: "manual" });
+    await landingErrPage.goto(`${server.baseUrl}/`);
+    await landingErrPage.getByRole("button", { name: "Understood" }).click();
+    await landingErrPage.getByLabel("Your question").fill("Grid policy?");
+    await landingErrPage.waitForFunction(
+      () =>
+        ((
+          window as unknown as {
+            __mockTurnstile?: { renderCount: number };
+          }
+        ).__mockTurnstile?.renderCount ?? 0) >= 1,
+    );
+    await landingErrPage.getByRole("button", { name: "Ask" }).click();
+    await landingErrPage.evaluate(() => {
+      (
+        window as unknown as {
+          __mockTurnstile?: { triggerError: () => void };
+        }
+      ).__mockTurnstile?.triggerError();
+    });
+    await expect(
+      landingErrPage.getByText(
+        "We could not verify your browser. Please try again.",
       ),
     ).toBeVisible();
-    await expirePage.getByRole("button", { name: "Erneut versuchen" }).click();
-    await expect(expirePage).toHaveURL(
-      /\/ask\?q=Housing\+policy%3F&p=339848&l=de$/,
+    await landingErrPage.waitForTimeout(200);
+    expect(
+      await landingErrPage.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __mockTurnstile?: { resetCount: number };
+            }
+          ).__mockTurnstile?.resetCount ?? 0,
+      ),
+    ).toBe(0);
+    await landingErrPage.getByRole("button", { name: "Try again" }).click();
+    await expect(landingErrPage).toHaveURL(
+      /\/ask\?q=Grid\+policy%3F&p=339848&l=en$/,
     );
-    await expect(expirePage.locator("[data-ask-skeleton='true']")).toBeHidden();
-    await expireContext.close();
+    await expect(
+      landingErrPage.locator("[data-ask-skeleton='true']"),
+    ).toBeHidden();
+    await landingErrContext.close();
+
+    // 2. before-interactive-callback firing AFTER Ask is clicked on / shows calm role="status" and auto-submits on solve.
+    const interactiveContext = await browser.newContext();
+    const interactivePage = await interactiveContext.newPage();
+    await installTurnstileWidgetStub(interactivePage, { mode: "manual" });
+    await interactivePage.goto(`${server.baseUrl}/`);
+    await interactivePage.getByRole("button", { name: "Understood" }).click();
+    await interactivePage.getByLabel("Your question").fill("Solar incentives?");
+    await interactivePage.waitForFunction(
+      () =>
+        ((
+          window as unknown as {
+            __mockTurnstile?: { renderCount: number };
+          }
+        ).__mockTurnstile?.renderCount ?? 0) >= 1,
+    );
+    await interactivePage.getByRole("button", { name: "Ask" }).click();
+    await interactivePage.evaluate(() => {
+      (
+        window as unknown as {
+          __mockTurnstile?: { triggerBeforeInteractive: () => void };
+        }
+      ).__mockTurnstile?.triggerBeforeInteractive();
+    });
+    await expect(
+      interactivePage
+        .locator('[role="status"]')
+        .filter({ hasText: "Please complete the quick browser check" }),
+    ).toBeVisible();
+    await expect(
+      interactivePage.locator("main").getByRole("alert"),
+    ).toHaveCount(0);
+    await interactivePage.locator("[data-mock-turnstile-btn='true']").click();
+    await expect(interactivePage).toHaveURL(
+      /\/ask\?q=Solar\+incentives%3F&p=339848&l=en$/,
+    );
+    await expect(
+      interactivePage.locator("[data-ask-skeleton='true']"),
+    ).toBeHidden();
+    await interactiveContext.close();
+
+    // 3. error-callback on cold /ask does not loop, spends zero embeddings before Retry, and Retry recovers.
+    const askErrContext = await browser.newContext();
+    const askErrPage = await askErrContext.newPage();
+    const askEmbeddingsBefore = embeddings.getCallCount();
+    await installTurnstileWidgetStub(askErrPage, { mode: "manual" });
+    await askErrPage.goto(
+      `${server.baseUrl}/ask?q=Stromnetzentgelte+Fehler&l=de`,
+    );
+    await askErrPage.waitForFunction(
+      () =>
+        ((
+          window as unknown as {
+            __mockTurnstile?: { renderCount: number };
+          }
+        ).__mockTurnstile?.renderCount ?? 0) >= 1,
+    );
+    await askErrPage.evaluate(() => {
+      (
+        window as unknown as {
+          __mockTurnstile?: { triggerError: () => void };
+        }
+      ).__mockTurnstile?.triggerError();
+    });
+    await expect(
+      askErrPage.getByText(
+        "Ihr Browser konnte nicht bestätigt werden. Bitte versuchen Sie es erneut.",
+      ),
+    ).toBeVisible();
+    await askErrPage.waitForTimeout(200);
+    expect(
+      await askErrPage.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __mockTurnstile?: { resetCount: number };
+            }
+          ).__mockTurnstile?.resetCount ?? 0,
+      ),
+    ).toBe(0);
+    expect(embeddings.getCallCount()).toBe(askEmbeddingsBefore);
+    await askErrPage.getByRole("button", { name: "Erneut versuchen" }).click();
+    await expect(
+      askErrPage.getByRole("heading", {
+        level: 2,
+        name: "Kurze Prüfung vor dem Laden Ihrer Antwort",
+      }),
+    ).toBeHidden();
+    await expect(askErrPage.getByTestId("daily-quota")).toBeVisible();
+    await expect(askErrPage.locator("[data-ask-skeleton='true']")).toBeHidden();
+    await askErrContext.close();
+
+    // 4. Cold /ask interstitial with a #fragment reloads from server and preserves query params + hash.
+    const hashContext = await browser.newContext();
+    const hashPage = await hashContext.newPage();
+    await installTurnstileWidgetStub(hashPage, { mode: "auto-pass" });
+    const hashUrl = `${server.baseUrl}/ask?q=Stromnetzentgelte+Anker&l=de&m=detailed&a=1&p=339848#answer-section`;
+    await hashPage.goto(hashUrl);
+    await expect(hashPage).toHaveURL(hashUrl);
+    await expect(
+      hashPage.getByRole("heading", {
+        level: 2,
+        name: "Kurze Prüfung vor dem Laden Ihrer Antwort",
+      }),
+    ).toBeHidden();
+    await expect(hashPage.getByTestId("daily-quota")).toBeVisible();
+    await expect(hashPage.locator("[data-ask-skeleton='true']")).toBeHidden();
+    await hashContext.close();
+
+    // 5. Siteverify failure on cold /ask surfaces error, does not auto-reset, and Retry recovers.
+    const askVerifyFailContext = await browser.newContext();
+    const askVerifyFailPage = await askVerifyFailContext.newPage();
+    await installTurnstileWidgetStub(askVerifyFailPage, {
+      mode: "fail-then-pass",
+    });
+    const askVerifyFailEmbeddingsBefore = embeddings.getCallCount();
+    await askVerifyFailPage.goto(
+      `${server.baseUrl}/ask?q=Electricity+grid+retry&l=en`,
+    );
+    await expect(
+      askVerifyFailPage.getByText(
+        "We could not verify your browser. Please try again.",
+      ),
+    ).toBeVisible();
+    await askVerifyFailPage.waitForTimeout(150);
+    expect(
+      await askVerifyFailPage.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __mockTurnstile?: { resetCount: number };
+            }
+          ).__mockTurnstile?.resetCount ?? 0,
+      ),
+    ).toBe(0);
+    expect(embeddings.getCallCount()).toBe(askVerifyFailEmbeddingsBefore);
+    await askVerifyFailPage.getByRole("button", { name: "Try again" }).click();
+    await expect(
+      askVerifyFailPage.getByRole("heading", {
+        level: 2,
+        name: "Quick check before loading your answer",
+      }),
+    ).toBeHidden();
+    await expect(askVerifyFailPage.getByTestId("daily-quota")).toBeVisible();
+    await expect(
+      askVerifyFailPage.locator("[data-ask-skeleton='true']"),
+    ).toBeHidden();
+    await askVerifyFailContext.close();
+
+    expect(await server.getGlobalUsageCount()).toBeGreaterThanOrEqual(
+      usageBefore,
+    );
+  });
+
+  test("blocked Turnstile CDN script surfaces calm verification_unavailable on / and /ask with zero spend", async ({
+    browser,
+  }) => {
+    siteverify.resetCalls();
+    embeddings.resetCalls();
+    const usageBefore = await server.getGlobalUsageCount();
+
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.route(
+      "https://challenges.cloudflare.com/turnstile/v0/api.js*",
+      (route) => route.abort("failed"),
+    );
+
+    await page.goto(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await page.getByLabel("Your question").fill("Unavailable check?");
+    await page.getByRole("button", { name: "Ask" }).click();
+    await expect(
+      page.locator('[role="status"]').filter({
+        hasText: "Browser verification is temporarily unavailable.",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+
+    await page.goto(`${server.baseUrl}/ask?q=Stromnetzentgelte+Offline&l=en`);
+    await expect(
+      page.locator('[role="status"]').filter({
+        hasText: "Browser verification is temporarily unavailable.",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+
+    expect(siteverify.calls).toHaveLength(0);
+    expect(embeddings.getCallCount()).toBe(0);
+    expect(await server.getGlobalUsageCount()).toBe(usageBefore);
+    await context.close();
   });
 
   test("cold /ask interstitial works with no-JS fallback, 320px keyboard-only JS flow, and preserves all query parameters", async ({

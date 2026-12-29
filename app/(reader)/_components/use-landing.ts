@@ -24,6 +24,7 @@ import {
   isRetryableRateLimitReason,
   resolveRateLimitReason,
 } from "../../../src/reader/access-policy";
+import type { PageBotVerificationState } from "../../../src/reader/bot-verification";
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
 import { dispatchQuotaUpdate } from "./daily-quota-counter";
@@ -33,10 +34,6 @@ import {
   readSyncLandingDraft,
   saveLandingDraft,
 } from "./landing-draft";
-import {
-  exchangeVerificationToken,
-  type TurnstileErrorKind,
-} from "./verify-human-client";
 import {
   canSearch,
   currentError,
@@ -48,11 +45,22 @@ import {
   landingReducer,
   toErrorCode,
   type LandingState,
-  type LandingVerificationProp,
   type SelectResponse,
 } from "./landing-state";
+import type {
+  TurnstileErrorKind,
+  TurnstileWidgetHandle,
+} from "./turnstile-widget";
 
 const VERIFY_WAIT_TIMEOUT_MS = 15_000;
+
+type WidgetSlot =
+  | { status: "pending" }
+  | { status: "interactive" }
+  | { status: "ready"; token: string }
+  | { status: "needs_reset" }
+  | { status: "failed" }
+  | { status: "unavailable" };
 
 export type LandingController = {
   state: LandingState;
@@ -64,9 +72,9 @@ export type LandingController = {
   notice: StatusNotice | null;
   submitDisabled: boolean;
   verificationWidget: {
+    ref: RefObject<TurnstileWidgetHandle | null>;
     siteKey: string;
     action: string;
-    resetCount: number;
     onToken: (token: string) => void;
     onExpired: () => void;
     onError: (kind: TurnstileErrorKind) => void;
@@ -86,11 +94,11 @@ export type LandingController = {
 export function useLanding({
   paused = false,
   initialQuota = null,
-  verification = { status: "none" },
+  verification = { status: "not_required" },
 }: {
   paused?: boolean;
   initialQuota?: PersonalDailyQuota | null;
-  verification?: LandingVerificationProp;
+  verification?: PageBotVerificationState;
 } = {}): LandingController {
   const router = useRouter();
   const { language, chooseLanguage } = useLanguage();
@@ -101,36 +109,24 @@ export function useLanding({
   // Tracks whether the current browser session holds a verified cookie so the
   // widget only mounts when verification is needed or after cookie expiry.
   const [verified, setVerified] = useState(
-    () => verification.status === "none" || verification.status === "verified",
+    () =>
+      verification.status === "not_required" ||
+      verification.status === "verified",
   );
-  // Incrementing counter triggers Turnstile widget resets on failure/expiry/retry.
-  const [widgetResetCount, setWidgetResetCount] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const widgetRef = useRef<TurnstileWidgetHandle>(null);
   const abortRef = useRef<AbortController | null>(null);
   const composingRef = useRef(false);
-  const tokenRef = useRef<string | null>(null);
-  const scriptUnavailableRef = useRef(false);
-  const pendingSubmitRef = useRef(false);
-  const verifyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // A search or token callback can resolve after language or question changes.
+  const widgetSlotRef = useRef<WidgetSlot>({ status: "pending" });
+  // Keep latest state and search handler reachable from stable Turnstile callbacks.
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const languageRef = useRef(language);
   languageRef.current = language;
-  const questionRef = useRef(state.question);
-  questionRef.current = state.question;
-
-  const clearPendingVerification = useCallback(() => {
-    pendingSubmitRef.current = false;
-    if (verifyTimeoutRef.current !== null) {
-      clearTimeout(verifyTimeoutRef.current);
-      verifyTimeoutRef.current = null;
-    }
-  }, []);
-
-  const resetWidget = useCallback(() => {
-    tokenRef.current = null;
-    setWidgetResetCount((count) => count + 1);
-  }, []);
+  const searchRef = useRef<(query: string, turnstileToken?: string) => void>(
+    () => {},
+  );
 
   useEffect(() => {
     router.prefetch("/ask");
@@ -140,9 +136,18 @@ export function useLanding({
     }
     return () => {
       abortRef.current?.abort();
-      clearPendingVerification();
     };
-  }, [router, clearPendingVerification]);
+  }, [router]);
+
+  const waitingNonInteractive =
+    state.status === "verifying" && !state.interactive;
+  useEffect(() => {
+    if (!waitingNonInteractive) return;
+    const timer = setTimeout(() => {
+      dispatch({ type: "verificationFailed", error: "verification_required" });
+    }, VERIFY_WAIT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waitingNonInteractive]);
 
   const hasWidgetConfig =
     verification.status === "required" || verification.status === "verified";
@@ -166,7 +171,7 @@ export function useLanding({
     router.push(`/ask?${params.toString()}`);
   };
 
-  async function search(query: string) {
+  async function search(query: string, turnstileToken?: string) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -179,6 +184,7 @@ export function useLanding({
         body: JSON.stringify({
           question: query,
           language: requestLanguage,
+          ...(turnstileToken ? { turnstileToken } : {}),
         }),
         signal: controller.signal,
       });
@@ -210,8 +216,12 @@ export function useLanding({
             error === "verification_failed") &&
           hasWidgetConfig
         ) {
-          setVerified(false);
-          resetWidget();
+          if (verified) {
+            setVerified(false);
+            widgetSlotRef.current = { status: "pending" };
+          } else {
+            widgetSlotRef.current = { status: "needs_reset" };
+          }
         }
         dispatch({
           type: "searchFailed",
@@ -221,6 +231,7 @@ export function useLanding({
         return;
       }
 
+      setVerified(true);
       dispatch({ type: "searchSucceeded" });
       goToAnswer(payload.proceedingApiIds, query, requestLanguage);
     } catch (cause) {
@@ -234,40 +245,11 @@ export function useLanding({
       if (abortRef.current === controller) abortRef.current = null;
     }
   }
+  searchRef.current = (query, token) => {
+    void search(query, token);
+  };
 
-  async function exchangeTokenAndSearch(token: string, query: string) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const result = await exchangeVerificationToken(token, controller.signal);
-      if (result.ok) {
-        setVerified(true);
-        dispatch({ type: "verificationSucceeded" });
-        void search(query);
-        return;
-      }
-      if (result.aborted) return;
-      const error = toErrorCode(result.code);
-      const mappedError =
-        error === "search_failed" ? "verification_failed" : error;
-      const rateLimitReason =
-        mappedError === "rate_limited"
-          ? resolveRateLimitReason(result.reason)
-          : undefined;
-      resetWidget();
-      dispatch({
-        type: "verificationFailed",
-        error: mappedError,
-        ...(rateLimitReason ? { rateLimitReason } : {}),
-      });
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-    }
-  }
-
-  const startSearch = (forceResetIfUnready = false) => {
+  const startSearch = (forceReset = false) => {
     if (paused || verificationUnavailable || isNavigating(state)) return;
     if (isSearching(state)) {
       void search(state.question.trim());
@@ -281,103 +263,81 @@ export function useLanding({
     }
     const query = state.question.trim();
     if (shouldMountWidget) {
-      if (scriptUnavailableRef.current && !forceResetIfUnready) {
+      const slot = widgetSlotRef.current;
+      if (slot.status === "ready" && !forceReset) {
+        widgetSlotRef.current = { status: "needs_reset" };
+        dispatch({ type: "searchStarted" });
+        void search(query, slot.token);
+        return;
+      }
+      if (slot.status === "unavailable" && !forceReset) {
         dispatch({
           type: "verificationFailed",
           error: "verification_unavailable",
         });
         return;
       }
-      scriptUnavailableRef.current = false;
-      dispatch({ type: "verificationStarted" });
-      const readyToken = tokenRef.current;
-      if (readyToken) {
-        tokenRef.current = null;
-        void exchangeTokenAndSearch(readyToken, query);
+      if (slot.status === "interactive" && !forceReset) {
+        dispatch({ type: "verificationStarted", interactive: true });
         return;
       }
-      if (forceResetIfUnready) resetWidget();
-      clearPendingVerification();
-      pendingSubmitRef.current = true;
-      verifyTimeoutRef.current = setTimeout(() => {
-        clearPendingVerification();
-        resetWidget();
-        dispatch({
-          type: "verificationFailed",
-          error: "verification_required",
-        });
-      }, VERIFY_WAIT_TIMEOUT_MS);
+      dispatch({ type: "verificationStarted" });
+      if (
+        forceReset ||
+        slot.status === "needs_reset" ||
+        slot.status === "failed" ||
+        slot.status === "unavailable"
+      ) {
+        widgetSlotRef.current = { status: "pending" };
+        widgetRef.current?.reset();
+      }
       return;
     }
     dispatch({ type: "searchStarted" });
     void search(query);
   };
 
-  const onVerificationToken = useCallback(
-    (token: string) => {
-      scriptUnavailableRef.current = false;
-      if (pendingSubmitRef.current) {
-        clearPendingVerification();
-        tokenRef.current = null;
-        void exchangeTokenAndSearch(token, questionRef.current.trim());
-        return;
-      }
-      tokenRef.current = token;
-    },
-    [clearPendingVerification],
-  );
-
-  const onVerificationExpired = useCallback(() => {
-    const hadIntent =
-      pendingSubmitRef.current || questionRef.current.trim().length > 0;
-    clearPendingVerification();
-    resetWidget();
-    if (hadIntent) {
-      dispatch({
-        type: "verificationFailed",
-        error: "verification_expired",
-      });
+  const onVerificationToken = useCallback((token: string) => {
+    if (stateRef.current.status === "verifying") {
+      widgetSlotRef.current = { status: "needs_reset" };
+      const query = stateRef.current.question.trim();
+      dispatch({ type: "verificationSucceeded" });
+      searchRef.current(query, token);
+      return;
     }
-  }, [clearPendingVerification, resetWidget]);
-
-  const onVerificationError = useCallback(
-    (kind: TurnstileErrorKind) => {
-      const hadIntent =
-        pendingSubmitRef.current || questionRef.current.trim().length > 0;
-      clearPendingVerification();
-      tokenRef.current = null;
-      if (kind === "unavailable") {
-        // Record failure without auto-resetting so a blocked CDN never loops.
-        scriptUnavailableRef.current = true;
-      } else {
-        setWidgetResetCount((count) => count + 1);
-      }
-      if (hadIntent) {
-        dispatch({
-          type: "verificationFailed",
-          error:
-            kind === "unavailable"
-              ? "verification_unavailable"
-              : "verification_failed",
-        });
-      }
-    },
-    [clearPendingVerification],
-  );
+    widgetSlotRef.current = { status: "ready", token };
+  }, []);
 
   const onVerificationBeforeInteractive = useCallback(() => {
-    if (!pendingSubmitRef.current) return;
-    clearPendingVerification();
-    dispatch({
-      type: "verificationFailed",
-      error: "verification_required",
-    });
-  }, [clearPendingVerification]);
+    widgetSlotRef.current = { status: "interactive" };
+    if (stateRef.current.status === "verifying") {
+      dispatch({ type: "verificationInteractive" });
+    }
+  }, []);
+
+  const onVerificationExpired = useCallback(() => {
+    widgetSlotRef.current = { status: "needs_reset" };
+    if (stateRef.current.status === "verifying") {
+      dispatch({ type: "verificationFailed", error: "verification_expired" });
+    }
+  }, []);
+
+  const onVerificationError = useCallback((kind: TurnstileErrorKind) => {
+    widgetSlotRef.current = { status: kind };
+    if (stateRef.current.status === "verifying") {
+      dispatch({
+        type: "verificationFailed",
+        error:
+          kind === "unavailable"
+            ? "verification_unavailable"
+            : "verification_failed",
+      });
+    }
+  }, []);
 
   const changeQuestion = (value: string) => {
     if (isSearching(state) || isVerifying(state)) {
       abortRef.current?.abort();
-      clearPendingVerification();
     }
     dispatch({ type: "questionChanged", value });
   };
@@ -387,17 +347,26 @@ export function useLanding({
     inputRef.current?.focus();
   };
 
+  const handleLanguageChange = (nextLanguage: Locale) => {
+    if (shouldMountWidget && nextLanguage !== language) {
+      widgetSlotRef.current = { status: "pending" };
+    }
+    chooseLanguage(nextLanguage);
+  };
+
+  const handleThemeChange = (nextTheme: Theme) => {
+    if (shouldMountWidget && nextTheme !== theme) {
+      widgetSlotRef.current = { status: "pending" };
+    }
+    chooseTheme(nextTheme);
+  };
+
   const copy = catalog[language].landing;
   const quotaMessages = catalog[language].quota;
   const errorCode = currentError(state);
   const busy = isBusy(state);
   const retryFromError = () => {
-    const needsWidgetReset =
-      errorCode === "verification_required" ||
-      errorCode === "verification_failed" ||
-      errorCode === "verification_expired" ||
-      errorCode === "verification_unavailable";
-    startSearch(needsWidgetReset);
+    startSearch(errorCode === "verification_unavailable");
   };
 
   let notice: StatusNotice | null = null;
@@ -405,6 +374,11 @@ export function useLanding({
     notice = { message: copy.errors.service_paused, role: "status" };
   } else if (verificationUnavailable) {
     notice = { message: copy.errors.verification_unavailable, role: "status" };
+  } else if (state.status === "verifying" && state.interactive) {
+    notice = {
+      message: catalog[language].verification.errors.verification_required,
+      role: "status",
+    };
   } else if (errorCode === "rate_limited") {
     const reason =
       state.status === "idle" && state.rateLimitReason
@@ -468,9 +442,9 @@ export function useLanding({
     verificationWidget:
       shouldMountWidget && hasWidgetConfig
         ? {
+            ref: widgetRef,
             siteKey: verification.siteKey,
             action: verification.action,
-            resetCount: widgetResetCount,
             onToken: onVerificationToken,
             onExpired: onVerificationExpired,
             onError: onVerificationError,
@@ -485,8 +459,8 @@ export function useLanding({
       startSearch();
     },
     onExample: chooseExample,
-    onLanguageChange: chooseLanguage,
-    onThemeChange: chooseTheme,
+    onLanguageChange: handleLanguageChange,
+    onThemeChange: handleThemeChange,
     onCompositionStart: () => {
       composingRef.current = true;
     },

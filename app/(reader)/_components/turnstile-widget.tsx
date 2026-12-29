@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Locale } from "../../../src/i18n";
 import type { Theme } from "../../../src/theme";
 import { loadTurnstileScript } from "./turnstile-script";
-import type { TurnstileErrorKind } from "./verify-human-client";
+
+export type TurnstileErrorKind = "failed" | "unavailable";
+
+export type TurnstileWidgetHandle = {
+  reset: () => void;
+};
 
 type TurnstileWidgetProps = {
+  ref?: Ref<TurnstileWidgetHandle>;
   siteKey: string;
   action: string;
   language: Locale;
   theme: Theme;
   appearance?: "always" | "interaction-only";
-  resetCount: number;
   onToken: (token: string) => void;
   onExpired: () => void;
   onError: (kind: TurnstileErrorKind) => void;
@@ -30,12 +35,12 @@ function preferredWidgetSize(): "normal" | "compact" {
 }
 
 export function TurnstileWidget({
+  ref,
   siteKey,
   action,
   language,
   theme,
   appearance = "interaction-only",
-  resetCount,
   onToken,
   onExpired,
   onError,
@@ -45,7 +50,6 @@ export function TurnstileWidget({
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const loadAttemptRef = useRef(0);
-  const lastResetRef = useRef(resetCount);
 
   const callbacksRef = useRef({
     onToken,
@@ -72,26 +76,51 @@ export function TurnstileWidget({
         ) {
           return;
         }
-        widgetIdRef.current = api.render(containerRef.current, {
-          sitekey: siteKey,
-          action,
-          theme: toTurnstileTheme(theme),
-          language,
-          appearance,
-          size: preferredWidgetSize(),
-          callback: (token) => callbacksRef.current.onToken(token),
-          "expired-callback": () => callbacksRef.current.onExpired(),
-          "error-callback": () => callbacksRef.current.onError("failed"),
-          "timeout-callback": () => callbacksRef.current.onExpired(),
-          "before-interactive-callback": () =>
-            callbacksRef.current.onBeforeInteractive?.(),
-        });
+        try {
+          widgetIdRef.current = api.render(containerRef.current, {
+            sitekey: siteKey,
+            action,
+            theme: toTurnstileTheme(theme),
+            language,
+            appearance,
+            size: preferredWidgetSize(),
+            callback: (token) => callbacksRef.current.onToken(token),
+            "expired-callback": () => callbacksRef.current.onExpired(),
+            "error-callback": () => callbacksRef.current.onError("failed"),
+            "timeout-callback": () => callbacksRef.current.onExpired(),
+            "before-interactive-callback": () =>
+              callbacksRef.current.onBeforeInteractive?.(),
+          });
+        } catch {
+          if (attempt !== loadAttemptRef.current) return;
+          callbacksRef.current.onError("failed");
+        }
       })
       .catch(() => {
         if (attempt !== loadAttemptRef.current) return;
         callbacksRef.current.onError("unavailable");
       });
   };
+
+  useImperativeHandle(ref, () => ({
+    reset() {
+      const widgetId = widgetIdRef.current;
+      if (widgetId !== null && window.turnstile) {
+        try {
+          window.turnstile.reset(widgetId);
+          return;
+        } catch {
+          try {
+            window.turnstile.remove(widgetId);
+          } catch {
+            // Ignore teardown errors if the script already removed the node.
+          }
+          widgetIdRef.current = null;
+        }
+      }
+      mountWidget.current();
+    },
+  }));
 
   useEffect(() => {
     mountWidget.current();
@@ -108,17 +137,6 @@ export function TurnstileWidget({
       }
     };
   }, [siteKey, action, language, theme, appearance]);
-
-  useEffect(() => {
-    if (resetCount === lastResetRef.current) return;
-    lastResetRef.current = resetCount;
-
-    if (widgetIdRef.current !== null && window.turnstile) {
-      window.turnstile.reset(widgetIdRef.current);
-      return;
-    }
-    mountWidget.current();
-  }, [resetCount]);
 
   return (
     <div

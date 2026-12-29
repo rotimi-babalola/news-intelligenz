@@ -473,7 +473,7 @@ function logMisconfigured(missing: string[]): void {
   );
 }
 
-type PageBotVerificationState =
+export type PageBotVerificationState =
   | { status: "not_required" }
   | { status: "unavailable" }
   | { status: "required"; siteKey: string; action: string }

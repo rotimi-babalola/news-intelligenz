@@ -117,13 +117,13 @@ export function LandingView({
               turnstileSlot={
                 verificationWidget ? (
                   <TurnstileWidget
+                    ref={verificationWidget.ref}
                     className={styles.turnstileWrap}
                     siteKey={verificationWidget.siteKey}
                     action={verificationWidget.action}
                     language={language}
                     theme={theme}
                     appearance="interaction-only"
-                    resetCount={verificationWidget.resetCount}
                     onToken={verificationWidget.onToken}
                     onExpired={verificationWidget.onExpired}
                     onError={verificationWidget.onError}
