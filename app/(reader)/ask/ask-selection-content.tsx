@@ -17,6 +17,8 @@ import {
   type AskReadingMode,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
+import type { ReaderRateLimitReason } from "../../../src/reader/access-policy";
+import type { ReaderSpendGuard } from "../../../src/reader/spend-guard";
 import { AnswerPending } from "./answer-pending";
 import { AnswerSection } from "./answer-section";
 import { AnswerView } from "./answer-view";
@@ -29,10 +31,15 @@ import {
   ProceedingsSummaryStream,
 } from "./proceedings-summary";
 import { QuestionContextSummary, type ScopeLink } from "./question-block";
+import { PublicQuotaSync } from "./public-quota-sync";
+import { RateLimitNotice } from "./rate-limit-notice";
 import { SimpleAnswerPending, SimpleAnswerView } from "./simple-answer";
 
+type AskPageSelection =
+  AskSelection | { kind: "rate_limited"; reason: ReaderRateLimitReason };
+
 type QuestionContextProps = {
-  selectionPromise: Promise<AskSelection>;
+  selectionPromise: Promise<AskPageSelection>;
   language: Locale;
   messages: AskMessages;
   all: boolean;
@@ -51,6 +58,7 @@ export async function QuestionContext({
   showDefaultHref,
 }: QuestionContextProps) {
   const selection = await selectionPromise;
+  if (selection.kind === "rate_limited") return null;
   if (selection.kind === "error" || selection.dossiers.length === 0) {
     return <p className={styles.contextLine}>{messages.answerLanguage}</p>;
   }
@@ -91,7 +99,7 @@ export async function QuestionContext({
 }
 
 type AskSelectionContentProps = {
-  selectionPromise: Promise<AskSelection>;
+  selectionPromise: Promise<AskPageSelection>;
   question: string;
   language: Locale;
   ids: string[];
@@ -104,6 +112,8 @@ type AskSelectionContentProps = {
   unpinnedHref: string;
   simpleHref: string;
   detailedHref: string;
+  beforeSpend?: ReaderSpendGuard;
+  quotaLimit?: number;
 };
 
 export async function AskSelectionContent({
@@ -120,8 +130,21 @@ export async function AskSelectionContent({
   unpinnedHref,
   simpleHref,
   detailedHref,
+  beforeSpend,
+  quotaLimit,
 }: AskSelectionContentProps) {
   const selection = await selectionPromise;
+
+  if (selection.kind === "rate_limited") {
+    return (
+      <RateLimitNotice
+        language={language}
+        reason={selection.reason}
+        retryHref={copyHref}
+        limitForZero={quotaLimit}
+      />
+    );
+  }
 
   if (selection.kind === "error") {
     const copy = {
@@ -135,6 +158,7 @@ export async function AskSelectionContent({
 
     return (
       <>
+        <PublicQuotaSync />
         <p className={styles.notice}>
           {copy}{" "}
           <Link className={styles.noticeRetry} href={noticeRetryHref}>
@@ -173,6 +197,7 @@ export async function AskSelectionContent({
     const emptyAnswer = groupedAnswer(language, [], 0);
     return (
       <>
+        <PublicQuotaSync />
         {mode === "simple" ? (
           <SimpleAnswerView answer={emptyAnswer} messages={messages} />
         ) : (
@@ -208,9 +233,12 @@ export async function AskSelectionContent({
             matched={selection.matched}
             messages={messages}
             retryHref={retryHref}
+            rateLimitRetryHref={copyHref}
             sourceContext={sourceContext}
             mode="simple"
             detailedHref={detailedHref}
+            beforeSpend={beforeSpend}
+            quotaLimit={quotaLimit}
           />
         </Suspense>
         {followUp}
@@ -245,6 +273,7 @@ export async function AskSelectionContent({
               dossiers={selection.dossiers}
               messages={messages}
               sourceContext={sourceContext}
+              beforeSpend={beforeSpend}
             />
           </Suspense>
         }
@@ -261,8 +290,11 @@ export async function AskSelectionContent({
           matched={selection.matched}
           messages={messages}
           retryHref={retryHref}
+          rateLimitRetryHref={copyHref}
           sourceContext={sourceContext}
           mode="detailed"
+          beforeSpend={beforeSpend}
+          quotaLimit={quotaLimit}
         />
       </Suspense>
       {followUp}

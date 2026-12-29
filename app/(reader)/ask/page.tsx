@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
-import { database } from "../../../src/db";
+import { database, sharedDatabase } from "../../../src/db";
 import { MAX_BRIEF_QUESTION_LENGTH } from "../../../src/dip/constants";
 import {
   format,
@@ -16,7 +15,10 @@ import {
   checkReaderPageAccess,
   getPersonalDailyQuota,
 } from "../../../src/reader/access";
-import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
+import {
+  buildAccessRedirectPath,
+  type ReaderRateLimitReason,
+} from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
@@ -29,6 +31,10 @@ import {
   parseAskReadingMode,
   type AskReadingMode,
 } from "../../../src/reader/source-context";
+import {
+  ReaderSpendRefusedError,
+  type ReaderSpendGuard,
+} from "../../../src/reader/spend-guard";
 import { AskFocus } from "./ask-focus";
 import { AskLoadingSkeleton } from "./ask-skeleton";
 import { AskSelectionContent, QuestionContext } from "./ask-selection-content";
@@ -36,6 +42,7 @@ import { AskView } from "./ask-view";
 import styles from "./ask.module.css";
 import { FollowUp } from "./follow-up";
 import { QuestionBlock, QuestionContextLoading } from "./question-block";
+import { RateLimitNotice } from "./rate-limit-notice";
 
 export const metadata: Metadata = {
   title: "Klarantwort",
@@ -50,19 +57,24 @@ function single(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
 }
 
+type AskPageSelection =
+  AskSelection | { kind: "rate_limited"; reason: ReaderRateLimitReason };
+
 async function resolveSelection({
   question,
   language,
   ids,
   all,
   prisma: sharedPrisma,
+  beforeSpend,
 }: {
   question: string;
   language: Locale;
   ids: string[];
   all: boolean;
   prisma?: ReturnType<typeof database>;
-}): Promise<AskSelection> {
+  beforeSpend?: ReaderSpendGuard;
+}): Promise<AskPageSelection> {
   let prisma = sharedPrisma;
   try {
     prisma ??= database();
@@ -71,8 +83,12 @@ async function resolveSelection({
       language,
       proceedingApiIds: ids,
       all,
+      beforeSpend,
     });
   } catch (cause) {
+    if (cause instanceof ReaderSpendRefusedError) {
+      return { kind: "rate_limited", reason: cause.decision.reason };
+    }
     console.error("Ask selection failed", cause);
     return {
       kind: "error",
@@ -142,9 +158,13 @@ export default async function AskPage({
 
   const access = await checkReaderPageAccess(requestHeaders, {
     consume: willSpend ? "question" : "none",
+    lazySpend: willSpend,
     retainClient: willSpend,
+    prismaProvider: sharedDatabase,
   });
   const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
+  const spendGuard =
+    access.status === "allowed" ? access.spendGuard?.claim : undefined;
   if (access.status === "allowed" && access.release) {
     const release = access.release;
     after(() => release());
@@ -174,8 +194,6 @@ export default async function AskPage({
   }
   if (access.status === "rate_limited") {
     const quota = await getPersonalDailyQuota(requestHeaders);
-    const retryable =
-      access.reason === "burst" || access.reason === "concurrency";
     return (
       <AskView
         language={language}
@@ -194,23 +212,11 @@ export default async function AskPage({
           copyHref={copyHref}
           disclaimer={catalog[language].disclaimer.summary}
         />
-        <p
-          id="ask-notice"
-          tabIndex={-1}
-          role="status"
-          className={styles.notice}
-        >
-          {catalog[language].quota.rateLimits[access.reason]}
-          {retryable ? (
-            <>
-              {" "}
-              <Link className={styles.noticeRetry} href={copyHref}>
-                {messages.retry}
-              </Link>
-            </>
-          ) : null}
-        </p>
-        <AskFocus targetId="ask-notice" />
+        <RateLimitNotice
+          language={language}
+          reason={access.reason}
+          retryHref={copyHref}
+        />
       </AskView>
     );
   }
@@ -288,6 +294,7 @@ export default async function AskPage({
     ids,
     all,
     prisma: sharedPrisma,
+    beforeSpend: spendGuard,
   });
 
   return (
@@ -341,6 +348,8 @@ export default async function AskPage({
           unpinnedHref={unpinnedHref}
           simpleHref={simpleHref}
           detailedHref={detailedHref}
+          beforeSpend={spendGuard}
+          quotaLimit={quota?.limit}
         />
       </Suspense>
     </AskView>

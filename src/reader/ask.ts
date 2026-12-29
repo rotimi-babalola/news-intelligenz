@@ -43,6 +43,7 @@ import {
   buildSimpleSummaryProceedings,
   withSimpleSummary,
 } from "./simple-summary";
+import { rethrowSpendRefusal, type ReaderSpendGuard } from "./spend-guard";
 
 type SelectionRequest = {
   question: string;
@@ -51,6 +52,7 @@ type SelectionRequest = {
   proceedingApiIds?: string[];
   // Lifts the reading-length cap for the reader's "show all" request.
   all?: boolean;
+  beforeSpend?: ReaderSpendGuard;
 };
 
 type SearchDossiers = (query: string, limit: number) => Promise<Dossier[]>;
@@ -59,14 +61,15 @@ type SearchDossiers = (query: string, limit: number) => Promise<Dossier[]>;
 // link renders the answer an in-page search would.
 export async function selectForAnswer(
   client: PrismaClient,
-  { question, language, proceedingApiIds, all }: SelectionRequest,
+  { question, language, proceedingApiIds, all, beforeSpend }: SelectionRequest,
   searchDossiers: SearchDossiers = (query, limit) =>
-    searchProceedingDossiers(client, query, limit),
+    searchProceedingDossiers(client, query, limit, { beforeSpend }),
 ): Promise<AskSelection> {
   let dossiers: Dossier[];
   try {
     dossiers = await searchDossiers(question, PROCEEDING_SELECTION_LIMIT);
   } catch (cause) {
+    rethrowSpendRefusal(cause);
     console.error("Proceeding search failed", cause);
     return {
       kind: "error",
@@ -93,6 +96,7 @@ type FollowUpRequest = {
   language: BriefLanguage;
   proceedingApiIds: string[];
   forcePinned?: boolean;
+  beforeSpend?: ReaderSpendGuard;
 };
 
 // Follow-up resolution over scoped pinned retrieval + global switch check.
@@ -103,9 +107,10 @@ export async function selectForFollowUp(
     language,
     proceedingApiIds,
     forcePinned = false,
+    beforeSpend,
   }: FollowUpRequest,
   searchFollowUp: SearchFollowUp = (query, options) =>
-    searchFollowUpDossiers(client, query, options),
+    searchFollowUpDossiers(client, query, options, { beforeSpend }),
 ): Promise<FollowUpDecision> {
   try {
     const result = await searchFollowUp(question, {
@@ -130,6 +135,7 @@ export async function selectForFollowUp(
       dossiers: await result.enrichPages(decision.dossiers),
     };
   } catch (cause) {
+    rethrowSpendRefusal(cause);
     console.error("Follow-up search failed", cause);
     return {
       kind: "error",
@@ -179,24 +185,29 @@ export async function answerProceedings(
     dossiers,
     matched,
     summaryMode = "detailed",
+    beforeSpend,
   }: {
     question: string;
     language: BriefLanguage;
     dossiers: Dossier[];
     matched: number;
     summaryMode?: SummaryMode;
+    beforeSpend?: ReaderSpendGuard;
   },
   deps: AnswerProceedingsDeps = {},
 ): Promise<ReaderGroupedAnswer> {
   const generateBrief =
     deps.generateBrief ??
-    ((request) => generateProceedingBrief(client, request));
+    ((request) =>
+      generateProceedingBrief(client, request, undefined, { beforeSpend }));
   const generateSummary =
     deps.generateSummary ??
-    ((request) => generateAnswerSummary(client, request));
+    ((request) =>
+      generateAnswerSummary(client, request, undefined, { beforeSpend }));
   const generateSimple =
     deps.generateSimple ??
-    ((request) => generateSimpleSummary(client, request));
+    ((request) =>
+      generateSimpleSummary(client, request, undefined, { beforeSpend }));
 
   const sections = await mapConcurrent<Dossier, GeneratedSection>(
     dossiers,
@@ -208,6 +219,7 @@ export async function answerProceedings(
           brief: await generateBrief({ question, language, dossier }),
         };
       } catch (cause) {
+        rethrowSpendRefusal(cause);
         const failure =
           cause instanceof RateLimitedError
             ? ("provider_busy" as const)
@@ -241,6 +253,7 @@ export async function answerProceedings(
         sections: sectionRecords,
       });
     } catch (cause) {
+      rethrowSpendRefusal(cause);
       console.error("Simple summary failed", cause);
     }
     return withSimpleSummary(base, generatedSimple, citationsById);
@@ -255,6 +268,7 @@ export async function answerProceedings(
       sections: sectionRecords,
     });
   } catch (cause) {
+    rethrowSpendRefusal(cause);
     console.error("Answer summary failed", cause);
   }
 
@@ -273,13 +287,15 @@ export async function summarizeProceedings(
     question,
     language,
     dossiers,
+    beforeSpend,
   }: {
     question: string;
     language: BriefLanguage;
     dossiers: Dossier[];
+    beforeSpend?: ReaderSpendGuard;
   },
   generateSummary: GenerateProceedingsSummaryFn = (request) =>
-    generateProceedingsSummary(client, request),
+    generateProceedingsSummary(client, request, undefined, { beforeSpend }),
 ): Promise<ProceedingsSummary> {
   if (!dossiers.length) {
     return fallbackProceedingsSummary([], language);
@@ -292,6 +308,7 @@ export async function summarizeProceedings(
     });
     return assembleProceedingsSummary(generated, dossiers, language);
   } catch (cause) {
+    rethrowSpendRefusal(cause);
     console.error("Proceedings summary failed", cause);
     return fallbackProceedingsSummary(dossiers, language);
   }

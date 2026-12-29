@@ -17,11 +17,16 @@ import {
   decorateProceedingsSummary,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
+import {
+  ReaderSpendRefusedError,
+  type ReaderSpendGuard,
+} from "../../../src/reader/spend-guard";
 import { ArrowUpRight } from "../../_components/icons";
 import shell from "./ask.module.css";
 import reading from "./ask-reading.module.css";
 import { ExpandableTopic } from "./expandable-topic";
 import styles from "./proceedings-summary.module.css";
+import { PublicQuotaSync } from "./public-quota-sync";
 
 type ProceedingsSummaryStreamProps = {
   question: string;
@@ -29,6 +34,7 @@ type ProceedingsSummaryStreamProps = {
   dossiers: Dossier[];
   messages: AskMessages;
   sourceContext?: SourceLinkContext;
+  beforeSpend?: ReaderSpendGuard;
 };
 
 // Streams Section 01's fast-model summary inside its own Suspense boundary,
@@ -39,6 +45,7 @@ export async function ProceedingsSummaryStream({
   dossiers,
   messages,
   sourceContext,
+  beforeSpend,
 }: ProceedingsSummaryStreamProps): Promise<ReactNode> {
   let summary: ProceedingsSummary;
   try {
@@ -47,18 +54,24 @@ export async function ProceedingsSummaryStream({
       question,
       language,
       dossiers,
+      beforeSpend,
     });
   } catch (cause) {
-    console.error("Proceedings summary stream failed", cause);
+    if (!(cause instanceof ReaderSpendRefusedError)) {
+      console.error("Proceedings summary stream failed", cause);
+    }
     summary = fallbackProceedingsSummary(dossiers, language);
   }
 
   return (
-    <ProceedingsSummaryView
-      summary={decorateProceedingsSummary(summary, sourceContext)}
-      language={language}
-      messages={messages}
-    />
+    <>
+      <PublicQuotaSync />
+      <ProceedingsSummaryView
+        summary={decorateProceedingsSummary(summary, sourceContext)}
+        language={language}
+        messages={messages}
+      />
+    </>
   );
 }
 

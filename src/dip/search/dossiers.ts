@@ -87,11 +87,15 @@ export async function searchProceedingDossiers(
   prisma: PrismaClient,
   query: string,
   limit: number,
-  options: { embed?: EmbedQuery } = {},
+  options: {
+    embed?: EmbedQuery;
+    beforeSpend?: () => Promise<void>;
+  } = {},
 ) {
   const { config, embedding } = await resolveQueryEmbedding(
     query,
     options.embed,
+    { beforeSpend: options.beforeSpend },
   );
   const dossiers = await searchDossiersByEmbedding(
     prisma,
@@ -113,11 +117,15 @@ export async function searchFollowUpDossiers(
     pinnedApiIds,
     globalLimit,
   }: { pinnedApiIds: string[]; globalLimit: number },
-  options: { embed?: EmbedQuery } = {},
+  options: {
+    embed?: EmbedQuery;
+    beforeSpend?: () => Promise<void>;
+  } = {},
 ) {
   const { config, embedding } = await resolveQueryEmbedding(
     query,
     options.embed,
+    { beforeSpend: options.beforeSpend },
   );
   const [pinned, global] = await Promise.all([
     searchPinnedDossiersByEmbedding(prisma, config, embedding, pinnedApiIds),

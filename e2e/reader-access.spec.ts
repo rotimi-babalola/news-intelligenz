@@ -468,7 +468,7 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
     server = await startInviteServer({
       READER_ACCESS_MODE: "public",
       READER_GLOBAL_DAILY_LIMIT: "100",
-      READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "2",
+      READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "20",
       READER_PUBLIC_DAILY_LIMIT: "2",
       READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "1",
       READER_TRUSTED_PROXY_MODE: "traefik",
@@ -482,40 +482,52 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
   test("spoofed leftmost X-Forwarded-For and CF-Connecting-IP cannot bypass Traefik burst limit, and another IP succeeds", async ({
     page,
   }) => {
-    const postSelect = (xff: string, cfIp?: string) =>
-      page.request.post(`${server.baseUrl}/api/select`, {
-        headers: {
-          origin: server.baseUrl,
-          "content-type": "application/json",
-          "x-forwarded-for": xff,
-          ...(cfIp ? { "cf-connecting-ip": cfIp } : {}),
-        },
-        data: { question: "Housing costs?" },
-      });
+    const burstServer = await startInviteServer({
+      READER_ACCESS_MODE: "public",
+      READER_GLOBAL_DAILY_LIMIT: "100",
+      READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "2",
+      READER_PUBLIC_DAILY_LIMIT: "20",
+      READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "1",
+      READER_TRUSTED_PROXY_MODE: "traefik",
+    });
+    try {
+      const postSelect = (xff: string, cfIp?: string) =>
+        page.request.post(`${burstServer.baseUrl}/api/select`, {
+          headers: {
+            origin: burstServer.baseUrl,
+            "content-type": "application/json",
+            "x-forwarded-for": xff,
+            ...(cfIp ? { "cf-connecting-ip": cfIp } : {}),
+          },
+          data: { question: "Housing costs?" },
+        });
 
-    // Two requests from the same rightmost IP with changing spoofed leftmost XFF and CF-Connecting-IP.
-    // Selection fails with 500 (no embedding key configured in E2E) only AFTER admission.
-    const r1 = await postSelect("198.51.100.1, 203.0.113.50", "192.0.2.1");
-    expect(r1.status()).not.toBe(429);
-    const r2 = await postSelect("198.51.100.2, 203.0.113.50", "192.0.2.2");
-    expect(r2.status()).not.toBe(429);
+      // Two requests from the same rightmost IP with changing spoofed leftmost XFF and CF-Connecting-IP.
+      // Selection fails with 500 (no embedding key configured in E2E) only AFTER admission.
+      const r1 = await postSelect("198.51.100.1, 203.0.113.50", "192.0.2.1");
+      expect(r1.status()).not.toBe(429);
+      const r2 = await postSelect("198.51.100.2, 203.0.113.50", "192.0.2.2");
+      expect(r2.status()).not.toBe(429);
 
-    // Third request from the same rightmost IP hits burst limit with Retry-After and zero global disclosure.
-    const r3 = await postSelect("198.51.100.3, 203.0.113.50", "192.0.2.3");
-    expect(r3.status()).toBe(429);
-    const retryAfter = Number(r3.headers()["retry-after"]);
-    expect(retryAfter).toBeGreaterThanOrEqual(1);
-    const r3Text = await r3.text();
-    const r3Body = JSON.parse(r3Text) as {
-      error: { code: string; reason: string };
-    };
-    expect(r3Body.error.code).toBe("rate_limited");
-    expect(r3Body.error.reason).toBe("burst");
-    expect(r3Text).not.toMatch(/preview|vorschau|global|\d/i);
+      // Third request from the same rightmost IP hits burst limit with Retry-After and zero global disclosure.
+      const r3 = await postSelect("198.51.100.3, 203.0.113.50", "192.0.2.3");
+      expect(r3.status()).toBe(429);
+      const retryAfter = Number(r3.headers()["retry-after"]);
+      expect(retryAfter).toBeGreaterThanOrEqual(1);
+      const r3Text = await r3.text();
+      const r3Body = JSON.parse(r3Text) as {
+        error: { code: string; reason: string };
+      };
+      expect(r3Body.error.code).toBe("rate_limited");
+      expect(r3Body.error.reason).toBe("burst");
+      expect(r3Text).not.toMatch(/preview|vorschau|global|\d/i);
 
-    // Different rightmost IP is unaffected.
-    const otherIp = await postSelect("198.51.100.1, 203.0.113.51");
-    expect(otherIp.status()).not.toBe(429);
+      // Different rightmost IP is unaffected.
+      const otherIp = await postSelect("198.51.100.1, 203.0.113.51");
+      expect(otherIp.status()).not.toBe(429);
+    } finally {
+      await burstServer.stop();
+    }
   });
 
   test("rotating IPv6 hosts in one /64 share personal daily quota, and /source/* remains unthrottled", async ({

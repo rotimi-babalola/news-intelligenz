@@ -14,6 +14,10 @@ import {
   type ReaderQuotaConsume,
 } from "../../src/reader/access-policy";
 import { readBoundedJsonBody } from "../../src/reader/request-body";
+import {
+  ReaderSpendRefusedError,
+  type PublicSpendGuard,
+} from "../../src/reader/spend-guard";
 
 export function readerAccessErrorResponse(
   code: ReaderAccessErrorCode,
@@ -80,10 +84,14 @@ export async function withReaderAccess(
   headers: HeaderReader,
   options: {
     consume: ReaderQuotaConsume;
+    lazySpend?: boolean;
     getDatabase?: typeof database;
     authorize?: typeof authorizeReaderSession;
   },
-  run: (prisma: PrismaClient) => Promise<Response>,
+  run: (
+    prisma: PrismaClient,
+    spendGuard?: PublicSpendGuard,
+  ) => Promise<Response>,
 ): Promise<Response> {
   const createDb = options.getDatabase ?? database;
   const authorize = options.authorize ?? authorizeReaderSession;
@@ -93,11 +101,19 @@ export async function withReaderAccess(
   try {
     const session = await authorize(getPrisma, headers, {
       consume: options.consume,
+      lazySpend: options.lazySpend,
     });
     const refusal = readerAccessRefusalResponse(session);
     if (refusal) return refusal;
     if (session.status === "allowed") release = session.release;
-    return await run(getPrisma());
+    const spendGuard =
+      session.status === "allowed" ? session.spendGuard : undefined;
+    return await run(getPrisma(), spendGuard);
+  } catch (cause) {
+    if (cause instanceof ReaderSpendRefusedError) {
+      return readerAccessRefusalResponse(cause.decision)!;
+    }
+    throw cause;
   } finally {
     release?.();
     await prisma?.$disconnect();

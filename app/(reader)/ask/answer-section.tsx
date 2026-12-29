@@ -7,8 +7,14 @@ import {
   decorateGroupedAnswer,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
+import {
+  ReaderSpendRefusedError,
+  type ReaderSpendGuard,
+} from "../../../src/reader/spend-guard";
 import { AnswerFailed } from "./answer-failed";
 import { AnswerView } from "./answer-view";
+import { PublicQuotaSync } from "./public-quota-sync";
+import { RateLimitNotice } from "./rate-limit-notice";
 import { SimpleAnswerFailed, SimpleAnswerView } from "./simple-answer";
 
 type AnswerSectionBaseProps = {
@@ -18,7 +24,10 @@ type AnswerSectionBaseProps = {
   matched: number;
   messages: AskMessages;
   retryHref: string;
+  rateLimitRetryHref: string;
   sourceContext?: SourceLinkContext;
+  beforeSpend?: ReaderSpendGuard;
+  quotaLimit?: number;
 };
 
 type AnswerSectionProps = AnswerSectionBaseProps &
@@ -37,7 +46,10 @@ export async function AnswerSection(
     matched,
     messages,
     retryHref,
+    rateLimitRetryHref,
     sourceContext,
+    beforeSpend,
+    quotaLimit,
   } = props;
   const summaryMode = props.mode === "simple" ? "simple" : "detailed";
 
@@ -49,36 +61,61 @@ export async function AnswerSection(
       dossiers,
       matched,
       summaryMode,
+      beforeSpend,
     });
     const decorated = decorateGroupedAnswer(answer, sourceContext);
     if (props.mode === "simple") {
       return (
-        <SimpleAnswerView
-          answer={decorated}
-          messages={messages}
-          detailedHref={props.detailedHref}
-          retryHref={retryHref}
-        />
+        <>
+          <PublicQuotaSync />
+          <SimpleAnswerView
+            answer={decorated}
+            messages={messages}
+            detailedHref={props.detailedHref}
+            retryHref={retryHref}
+          />
+        </>
       );
     }
     return (
-      <AnswerView
-        answer={decorated}
-        messages={messages}
-        retryHref={retryHref}
-      />
-    );
-  } catch (cause) {
-    console.error("Answer generation failed", cause);
-    if (props.mode === "simple") {
-      return (
-        <SimpleAnswerFailed
+      <>
+        <PublicQuotaSync />
+        <AnswerView
+          answer={decorated}
           messages={messages}
           retryHref={retryHref}
-          detailedHref={props.detailedHref}
+        />
+      </>
+    );
+  } catch (cause) {
+    if (cause instanceof ReaderSpendRefusedError) {
+      return (
+        <RateLimitNotice
+          language={language}
+          reason={cause.decision.reason}
+          retryHref={rateLimitRetryHref}
+          limitForZero={quotaLimit}
         />
       );
     }
-    return <AnswerFailed messages={messages} retryHref={retryHref} />;
+    console.error("Answer generation failed", cause);
+    if (props.mode === "simple") {
+      return (
+        <>
+          <PublicQuotaSync />
+          <SimpleAnswerFailed
+            messages={messages}
+            retryHref={retryHref}
+            detailedHref={props.detailedHref}
+          />
+        </>
+      );
+    }
+    return (
+      <>
+        <PublicQuotaSync />
+        <AnswerFailed messages={messages} retryHref={retryHref} />
+      </>
+    );
   }
 }

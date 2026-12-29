@@ -85,6 +85,7 @@ export function generateAnswerSummary(
   prisma: PrismaClient,
   { question, language, dossiers, sections }: AnswerSummaryRequest,
   provider: ExplainerProvider = chatCompletionsProvider(),
+  options: { beforeSpend?: () => Promise<void> } = {},
 ): Promise<GeneratedAnswerSummary | null> {
   return runClaimSummary<GeneratedAnswerSummary>(prisma, {
     kind: "answer",
@@ -100,6 +101,7 @@ export function generateAnswerSummary(
       answerSnapshotFingerprint(dossiers, boundedSections),
     validate: validateAnswerSummaryInternal,
     canCallProvider: Boolean(provider.summarizeAnswer),
+    beforeSpend: options.beforeSpend,
     callProvider: (boundedSections) =>
       provider.summarizeAnswer!({
         question: question.trim(),

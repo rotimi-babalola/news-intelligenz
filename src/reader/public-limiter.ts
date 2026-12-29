@@ -28,16 +28,28 @@ export type PublicLimitAdmission =
       retryAfterSeconds?: number;
     };
 
+type PublicDailyClaim =
+  | { allowed: true; refundDaily: () => void }
+  | {
+      allowed: false;
+      scope: "public_daily";
+      reason: "personal_daily";
+    };
+
 export type PublicClientLimiter = {
   tryAdmit(
     clientKey: string,
     options: {
       nowMs?: number;
       today: string;
-      consume: "burst" | "question" | "question_upgrade";
+      consume: "upfront" | "burst" | "question" | "question_upgrade";
       limits: PublicClientLimits;
     },
   ): PublicLimitAdmission;
+  tryClaimDaily(
+    clientKey: string,
+    options: { today: string; limits: PublicClientLimits },
+  ): PublicDailyClaim;
   getDailyUsed(clientKey: string, today: string): number;
 };
 
@@ -118,11 +130,56 @@ export function createPublicClientLimiter(
     return entry.count;
   }
 
+  function claimDailyInternal(
+    clientKey: string,
+    today: string,
+    limits: PublicClientLimits,
+  ): PublicDailyClaim {
+    const currentDaily = getDailyUsed(clientKey, today);
+    if (currentDaily >= limits.dailyLimit) {
+      return {
+        allowed: false,
+        scope: "public_daily",
+        reason: "personal_daily",
+      };
+    }
+    const existingDaily = dailyCounters.get(clientKey);
+    let effectiveDay: string;
+    if (existingDaily && existingDaily.day >= today) {
+      existingDaily.count += 1;
+      effectiveDay = existingDaily.day;
+    } else {
+      if (existingDaily) dailyCounters.delete(clientKey);
+      evictExpiredOrOldest(
+        dailyCounters,
+        maxKeys,
+        (entry) => entry.day < today,
+      );
+      dailyCounters.set(clientKey, { day: today, count: 1 });
+      effectiveDay = today;
+    }
+
+    let refunded = false;
+    const refundDaily = () => {
+      if (refunded) return;
+      refunded = true;
+      const entry = dailyCounters.get(clientKey);
+      if (!entry || entry.day !== effectiveDay || entry.count <= 0) return;
+      if (entry.count <= 1) {
+        dailyCounters.delete(clientKey);
+      } else {
+        entry.count -= 1;
+      }
+    };
+    return { allowed: true, refundDaily };
+  }
+
   return {
     tryAdmit(
       clientKey: string,
       { nowMs = Date.now(), today, consume, limits },
     ): PublicLimitAdmission {
+      const checkDaily = consume !== "upfront";
       const countBurst = consume !== "question_upgrade";
       const acquireConcurrency = consume !== "question_upgrade";
       const consumesDaily =
@@ -154,13 +211,15 @@ export function createPublicClientLimiter(
       }
 
       // 2. Personal UTC-day daily limit check (monotonic day rollover).
-      const currentDaily = getDailyUsed(clientKey, today);
-      if (currentDaily >= limits.dailyLimit) {
-        return {
-          allowed: false,
-          scope: "public_daily",
-          reason: "personal_daily",
-        };
+      if (checkDaily) {
+        const currentDaily = getDailyUsed(clientKey, today);
+        if (currentDaily >= limits.dailyLimit) {
+          return {
+            allowed: false,
+            scope: "public_daily",
+            reason: "personal_daily",
+          };
+        }
       }
 
       // 3. Per-client rolling burst check.
@@ -207,34 +266,9 @@ export function createPublicClientLimiter(
 
       let refundDaily = () => {};
       if (consumesDaily) {
-        const existingDaily = dailyCounters.get(clientKey);
-        let effectiveDay: string;
-        if (existingDaily && existingDaily.day >= today) {
-          existingDaily.count += 1;
-          effectiveDay = existingDaily.day;
-        } else {
-          if (existingDaily) dailyCounters.delete(clientKey);
-          evictExpiredOrOldest(
-            dailyCounters,
-            maxKeys,
-            (entry) => entry.day < today,
-          );
-          dailyCounters.set(clientKey, { day: today, count: 1 });
-          effectiveDay = today;
-        }
-
-        let refunded = false;
-        refundDaily = () => {
-          if (refunded) return;
-          refunded = true;
-          const entry = dailyCounters.get(clientKey);
-          if (!entry || entry.day !== effectiveDay || entry.count <= 0) return;
-          if (entry.count <= 1) {
-            dailyCounters.delete(clientKey);
-          } else {
-            entry.count -= 1;
-          }
-        };
+        const claim = claimDailyInternal(clientKey, today, limits);
+        if (!claim.allowed) return claim;
+        refundDaily = claim.refundDaily;
       }
 
       let release = () => {};
@@ -262,6 +296,9 @@ export function createPublicClientLimiter(
       }
 
       return { allowed: true, release, refundDaily };
+    },
+    tryClaimDaily(clientKey, { today, limits }) {
+      return claimDailyInternal(clientKey, today, limits);
     },
     getDailyUsed,
   };
