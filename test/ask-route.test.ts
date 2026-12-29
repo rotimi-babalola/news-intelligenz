@@ -408,6 +408,7 @@ test("ask returns 503 service_paused before body parsing or DB work when disable
 test("ask enforces per-client IPv6 /64 concurrency cap and releases slots on completion and error", async (t) => {
   withEnv(t, {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_TRUSTED_PROXY_MODE: "traefik",
     READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "1",
     READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "20",

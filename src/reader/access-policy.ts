@@ -314,15 +314,24 @@ export function isSecureRequest(
   return Boolean(requestUrl?.startsWith("https://"));
 }
 
-function formatInviteCookie(value: string, maxAge: number, secure: boolean) {
+export function formatHttpOnlyCookie(
+  name: string,
+  value: string,
+  maxAge: number,
+  secure: boolean,
+): string {
   return [
-    `${READER_INVITE_COOKIE}=${value}`,
+    `${name}=${value}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
     `Max-Age=${maxAge}`,
     ...(secure ? ["Secure"] : []),
   ].join("; ");
+}
+
+function formatInviteCookie(value: string, maxAge: number, secure: boolean) {
+  return formatHttpOnlyCookie(READER_INVITE_COOKIE, value, maxAge, secure);
 }
 
 export function buildInviteCookieHeader(

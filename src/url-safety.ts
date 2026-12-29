@@ -10,6 +10,8 @@ const MAX_REDIRECTS = 3;
 type Headers = { get(name: string): string | null };
 type FetchResponse = { status: number; headers: Headers };
 type FetchInit = {
+  method?: string;
+  body?: BodyInit;
   signal: AbortSignal;
   headers: Record<string, string>;
 };
@@ -60,6 +62,8 @@ export function createCachedResolver({
 // follows and rechecks every hop.
 export function defaultFetch(url: string, init?: FetchInit) {
   return fetch(url, {
+    ...(init?.method ? { method: init.method } : {}),
+    ...(init?.body !== undefined ? { body: init.body } : {}),
     signal: init?.signal,
     headers: init?.headers ?? {},
     redirect: "manual",

@@ -184,6 +184,7 @@ test("public mode preserves global and personal daily quotas on full cache hits 
   const today = "2026-12-29";
   const env = {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_TRUSTED_PROXY_MODE: "traefik",
     READER_GLOBAL_DAILY_LIMIT: "1",
     READER_PUBLIC_DAILY_LIMIT: "1",
@@ -515,6 +516,7 @@ test("public mode claims at most one global and personal slot on cache miss, bef
   const today = "2026-12-29";
   const env = {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_TRUSTED_PROXY_MODE: "traefik",
     READER_GLOBAL_DAILY_LIMIT: "5",
     READER_PUBLIC_DAILY_LIMIT: "5",
@@ -656,6 +658,7 @@ test("public follow-up switch checks caps without consuming daily quota, while a
   const today = "2026-12-29";
   const env = {
     READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
     READER_TRUSTED_PROXY_MODE: "traefik",
     READER_GLOBAL_DAILY_LIMIT: "1",
     READER_PUBLIC_DAILY_LIMIT: "1",

@@ -369,13 +369,19 @@ To deploy Klarantwort's web app on Render (Docker runtime,
 
 Reader access modes are controlled by `READER_ACCESS_MODE`: `auto` (open on
 loopback, invite cookie elsewhere), `invite` (always require an invite cookie),
-`public` (open reader routes without an invite cookie while keeping proxy-aware
-per-IP / IPv6 `/64` burst, personal daily, and concurrency limits, the atomic
-`READER_GLOBAL_DAILY_LIMIT` daily cap, 16 KB request body cap, and loopback-only
-operator isolation active), and `disabled` (instant kill switch with zero
-database or model spend). Before enabling `READER_ACCESS_MODE=public` in
-production, configure hard monthly spend limits directly in your embedding and
-explainer provider dashboards as an external circuit breaker.
+`public` (open reader routes without an invite cookie while keeping server-side
+Cloudflare Turnstile bot verification with a stateless signed cookie,
+proxy-aware per-IP / IPv6 `/64` burst, personal daily, and concurrency limits,
+the atomic `READER_GLOBAL_DAILY_LIMIT` daily cap, 16 KB request body cap, and
+loopback-only operator isolation active), and `disabled` (instant kill switch
+with zero database or model spend). Before enabling `READER_ACCESS_MODE=public`
+in production, configure hard monthly spend limits directly in your embedding
+and explainer provider dashboards as an external circuit breaker and set your
+Turnstile environment variables (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`,
+`TURNSTILE_EXPECTED_HOSTNAMES`, `READER_VERIFICATION_SECRET`). Do not activate
+`READER_ACCESS_MODE=public` with Turnstile (without
+`READER_BOT_VERIFICATION_BYPASS=1`) in production until the browser Turnstile
+widget on `/` and the cold `/ask` verification interstitial (#246) have shipped.
 
 See the [Render Web Service deployment guide](docs/reference/render-web-deployment.md)
 for the complete service settings, required environment variables, invite

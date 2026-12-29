@@ -298,6 +298,7 @@ test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
   test.beforeAll(async () => {
     server = await startInviteServer({
       READER_ACCESS_MODE: "public",
+      READER_BOT_VERIFICATION_BYPASS: "1",
       READER_GLOBAL_DAILY_LIMIT: "1",
     });
   });
@@ -467,6 +468,7 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
   test.beforeAll(async () => {
     server = await startInviteServer({
       READER_ACCESS_MODE: "public",
+      READER_BOT_VERIFICATION_BYPASS: "1",
       READER_GLOBAL_DAILY_LIMIT: "100",
       READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "20",
       READER_PUBLIC_DAILY_LIMIT: "2",
@@ -484,6 +486,7 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
   }) => {
     const burstServer = await startInviteServer({
       READER_ACCESS_MODE: "public",
+      READER_BOT_VERIFICATION_BYPASS: "1",
       READER_GLOBAL_DAILY_LIMIT: "100",
       READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "2",
       READER_PUBLIC_DAILY_LIMIT: "20",

@@ -13,6 +13,10 @@ import {
   type ReaderAccessErrorCode,
   type ReaderQuotaConsume,
 } from "../../src/reader/access-policy";
+import {
+  enforcePublicBotVerification,
+  type TurnstileVerifier,
+} from "../../src/reader/bot-verification";
 import { readBoundedJsonBody } from "../../src/reader/request-body";
 import {
   ReaderSpendRefusedError,
@@ -36,6 +40,20 @@ function preflightReaderApiRequest(request: Request): Response | null {
     return readerAccessErrorResponse(pre.status);
   }
   return null;
+}
+
+export function withSetCookie(
+  response: Response,
+  setCookie: string | undefined,
+): Response {
+  if (!setCookie) return response;
+  const headers = new Headers(response.headers);
+  headers.append("set-cookie", setCookie);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 export function payloadTooLargeResponse(): Response {
@@ -78,8 +96,10 @@ export function readerAccessRefusalResponse(
   return readerAccessErrorResponse(decision.status);
 }
 
-// Runs authorization with a lazy Prisma factory so in-memory public throttles
-// refuse bursts and concurrency floods without creating or tearing down a pool.
+// Runs bot verification (when configured), authorization with a lazy Prisma
+// factory, and attaches any newly minted verification cookie to every returned
+// response (including 429 refusals and onError 500s) so a consumed Turnstile
+// token is never discarded.
 export async function withReaderAccess(
   headers: HeaderReader,
   options: {
@@ -87,12 +107,31 @@ export async function withReaderAccess(
     lazySpend?: boolean;
     getDatabase?: typeof database;
     authorize?: typeof authorizeReaderSession;
+    botVerification?: {
+      request: { url: string; headers: HeaderReader };
+      turnstileToken?: string;
+      verifier?: TurnstileVerifier;
+    };
+    onError?: (cause: unknown) => Response;
   },
   run: (
     prisma: PrismaClient,
     spendGuard?: PublicSpendGuard,
   ) => Promise<Response>,
 ): Promise<Response> {
+  let setCookie: string | undefined;
+  if (options.botVerification) {
+    const verification = await enforcePublicBotVerification(
+      options.botVerification.request,
+      {
+        turnstileToken: options.botVerification.turnstileToken,
+        verifier: options.botVerification.verifier,
+      },
+    );
+    if (!verification.ok) return verification.response;
+    setCookie = verification.setCookie;
+  }
+
   const createDb = options.getDatabase ?? database;
   const authorize = options.authorize ?? authorizeReaderSession;
   let prisma: PrismaClient | undefined;
@@ -104,14 +143,21 @@ export async function withReaderAccess(
       lazySpend: options.lazySpend,
     });
     const refusal = readerAccessRefusalResponse(session);
-    if (refusal) return refusal;
+    if (refusal) return withSetCookie(refusal, setCookie);
     if (session.status === "allowed") release = session.release;
     const spendGuard =
       session.status === "allowed" ? session.spendGuard : undefined;
-    return await run(getPrisma(), spendGuard);
+    const response = await run(getPrisma(), spendGuard);
+    return withSetCookie(response, setCookie);
   } catch (cause) {
     if (cause instanceof ReaderSpendRefusedError) {
-      return readerAccessRefusalResponse(cause.decision)!;
+      return withSetCookie(
+        readerAccessRefusalResponse(cause.decision)!,
+        setCookie,
+      );
+    }
+    if (options.onError) {
+      return withSetCookie(options.onError(cause), setCookie);
     }
     throw cause;
   } finally {
