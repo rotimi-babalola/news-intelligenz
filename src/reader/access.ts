@@ -32,7 +32,12 @@ import {
   readPublicClientLimits,
   type PublicClientLimiter,
 } from "./public-limiter";
-import type { PublicSpendGuard, ReaderRateLimitDecision } from "./spend-guard";
+import {
+  createSpendGuards,
+  type ReaderRateLimitDecision,
+  type ReaderSpendGuards,
+  type ReaderSpendRefusal,
+} from "./spend-guard";
 
 const DEFAULT_GLOBAL_DAILY_LIMIT = 150;
 const DEFAULT_BURST_LIMIT_PER_MINUTE = 10;
@@ -43,7 +48,7 @@ export type ReaderAccessDecision =
       status: "allowed";
       inviteId: string | null;
       release?: () => void;
-      spendGuard?: PublicSpendGuard;
+      spendGuard?: ReaderSpendGuards;
     }
   | { status: "unauthorized" }
   | ReaderRateLimitDecision
@@ -80,6 +85,216 @@ function burstLimitPerMinute(
     env.READER_BURST_LIMIT_PER_MINUTE,
     DEFAULT_BURST_LIMIT_PER_MINUTE,
   );
+}
+
+type InviteBurstRow = Pick<
+  LockedInviteRow,
+  "window_started_at" | "requests_in_window"
+>;
+
+type InviteDailyRow = Pick<
+  LockedInviteRow,
+  "revoked_at" | "daily_limit" | "usage_day" | "questions_today"
+>;
+
+function evaluateInviteBurst(
+  invite: InviteBurstRow,
+  {
+    now,
+    cutoff,
+    burstCap,
+    countBurst,
+  }: {
+    now: Date;
+    cutoff: Date;
+    burstCap: number;
+    countBurst: boolean;
+  },
+):
+  | { allowed: true; nextWindowStart: Date; nextBurstCount: number }
+  | { allowed: false; decision: ReaderRateLimitDecision } {
+  const inBurstWindow =
+    invite.requests_in_window > 0 && invite.window_started_at > cutoff;
+  const nextWindowStart = inBurstWindow ? invite.window_started_at : now;
+  const nextBurstCount = countBurst
+    ? inBurstWindow
+      ? invite.requests_in_window + 1
+      : 1
+    : invite.requests_in_window;
+
+  if (countBurst && nextBurstCount > burstCap) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.min(
+        60,
+        Math.ceil(
+          (invite.window_started_at.getTime() +
+            BURST_WINDOW_MS -
+            now.getTime()) /
+            1000,
+        ),
+      ),
+    );
+    return {
+      allowed: false,
+      decision: {
+        status: "rate_limited",
+        scope: "invite_burst",
+        reason: "burst",
+        retryAfterSeconds,
+      },
+    };
+  }
+
+  return { allowed: true, nextWindowStart, nextBurstCount };
+}
+
+function evaluateInviteDaily(
+  invite: {
+    usage_day: string;
+    questions_today: number;
+    daily_limit: number | null;
+  },
+  today: string,
+  fallbackDailyCap: number,
+) {
+  // Compare monotonically (`>=`) so clock skew across UTC midnight cannot
+  // reset a newer day's counter back to zero.
+  const sameOrNewerDay = invite.usage_day >= today;
+  const effectiveDay = sameOrNewerDay ? invite.usage_day : today;
+  const currentDaily = sameOrNewerDay ? invite.questions_today : 0;
+  const inviteCap = invite.daily_limit ?? fallbackDailyCap;
+  return {
+    effectiveDay,
+    currentDaily,
+    inviteCap,
+    capped: currentDaily >= inviteCap,
+  };
+}
+
+async function resolveInviteDailyQuota(
+  prismaOrFactory: PrismaProvider,
+  verifier: string,
+  {
+    consume,
+    now,
+    env,
+    globalCap,
+  }: {
+    consume: "check" | "claim";
+    now: Date;
+    env: Record<string, string | undefined>;
+    globalCap: number;
+  },
+): Promise<ReaderSpendRefusal | null> {
+  const usageTable = qualifiedTable("reader_usage_days");
+  const invitesTable = qualifiedTable("reader_invites");
+  const today = utcDayString(now);
+  const fallbackDailyCap = defaultDailyLimit(env);
+  const prisma = resolvePrisma(prismaOrFactory);
+
+  if (consume === "check") {
+    const rows = await prisma.$queryRawUnsafe<InviteDailyRow[]>(
+      `SELECT revoked_at, daily_limit, usage_day, questions_today
+       FROM ${invitesTable}
+       WHERE verifier = $1`,
+      verifier,
+    );
+    const invite = rows[0];
+    if (!invite || invite.revoked_at) return { status: "unauthorized" };
+    if (evaluateInviteDaily(invite, today, fallbackDailyCap).capped) {
+      return {
+        status: "rate_limited",
+        scope: "invite_daily",
+        reason: "personal_daily",
+      };
+    }
+    if (await isGlobalDailyCapReached(prisma, usageTable, today, globalCap)) {
+      return {
+        status: "rate_limited",
+        scope: "global_daily",
+        reason: "capacity",
+      };
+    }
+    return null;
+  }
+
+  return prisma.$transaction(async (tx): Promise<ReaderSpendRefusal | null> => {
+    const locked = await tx.$queryRawUnsafe<LockedInviteRow[]>(
+      `SELECT id, revoked_at, daily_limit, window_started_at, requests_in_window, usage_day, questions_today
+       FROM ${invitesTable}
+       WHERE verifier = $1
+       FOR UPDATE`,
+      verifier,
+    );
+    const invite = locked[0];
+    if (!invite || invite.revoked_at) return { status: "unauthorized" };
+
+    const daily = evaluateInviteDaily(invite, today, fallbackDailyCap);
+    if (daily.capped) {
+      return {
+        status: "rate_limited",
+        scope: "invite_daily",
+        reason: "personal_daily",
+      };
+    }
+
+    const admittedGlobal = await tryConsumeGlobalDailySlot(
+      tx,
+      usageTable,
+      today,
+      now,
+      globalCap,
+    );
+    if (!admittedGlobal) {
+      return {
+        status: "rate_limited",
+        scope: "global_daily",
+        reason: "capacity",
+      };
+    }
+
+    await tx.$executeRawUnsafe(
+      `UPDATE ${invitesTable}
+       SET usage_day = $1,
+           questions_today = $2,
+           last_used_at = $3
+       WHERE id = $4::uuid`,
+      daily.effectiveDay,
+      daily.currentDaily + 1,
+      now,
+      invite.id,
+    );
+    return null;
+  });
+}
+
+function createInviteSpendGuard(
+  prismaOrFactory: PrismaProvider,
+  verifier: string,
+  {
+    now,
+    env,
+    globalCap,
+  }: {
+    now: Date;
+    env: Record<string, string | undefined>;
+    globalCap: number;
+  },
+): ReaderSpendGuards {
+  const shared = { now, env, globalCap };
+  return createSpendGuards({
+    claim: () =>
+      resolveInviteDailyQuota(prismaOrFactory, verifier, {
+        consume: "claim",
+        ...shared,
+      }),
+    check: () =>
+      resolveInviteDailyQuota(prismaOrFactory, verifier, {
+        consume: "check",
+        ...shared,
+      }),
+  });
 }
 
 async function authorizeWithPreDb(
@@ -164,44 +379,39 @@ async function authorizeWithPreDb(
     const invite = locked[0];
     if (!invite || invite.revoked_at) return { status: "unauthorized" };
 
-    const inBurstWindow =
-      invite.requests_in_window > 0 && invite.window_started_at > cutoff;
-    const nextWindowStart = inBurstWindow ? invite.window_started_at : now;
-    const nextBurstCount = countBurst
-      ? inBurstWindow
-        ? invite.requests_in_window + 1
-        : 1
-      : invite.requests_in_window;
+    const burst = evaluateInviteBurst(invite, {
+      now,
+      cutoff,
+      burstCap,
+      countBurst,
+    });
+    if (!burst.allowed) return burst.decision;
 
-    if (countBurst && nextBurstCount > burstCap) {
-      const retryAfterSeconds = Math.max(
-        1,
-        Math.min(
-          60,
-          Math.ceil(
-            (invite.window_started_at.getTime() +
-              BURST_WINDOW_MS -
-              now.getTime()) /
-              1000,
-          ),
-        ),
+    if (lazySpend) {
+      await tx.$executeRawUnsafe(
+        `UPDATE ${invitesTable}
+         SET window_started_at = $1,
+             requests_in_window = $2,
+             last_used_at = $3
+         WHERE id = $4::uuid`,
+        burst.nextWindowStart,
+        burst.nextBurstCount,
+        now,
+        invite.id,
       );
       return {
-        status: "rate_limited",
-        scope: "invite_burst",
-        reason: "burst",
-        retryAfterSeconds,
+        status: "allowed",
+        inviteId: invite.id,
+        spendGuard: createInviteSpendGuard(prismaOrFactory, verifier, {
+          now,
+          env,
+          globalCap,
+        }),
       };
     }
 
-    // Compare monotonically (`>=`) so clock skew across UTC midnight cannot
-    // reset a newer day's counter back to zero.
-    const sameOrNewerDay = invite.usage_day >= today;
-    const effectiveDay = sameOrNewerDay ? invite.usage_day : today;
-    const currentDaily = sameOrNewerDay ? invite.questions_today : 0;
-    const inviteCap = invite.daily_limit ?? fallbackDailyCap;
-
-    if (currentDaily >= inviteCap) {
+    const daily = evaluateInviteDaily(invite, today, fallbackDailyCap);
+    if (daily.capped) {
       return {
         status: "rate_limited",
         scope: "invite_daily",
@@ -228,10 +438,10 @@ async function authorizeWithPreDb(
              questions_today = $4,
              last_used_at = $5
          WHERE id = $6::uuid`,
-        nextWindowStart,
-        nextBurstCount,
-        effectiveDay,
-        currentDaily,
+        burst.nextWindowStart,
+        burst.nextBurstCount,
+        daily.effectiveDay,
+        daily.currentDaily,
         now,
         invite.id,
       );
@@ -261,10 +471,10 @@ async function authorizeWithPreDb(
            questions_today = $4,
            last_used_at = $5
        WHERE id = $6::uuid`,
-      nextWindowStart,
-      nextBurstCount,
-      effectiveDay,
-      currentDaily + 1,
+      burst.nextWindowStart,
+      burst.nextBurstCount,
+      daily.effectiveDay,
+      daily.currentDaily + 1,
       now,
       invite.id,
     );
@@ -355,25 +565,25 @@ export async function checkReaderPageAccess(
     return pre;
   }
 
+  if (options.lazySpend && !options.prisma && !options.prismaProvider) {
+    throw new Error(
+      "checkReaderPageAccess with lazySpend requires prisma or prismaProvider.",
+    );
+  }
+
   let ownedClient: ReturnType<typeof database> | undefined;
   const getPrisma = () => options.prisma ?? (ownedClient ??= database());
-  const lazyProvider = options.prismaProvider ?? getPrisma;
+  const provider: PrismaProvider =
+    options.prismaProvider ?? options.prisma ?? getPrisma;
   let handedOff = false;
   try {
-    const decision = await authorizeWithPreDb(
-      options.lazySpend && pre.status === "check_global_quota"
-        ? lazyProvider
-        : getPrisma,
-      headers,
-      pre,
-      {
-        consume,
-        lazySpend: options.lazySpend,
-        now: new Date(),
-        env: process.env,
-        publicLimiter: getDefaultPublicLimiter(),
-      },
-    );
+    const decision = await authorizeWithPreDb(provider, headers, pre, {
+      consume,
+      lazySpend: options.lazySpend,
+      now: new Date(),
+      env: process.env,
+      publicLimiter: getDefaultPublicLimiter(),
+    });
     if (decision.status === "allowed" && options.retainClient && ownedClient) {
       handedOff = true;
       return { ...decision, prisma: ownedClient };
@@ -394,7 +604,7 @@ export async function getPersonalDailyQuota(
     mode?: ReaderAccessMode;
     now?: Date;
     env?: Record<string, string | undefined>;
-    prisma?: PrismaClient;
+    prisma?: PrismaProvider;
     publicLimiter?: PublicClientLimiter;
   } = {},
 ): Promise<PersonalDailyQuota | null> {
@@ -426,7 +636,7 @@ export async function getPersonalDailyQuota(
   const ownsClient = !options.prisma;
   let client: PrismaClient | undefined;
   try {
-    client = options.prisma ?? database();
+    client = options.prisma ? resolvePrisma(options.prisma) : database();
     const record = await client.readerInvite.findUnique({
       where: { verifier: hashInviteToken(token) },
       select: {
@@ -437,11 +647,18 @@ export async function getPersonalDailyQuota(
       },
     });
     if (!record || record.revokedAt) return null;
-    const limit = record.dailyLimit ?? defaultDailyLimit(env);
-    const used = record.usageDay >= today ? record.questionsToday : 0;
+    const daily = evaluateInviteDaily(
+      {
+        usage_day: record.usageDay,
+        questions_today: record.questionsToday,
+        daily_limit: record.dailyLimit,
+      },
+      today,
+      defaultDailyLimit(env),
+    );
     return {
-      remaining: Math.max(0, limit - used),
-      limit,
+      remaining: Math.max(0, daily.inviteCap - daily.currentDaily),
+      limit: daily.inviteCap,
     };
   } catch {
     return null;

@@ -20,7 +20,7 @@ import {
 import { readBoundedJsonBody } from "../../src/reader/request-body";
 import {
   ReaderSpendRefusedError,
-  type PublicSpendGuard,
+  type ReaderSpendGuards,
 } from "../../src/reader/spend-guard";
 
 export function readerAccessErrorResponse(
@@ -116,7 +116,7 @@ export async function withReaderAccess(
   },
   run: (
     prisma: PrismaClient,
-    spendGuard?: PublicSpendGuard,
+    spendGuard?: ReaderSpendGuards,
   ) => Promise<Response>,
 ): Promise<Response> {
   let setCookie: string | undefined;

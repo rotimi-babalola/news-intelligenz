@@ -56,6 +56,49 @@ export function saveDipEmbedding(client: Client, input: DipEmbeddingInput) {
   return saveDipEmbeddings(client, [input]);
 }
 
+export async function findQueryEmbedding(
+  client: Client,
+  key: string,
+): Promise<number[] | null> {
+  const rows = await client.$queryRawUnsafe<{ embedding: string }[]>(
+    `SELECT embedding::text AS embedding
+     FROM ${qualifiedTable("query_embeddings")}
+     WHERE key = $1`,
+    key,
+  );
+  const raw = rows[0]?.embedding;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every(
+        (value): value is number =>
+          typeof value === "number" && Number.isFinite(value),
+      )
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveQueryEmbedding(
+  client: Client,
+  key: string,
+  embedding: number[],
+): Promise<void> {
+  await client.$executeRawUnsafe(
+    `INSERT INTO ${qualifiedTable("query_embeddings")} (key, embedding)
+     VALUES ($1, $2::public.vector)
+     ON CONFLICT (key) DO NOTHING`,
+    key,
+    JSON.stringify(embedding),
+  );
+}
+
 type DipSearchRow = {
   entity: ParliamentaryEntity;
   apiId: string;

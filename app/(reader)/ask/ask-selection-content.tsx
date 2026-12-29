@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   format,
@@ -31,12 +32,14 @@ import {
   ProceedingsSummaryStream,
 } from "./proceedings-summary";
 import { QuestionContextSummary, type ScopeLink } from "./question-block";
-import { PublicQuotaSync } from "./public-quota-sync";
+import { QuotaSync } from "./quota-sync";
 import { RateLimitNotice } from "./rate-limit-notice";
 import { SimpleAnswerPending, SimpleAnswerView } from "./simple-answer";
 
 type AskPageSelection =
-  AskSelection | { kind: "rate_limited"; reason: ReaderRateLimitReason };
+  | AskSelection
+  | { kind: "rate_limited"; reason: ReaderRateLimitReason }
+  | { kind: "unauthorized" };
 
 type QuestionContextProps = {
   selectionPromise: Promise<AskPageSelection>;
@@ -58,7 +61,9 @@ export async function QuestionContext({
   showDefaultHref,
 }: QuestionContextProps) {
   const selection = await selectionPromise;
-  if (selection.kind === "rate_limited") return null;
+  if (selection.kind === "rate_limited" || selection.kind === "unauthorized") {
+    return null;
+  }
   if (selection.kind === "error" || selection.dossiers.length === 0) {
     return <p className={styles.contextLine}>{messages.answerLanguage}</p>;
   }
@@ -113,6 +118,8 @@ type AskSelectionContentProps = {
   simpleHref: string;
   detailedHref: string;
   beforeSpend?: ReaderSpendGuard;
+  accessRedirectHref: string;
+  shouldSyncQuota?: () => boolean;
   quotaLimit?: number;
 };
 
@@ -131,9 +138,15 @@ export async function AskSelectionContent({
   simpleHref,
   detailedHref,
   beforeSpend,
+  accessRedirectHref,
+  shouldSyncQuota,
   quotaLimit,
 }: AskSelectionContentProps) {
   const selection = await selectionPromise;
+
+  if (selection.kind === "unauthorized") {
+    redirect(accessRedirectHref);
+  }
 
   if (selection.kind === "rate_limited") {
     return (
@@ -158,7 +171,7 @@ export async function AskSelectionContent({
 
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync shouldSync={shouldSyncQuota} />
         <p className={styles.notice}>
           {copy}{" "}
           <Link className={styles.noticeRetry} href={noticeRetryHref}>
@@ -197,7 +210,7 @@ export async function AskSelectionContent({
     const emptyAnswer = groupedAnswer(language, [], 0);
     return (
       <>
-        <PublicQuotaSync />
+        <QuotaSync shouldSync={shouldSyncQuota} />
         {mode === "simple" ? (
           <SimpleAnswerView answer={emptyAnswer} messages={messages} />
         ) : (
@@ -238,6 +251,8 @@ export async function AskSelectionContent({
             mode="simple"
             detailedHref={detailedHref}
             beforeSpend={beforeSpend}
+            accessRedirectHref={accessRedirectHref}
+            shouldSyncQuota={shouldSyncQuota}
             quotaLimit={quotaLimit}
           />
         </Suspense>
@@ -274,6 +289,7 @@ export async function AskSelectionContent({
               messages={messages}
               sourceContext={sourceContext}
               beforeSpend={beforeSpend}
+              shouldSyncQuota={shouldSyncQuota}
             />
           </Suspense>
         }
@@ -294,6 +310,8 @@ export async function AskSelectionContent({
           sourceContext={sourceContext}
           mode="detailed"
           beforeSpend={beforeSpend}
+          accessRedirectHref={accessRedirectHref}
+          shouldSyncQuota={shouldSyncQuota}
           quotaLimit={quotaLimit}
         />
       </Suspense>

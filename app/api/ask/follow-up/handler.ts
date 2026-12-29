@@ -76,10 +76,11 @@ export async function handleFollowUpPost(
   }
 
   const { question, language, proceedingApiIds, forcePinned } = parsed.data;
-  // Admit upfront (burst + concurrency) and charge lazily in public mode:
+  // Admit upfront (burst, plus concurrency in public mode) and charge lazily:
   // selectForFollowUp uses check-only when !forcePinned so switch prompts
   // stay free, and answerProceedings claims at most one daily slot before
-  // the first uncached provider call. Invite mode keeps burst -> upgrade.
+  // the first uncached provider call. The !spendGuard fallback keeps custom
+  // or stubbed authorize callers working with burst -> upgrade.
   return withReaderAccess(
     request.headers,
     {

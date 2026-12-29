@@ -210,7 +210,9 @@ test("cold /ask link streams valid HTML with question and navigation links when 
   );
   await expect(notice).toBeAttached();
   await expect(
-    notice.or(page.locator('[data-ask-skeleton="true"]')),
+    notice
+      .or(page.locator('[data-ask-skeleton="true"]'))
+      .filter({ visible: true }),
   ).toBeVisible();
 
   await context.close();

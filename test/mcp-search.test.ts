@@ -68,9 +68,11 @@ test("MCP search accepts German and English queries and returns current DIP evid
     $transaction: async (run: (client: PrismaClient) => Promise<unknown>) =>
       run(prisma as unknown as PrismaClient),
     $queryRawUnsafe: async (query: string) => {
+      if (query.includes("query_embeddings")) return [];
       sql.push(query);
       return rows;
     },
+    $executeRawUnsafe: async () => 0,
     proceeding: {
       findMany: async () => [
         {
@@ -164,10 +166,12 @@ test("MCP search rejects invalid input and reports provider or index errors", as
   const prisma = {
     $transaction: async (run: (client: PrismaClient) => Promise<unknown>) =>
       run(prisma as unknown as PrismaClient),
-    $queryRawUnsafe: async () => {
+    $queryRawUnsafe: async (query: string) => {
+      if (query.includes("query_embeddings")) return [];
       reads++;
       throw new Error("DIP index unavailable");
     },
+    $executeRawUnsafe: async () => 0,
   } as unknown as PrismaClient;
   const handler = proceedingHandler(prisma);
   try {

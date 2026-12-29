@@ -26,7 +26,7 @@ import shell from "./ask.module.css";
 import reading from "./ask-reading.module.css";
 import { ExpandableTopic } from "./expandable-topic";
 import styles from "./proceedings-summary.module.css";
-import { PublicQuotaSync } from "./public-quota-sync";
+import { QuotaSync } from "./quota-sync";
 
 type ProceedingsSummaryStreamProps = {
   question: string;
@@ -35,6 +35,7 @@ type ProceedingsSummaryStreamProps = {
   messages: AskMessages;
   sourceContext?: SourceLinkContext;
   beforeSpend?: ReaderSpendGuard;
+  shouldSyncQuota?: () => boolean;
 };
 
 // Streams Section 01's fast-model summary inside its own Suspense boundary,
@@ -46,6 +47,7 @@ export async function ProceedingsSummaryStream({
   messages,
   sourceContext,
   beforeSpend,
+  shouldSyncQuota,
 }: ProceedingsSummaryStreamProps): Promise<ReactNode> {
   let summary: ProceedingsSummary;
   try {
@@ -57,6 +59,12 @@ export async function ProceedingsSummaryStream({
       beforeSpend,
     });
   } catch (cause) {
+    if (
+      cause instanceof ReaderSpendRefusedError &&
+      cause.decision.status === "unauthorized"
+    ) {
+      return null;
+    }
     if (!(cause instanceof ReaderSpendRefusedError)) {
       console.error("Proceedings summary stream failed", cause);
     }
@@ -65,7 +73,7 @@ export async function ProceedingsSummaryStream({
 
   return (
     <>
-      <PublicQuotaSync />
+      <QuotaSync shouldSync={shouldSyncQuota} />
       <ProceedingsSummaryView
         summary={decorateProceedingsSummary(summary, sourceContext)}
         language={language}

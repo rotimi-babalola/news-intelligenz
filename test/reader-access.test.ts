@@ -20,6 +20,8 @@ import {
 } from "../src/reader/access-policy.js";
 import { createUnlockThrottle } from "../src/reader/access-throttle.js";
 import { extractClientKey } from "../src/reader/client-identity.js";
+import { getPersonalDailyQuota } from "../src/reader/access.js";
+import { createPublicClientLimiter } from "../src/reader/public-limiter.js";
 import { streamedRequest, withEnv } from "./reader-test-helpers.js";
 
 test("sanitizeAccessNext permits only safe relative landing and /ask paths", () => {
@@ -583,4 +585,49 @@ test("POST /api/access rejects >16 KB JSON and form payloads with 413 and pauses
   assert.equal(pausedJson.status, 503);
   const pausedBody = (await pausedJson.json()) as { error: { code: string } };
   assert.equal(pausedBody.error.code, "service_paused");
+});
+
+test("getPersonalDailyQuota does not invoke lazy PrismaProvider in disabled, public, or localhost auto modes", async () => {
+  let providerCalls = 0;
+  const prisma = () => {
+    providerCalls += 1;
+    throw new Error("prisma provider should not be called");
+  };
+  const publicLimiter = createPublicClientLimiter();
+  const env = { READER_PUBLIC_DAILY_LIMIT: "7" };
+
+  assert.equal(
+    await getPersonalDailyQuota(new Headers({ host: "klarantwort.app" }), {
+      mode: "disabled",
+      env,
+      prisma,
+      publicLimiter,
+    }),
+    null,
+  );
+  assert.deepEqual(
+    await getPersonalDailyQuota(
+      new Headers({
+        host: "klarantwort.app",
+        "x-forwarded-for": "203.0.113.10",
+      }),
+      {
+        mode: "public",
+        env,
+        prisma,
+        publicLimiter,
+      },
+    ),
+    { remaining: 7, limit: 7 },
+  );
+  assert.equal(
+    await getPersonalDailyQuota(new Headers({ host: "127.0.0.1:3000" }), {
+      mode: "auto",
+      env,
+      prisma,
+      publicLimiter,
+    }),
+    null,
+  );
+  assert.equal(providerCalls, 0);
 });

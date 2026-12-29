@@ -3,179 +3,30 @@ import { test } from "node:test";
 import { handleAskPost } from "../app/api/ask/handler.js";
 import { handleFollowUpPost } from "../app/api/ask/follow-up/handler.js";
 import { handleSelectPost } from "../app/api/select/handler.js";
-import { EMBEDDING_DIMENSIONS } from "../src/dip/constants.js";
 import {
   generateAnswerSummary,
   generateProceedingBrief,
   generateSimpleSummary,
-  type ExplainerProvider,
-  type ProceedingBrief,
 } from "../src/dip/explain/index.js";
-import { createBriefSnapshot } from "../src/dip/explain/evidence.js";
-import { saveProceedingBrief, saveReaderSummary } from "../src/dip/db/index.js";
-import { answerSnapshotFingerprint } from "../src/dip/explain/answer-summary.js";
-import { simpleSnapshotFingerprint } from "../src/dip/explain/simple-summary.js";
-import { summaryCacheKey } from "../src/dip/explain/summary-cache.js";
 import { createEmbeddingProvider } from "../src/dip/search/embedding.js";
+import { resolveQueryEmbedding } from "../src/dip/search/search.js";
 import {
   authorizeReaderSession,
   getPersonalDailyQuota,
 } from "../src/reader/access.js";
-import { buildAnswerSummaryCatalog } from "../src/reader/answer-summary.js";
 import { answerProceedings, selectForAnswer } from "../src/reader/ask.js";
-import { groupedAnswer, toSectionInput } from "../src/reader/grouped.js";
-import { buildSimpleSummaryProceedings } from "../src/reader/simple-summary.js";
+import { groupedAnswer } from "../src/reader/grouped.js";
 import { createPublicClientLimiter } from "../src/reader/public-limiter.js";
-import type { PrismaClient } from "../src/generated/prisma/client.js";
+import {
+  makeExplainerProvider,
+  makeQueryEmbeddingStore,
+  seedCachedAnswer,
+  seedDossierRecord,
+  unitVector,
+} from "./cache-quota-fixtures.js";
 import { isolatedDatabase } from "./dip-test-db.js";
 import { makeDossier } from "./dossier-fixture.js";
 import { withEnv } from "./reader-test-helpers.js";
-
-async function seedDossierRecord(
-  prisma: PrismaClient,
-  dossier: ReturnType<typeof makeDossier>,
-  now: Date,
-) {
-  const procVersionNo = dossier.proceedingVersionNo ?? 1;
-  await prisma.proceeding.create({
-    data: {
-      apiId: dossier.apiId,
-      title: dossier.title ?? `Gesetz ${dossier.apiId}`,
-      proceedingType: dossier.type ?? "Gesetzgebung",
-      electoralTerm: 21,
-      deliberationState: dossier.deliberationState,
-      sourceUpdatedAt: now,
-      metadata: {},
-      latestVersionNo: procVersionNo,
-    },
-  });
-  await prisma.proceedingVersion.create({
-    data: {
-      proceedingApiId: dossier.apiId,
-      versionNo: procVersionNo,
-      contentHash: `hash-${dossier.apiId}-${procVersionNo}`,
-      snapshot: {},
-      sourceUpdatedAt: now,
-    },
-  });
-  for (const step of dossier.steps) {
-    await prisma.proceedingStep.create({
-      data: {
-        apiId: step.apiId,
-        proceedingApiId: dossier.apiId,
-        institution: step.institution,
-        stepLabel: step.label ?? "Gesetzentwurf",
-        title: step.title,
-        documentType: step.documentType ?? "Drucksache",
-        documentDate: step.documentDate ? new Date(step.documentDate) : now,
-        sourceUpdatedAt: now,
-        metadata: {},
-        latestVersionNo: step.versionNo,
-      },
-    });
-    await prisma.proceedingStepVersion.create({
-      data: {
-        stepApiId: step.apiId,
-        versionNo: step.versionNo,
-        contentHash: `hash-${step.apiId}-${step.versionNo}`,
-        snapshot: { text: step.text ?? "" },
-        sourceUpdatedAt: now,
-      },
-    });
-    if (step.document) {
-      await prisma.documentReference.create({
-        data: {
-          stepApiId: step.apiId,
-          proceedingApiId: dossier.apiId,
-          referenceId: step.document.referenceId,
-          documentNumber: step.document.number,
-          pdfUrl: step.document.pdfUrl,
-          metadata: {},
-        },
-      });
-    }
-  }
-}
-
-const unitVector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
-  i === 0 ? 1 : 0,
-);
-
-function makeExplainerProvider(
-  identity: string,
-  onCall: (op: string) => void,
-  override: Partial<ExplainerProvider> = {},
-): ExplainerProvider {
-  return {
-    identity,
-    answerSummaryIdentity: identity,
-    simpleSummaryIdentity: identity,
-    proceedingsSummaryIdentity: identity,
-    generate: async () => {
-      onCall("generate");
-      throw new Error("should not call provider.generate on cache hit");
-    },
-    verify: async () => {
-      onCall("verify");
-      throw new Error("should not call provider.verify on cache hit");
-    },
-    translate: async () => {
-      onCall("translate");
-      return { claims: [] };
-    },
-    translateTerms: async () => {
-      onCall("translateTerms");
-      return { terms: [] };
-    },
-    summarizeAnswer: async () => {
-      onCall("summarizeAnswer");
-      return {
-        lead: { text: "Fresh summary lead.", claimIds: ["c1"] },
-        points: [{ text: "Fresh summary point.", claimIds: ["c1"] }],
-      };
-    },
-    summarizeSimple: async () => {
-      onCall("summarizeSimple");
-      return {
-        lead: { text: "Fresh simple lead.", claimIds: ["c1"] },
-        points: [{ text: "Fresh simple point.", claimIds: ["c1"] }],
-      };
-    },
-    ...override,
-  };
-}
-
-function makeCachedBrief(apiId: string, question: string): ProceedingBrief {
-  return {
-    proceedingApiId: apiId,
-    question,
-    language: "en",
-    answerConfidence: "supported",
-    retrievalRelevance: 0.9,
-    missing: [],
-    claims: {
-      answer: [
-        {
-          text: "Grid charges are proposed to change from 2029.",
-          quote: "Grid charges are proposed to change from 2029.",
-          citation: {
-            kind: "page",
-            stepId: "701888",
-            referenceId: "291709",
-            page: 1,
-            url: "/source/document/291709?page=1&step=701888",
-          },
-        },
-      ],
-      matter: [],
-      stage: [],
-      steps: [],
-      documents: [],
-      unresolved: [],
-    },
-    qualification: null,
-  };
-}
 
 test("public mode preserves global and personal daily quotas on full cache hits and Simple/Detailed switches", async (t) => {
   const prisma = await isolatedDatabase();
@@ -203,65 +54,7 @@ test("public mode preserves global and personal daily quotas on full cache hits 
       providerCalls.push(op),
     );
 
-    // Seed proceeding, step, and document reference matching makeDossier so
-    // createBriefSnapshot reads the exact DB snapshot.
-    await seedDossierRecord(prisma, dossier, now);
-    const brief = makeCachedBrief(dossier.apiId, question);
-    const snapshot = await createBriefSnapshot(prisma, dossier);
-    const briefKey = snapshot.cacheKey({
-      question,
-      language: "en",
-      providerIdentity: identity,
-    });
-    await saveProceedingBrief(prisma, briefKey, dossier.apiId, "en", brief);
-
-    const base = groupedAnswer(
-      "en",
-      [toSectionInput({ dossier, brief }, "en")],
-      1,
-    );
-    const { sectionRecords } = buildAnswerSummaryCatalog(base.sections);
-    const firstClaimId = sectionRecords[0]?.claims[0]?.id;
-    assert.ok(firstClaimId);
-
-    const answerKey = summaryCacheKey({
-      kind: "answer",
-      question,
-      language: "en",
-      snapshot: answerSnapshotFingerprint([dossier], sectionRecords),
-      providerIdentity: identity,
-    });
-    await saveReaderSummary(prisma, {
-      key: answerKey,
-      kind: "answer",
-      language: "en",
-      summary: {
-        lead: { text: "Cached detailed lead.", claimIds: [firstClaimId] },
-        points: [{ text: "Cached detailed point.", claimIds: [firstClaimId] }],
-      },
-    });
-
-    const proceedings = buildSimpleSummaryProceedings(base.sections);
-    const simpleKey = summaryCacheKey({
-      kind: "simple",
-      question,
-      language: "en",
-      snapshot: simpleSnapshotFingerprint(
-        [dossier],
-        proceedings,
-        sectionRecords,
-      ),
-      providerIdentity: identity,
-    });
-    await saveReaderSummary(prisma, {
-      key: simpleKey,
-      kind: "simple",
-      language: "en",
-      summary: {
-        lead: { text: "Cached simple lead.", claimIds: [firstClaimId] },
-        points: [{ text: "Cached simple point.", claimIds: [firstClaimId] }],
-      },
-    });
+    await seedCachedAnswer(prisma, { dossier, question, identity, now });
 
     // Warm query embedding cache once.
     let embedCalls = 0;
@@ -637,8 +430,6 @@ test("public mode claims at most one global and personal slot on cache miss, bef
       ),
     ]);
     assert.ok(quotaA && quotaB);
-    // Whichever caller reached the guarded leader slot first paid 1; the
-    // coalesced sibling paid 0.
     assert.deepEqual(
       [quotaA.remaining, quotaB.remaining].sort((a, b) => a - b),
       [4, 5],
@@ -781,6 +572,236 @@ test("public follow-up switch checks caps without consuming daily quota, while a
     assert.equal(cappedSwitch.status, 429);
     assert.equal(selectChecks, selectBeforeCapped);
   } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("public mode preserves daily quotas across cold L1 restart via Postgres query_embeddings", async (t) => {
+  const prisma = await isolatedDatabase();
+  const limiter = createPublicClientLimiter();
+  const now = new Date("2026-12-29T09:00:00.000Z");
+  const today = "2026-12-29";
+  const env = {
+    READER_ACCESS_MODE: "public",
+    READER_BOT_VERIFICATION_BYPASS: "1",
+    READER_TRUSTED_PROXY_MODE: "traefik",
+    READER_GLOBAL_DAILY_LIMIT: "1",
+    READER_PUBLIC_DAILY_LIMIT: "1",
+    READER_PUBLIC_BURST_LIMIT_PER_MINUTE: "10",
+    READER_PUBLIC_MAX_CONCURRENT_PER_CLIENT: "2",
+  };
+  withEnv(t, env);
+
+  try {
+    const question = "How does the cold-restart query cache work?";
+    const dossier = makeDossier("339848", { type: "Kleine Anfrage" });
+    const identity = "public-cold-restart-v1";
+    const provider = makeExplainerProvider(identity, () => {
+      throw new Error("should not call explainer provider on cache hit");
+    });
+
+    await seedCachedAnswer(prisma, {
+      dossier,
+      question,
+      identity,
+      now,
+      includeSimple: false,
+    });
+
+    const embedConfig = () => ({
+      model: "restart-model",
+      indexId: "restart-index",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "sk-test",
+      format: "openai" as const,
+      documentInstruction: "",
+      queryInstruction: "",
+    });
+    const store = makeQueryEmbeddingStore(prisma);
+
+    // Warm Postgres query_embeddings using provider 1.
+    let firstEmbedCalls = 0;
+    const warmProvider = createEmbeddingProvider({
+      config: embedConfig,
+      fetch: async () => {
+        firstEmbedCalls += 1;
+        return new Response(
+          JSON.stringify({
+            model: "restart-model",
+            data: [{ index: 0, embedding: unitVector }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+    await warmProvider.embedText(question, "query", { store });
+    assert.equal(firstEmbedCalls, 1);
+
+    // Exhaust both public personal and global daily caps.
+    await prisma.readerUsageDay.create({
+      data: { day: today, questionsCount: 1 },
+    });
+    limiter.tryClaimDaily("203.0.113.90", {
+      today,
+      limits: { burstLimitPerMinute: 10, dailyLimit: 1, maxConcurrent: 2 },
+    });
+
+    // Simulate process restart / separate bundle with a brand-new empty L1 provider.
+    let coldEmbedCalls = 0;
+    const coldProvider = createEmbeddingProvider({
+      config: embedConfig,
+      fetch: async () => {
+        coldEmbedCalls += 1;
+        throw new Error("should not call embedding provider on L2 cache hit");
+      },
+    });
+
+    const headers = new Headers({
+      host: "klarantwort.app",
+      origin: "https://klarantwort.app",
+      "content-type": "application/json",
+      "x-forwarded-for": "203.0.113.90",
+    });
+
+    const askRes = await handleAskPost(
+      new Request("https://klarantwort.app/api/ask", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question, language: "en", mode: "detailed" }),
+      }),
+      {
+        database: () => prisma,
+        authorize: (db, reqHeaders, opts) =>
+          authorizeReaderSession(db, reqHeaders, {
+            ...opts,
+            now,
+            env,
+            publicLimiter: limiter,
+          }),
+        selectForAnswer: (client, params) =>
+          selectForAnswer(client, params, async (query) => {
+            await coldProvider.embedText(query, "query", {
+              beforeSpend: params.beforeSpend,
+              store,
+            });
+            return [dossier];
+          }),
+        answerProceedings: (client, params) =>
+          answerProceedings(client, params, {
+            generateBrief: (req) =>
+              generateProceedingBrief(client, req, provider, {
+                beforeSpend: params.beforeSpend,
+              }),
+            generateSummary: (req) =>
+              generateAnswerSummary(client, req, provider, {
+                beforeSpend: params.beforeSpend,
+              }),
+          }),
+      },
+    );
+    assert.equal(askRes.status, 200);
+
+    const selectRes = await handleSelectPost(
+      new Request("https://klarantwort.app/api/select", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ question, language: "en" }),
+      }),
+      {
+        database: () => prisma,
+        authorize: (db, reqHeaders, opts) =>
+          authorizeReaderSession(db, reqHeaders, {
+            ...opts,
+            now,
+            env,
+            publicLimiter: limiter,
+          }),
+        selectForAnswer: (client, params) =>
+          selectForAnswer(client, params, async (query) => {
+            await coldProvider.embedText(query, "query", {
+              beforeSpend: params.beforeSpend,
+              store,
+            });
+            return [dossier];
+          }),
+      },
+    );
+    assert.equal(selectRes.status, 200);
+
+    assert.equal(coldEmbedCalls, 0);
+    assert.equal(
+      (await prisma.readerUsageDay.findUniqueOrThrow({ where: { day: today } }))
+        .questionsCount,
+      1,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+test("resolveQueryEmbedding persists to Postgres query_embeddings and hits L2 after clearing global L1 provider", async (t) => {
+  const prisma = await isolatedDatabase();
+  const globalCache = globalThis as typeof globalThis & {
+    __klarantwortEmbeddingProvider?: unknown;
+  };
+  const previousProvider = globalCache.__klarantwortEmbeddingProvider;
+  globalCache.__klarantwortEmbeddingProvider = undefined;
+  withEnv(t, {
+    EMBEDDING_API_FORMAT: "openai",
+    EMBEDDING_BASE_URL: "https://api.openai.com/v1",
+    EMBEDDING_API_KEY: "sk-test",
+    EMBEDDING_MODEL: "resolve-e2e-model",
+    EMBEDDING_INDEX_ID: "resolve-e2e-index",
+    EMBEDDING_QUERY_INSTRUCTION: "Retrieve relevant bills.",
+  });
+
+  let fetchCalls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    fetchCalls += 1;
+    return new Response(
+      JSON.stringify({
+        model: "resolve-e2e-model",
+        data: [{ index: 0, embedding: unitVector }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+
+  try {
+    const question = "How are municipal heat plans funded?";
+    let spendCalls = 0;
+    const first = await resolveQueryEmbedding(question, undefined, {
+      prisma,
+      beforeSpend: async () => {
+        spendCalls += 1;
+      },
+    });
+    assert.equal(fetchCalls, 1);
+    assert.equal(spendCalls, 1);
+    assert.deepEqual(first.embedding, unitVector);
+    assert.equal(await prisma.queryEmbedding.count(), 1);
+
+    // Clear global L1 provider to simulate a cold process restart / second bundle.
+    globalCache.__klarantwortEmbeddingProvider = undefined;
+    const second = await resolveQueryEmbedding(
+      "  how are municipal heat plans funded? ",
+      undefined,
+      {
+        prisma,
+        beforeSpend: async () => {
+          spendCalls += 1;
+        },
+      },
+    );
+    assert.equal(fetchCalls, 1, "L2 hit should skip fetch after L1 reset");
+    assert.equal(
+      spendCalls,
+      1,
+      "L2 hit should skip beforeSpend after L1 reset",
+    );
+    assert.deepEqual(second.embedding, unitVector);
+  } finally {
+    globalCache.__klarantwortEmbeddingProvider = previousProvider;
     await prisma.$disconnect();
   }
 });
