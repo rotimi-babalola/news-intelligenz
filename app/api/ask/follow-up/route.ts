@@ -3,7 +3,10 @@ import {
   MAX_BRIEF_QUESTION_LENGTH,
   PROCEEDING_SELECTION_LIMIT,
 } from "../../../../src/dip/constants";
-import { authorizeReaderSession } from "../../../../src/reader/access";
+import {
+  authorizeReaderSession,
+  getPersonalDailyQuota,
+} from "../../../../src/reader/access";
 import {
   answerProceedings,
   selectForFollowUp,
@@ -94,9 +97,13 @@ export async function POST(request: Request) {
           matched: decision.matched,
           summaryMode: "none",
         });
+        const personalQuota = await getPersonalDailyQuota(request.headers, {
+          prisma: client,
+        });
         return Response.json({
           kind: "answer",
           answer,
+          ...(personalQuota ? { personalQuota } : {}),
         });
       },
     );

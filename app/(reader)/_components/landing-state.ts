@@ -1,8 +1,9 @@
 import type { ErrorCode } from "../../../src/i18n/types";
+import type { ReaderRateLimitReason } from "../../../src/reader/access-policy";
 
 export type SelectResponse =
   | { kind: "resolved"; proceedingApiIds: string[] }
-  | { error: { code: string; message: string } };
+  | { error: { code: string; reason?: string; message: string } };
 
 // Codes the select route can return; anything else is treated as a search failure.
 const serverErrorCodes = new Set<ErrorCode>([
@@ -23,7 +24,12 @@ export function toErrorCode(value: string | undefined): ErrorCode {
 }
 
 export type LandingState =
-  | { status: "idle"; question: string; error: ErrorCode | null }
+  | {
+      status: "idle";
+      question: string;
+      error: ErrorCode | null;
+      rateLimitReason?: ReaderRateLimitReason;
+    }
   | { status: "searching"; question: string }
   | { status: "navigating"; question: string };
 
@@ -33,7 +39,11 @@ type LandingAction =
   | { type: "submitEmpty" }
   | { type: "searchStarted" }
   | { type: "searchSucceeded" }
-  | { type: "searchFailed"; error: ErrorCode };
+  | {
+      type: "searchFailed";
+      error: ErrorCode;
+      rateLimitReason?: ReaderRateLimitReason;
+    };
 
 export function initialLandingState(question = ""): LandingState {
   return { status: "idle", question, error: null };
@@ -66,7 +76,14 @@ export function landingReducer(
 
     case "searchFailed":
       if (state.status !== "searching") return state;
-      return { status: "idle", question: state.question, error: action.error };
+      return {
+        status: "idle",
+        question: state.question,
+        error: action.error,
+        ...(action.error === "rate_limited"
+          ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
+          : {}),
+      };
   }
 }
 

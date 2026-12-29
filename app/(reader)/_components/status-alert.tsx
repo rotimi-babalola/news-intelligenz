@@ -13,16 +13,20 @@ export type StatusNotice = {
 
 export function StatusAlert({ notice }: { notice: StatusNotice }) {
   const { message, role, action } = notice;
+  const calm = role === "status";
   return (
-    <div className={styles.error} role={role}>
+    <div className={calm ? styles.statusNotice : styles.error} role={role}>
       <span>{message}</span>
       {action?.kind === "link" ? (
-        <Link className={styles.retryLink} href={action.href}>
+        <Link
+          className={calm ? styles.statusRetry : styles.retryLink}
+          href={action.href}
+        >
           {action.label}
         </Link>
       ) : action?.kind === "retry" ? (
         <button
-          className={styles.retry}
+          className={calm ? styles.statusRetry : styles.retry}
           type="button"
           onClick={action.onRetry}
           disabled={action.disabled}

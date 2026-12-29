@@ -219,7 +219,7 @@ test.describe.serial("private invite /access unlock flow", () => {
     }
   });
 
-  test("reaching an invite's daily limit renders a calm localized notice on /ask with zero model spend", async ({
+  test("reaching an invite's daily limit updates the personal counter and renders calm EN/DE notices on /ask and /", async ({
     page,
   }) => {
     const invite = await server.issueInvite("One-question tester", 1);
@@ -228,35 +228,67 @@ test.describe.serial("private invite /access unlock flow", () => {
     await page.getByLabel("Invite code", { exact: true }).fill(invite.token);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "1 question of 1 left today",
+    );
+
+    // Check 320 px mobile layout with counter visible.
+    await page.setViewportSize({ width: 320, height: 640 });
+    const landingOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(landingOverflow).toBe(false);
 
     // First question consumes the single daily slot.
     await page.goto(`${server.baseUrl}/ask?q=Housing+costs&l=en`);
     await expect(
       page.getByRole("heading", { level: 1, name: "Housing costs" }),
     ).toBeVisible();
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "0 of 1 questions left today",
+    );
+    const askOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(askOverflow).toBe(false);
 
-    // Second question is refused cleanly with the localized limit-reached notice on /ask.
+    // Second question is refused cleanly with the personal daily limit notice on /ask.
     await page.goto(`${server.baseUrl}/ask?q=Grid+charges&l=en`);
     await expect(
       page.getByRole("heading", { level: 1, name: "Grid charges" }),
     ).toBeVisible();
     await expect(page.locator('#ask-notice[role="status"]')).toContainText(
-      "The question limit has been reached for now.",
+      "You have used all of your questions for today.",
+    );
+    await expect(page.locator('#ask-notice[role="status"]')).toContainText(
+      "tomorrow (UTC)",
+    );
+    await expect(page.locator('#ask-notice[role="status"]')).toContainText(
+      "/source",
+    );
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "0 of 1 questions left today",
     );
 
     // Submitting on / also refuses before any embedding call and shows calm EN/DE status copy.
     await page.goto(`${server.baseUrl}/`);
-    await page.getByRole("button", { name: "Understood" }).click();
     await page.getByLabel("Your question").fill("Electricity grid charges?");
     await page.getByRole("button", { name: "Ask" }).click();
     await expect(
-      page.getByText("The question limit has been reached for now."),
+      page.getByText("You have used all of your questions for today."),
     ).toBeVisible();
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "0 of 1 questions left today",
+    );
 
     await page.getByRole("button", { name: "DE", exact: true }).click();
     await expect(
-      page.getByText("Das Fragenlimit ist vorerst erreicht."),
+      page.getByText("Sie haben alle Ihre Fragen für heute aufgebraucht."),
     ).toBeVisible();
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "Noch 0 von 1 Fragen heute",
+    );
   });
 });
 
@@ -360,15 +392,19 @@ test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
     ).toBeVisible();
     await expect(page.locator('#ask-notice[role="status"]')).toBeHidden();
 
-    // Second /ask hits the exhausted global daily cap with calm localized copy
-    // and zero disclosure of limits or counts.
+    // Second /ask hits the exhausted global daily cap with opaque capacity copy
+    // and zero disclosure of global limits or counts, while personal counter
+    // only reflects personal allowance.
     await page.goto(`${server.baseUrl}/ask?q=Grid+charges&l=en`);
     const askNotice = page.locator('#ask-notice[role="status"]');
     await expect(askNotice).toContainText(
-      "The question limit has been reached for now.",
+      "Klarantwort has reached its capacity for now.",
     );
     const askNoticeText = (await askNotice.textContent()) ?? "";
-    expect(askNoticeText).not.toMatch(/preview|vorschau|\d/i);
+    expect(askNoticeText).not.toMatch(/preview|vorschau|global|\d/i);
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "19 of 20 questions left today",
+    );
 
     // Landing submission also hits 429 and renders calm EN/DE status copy.
     await page.goto(`${server.baseUrl}/`);
@@ -376,14 +412,20 @@ test.describe.serial("public access mode (READER_ACCESS_MODE=public)", () => {
     await page.getByLabel("Your question").fill("Electricity grid charges?");
     await page.getByRole("button", { name: "Ask" }).click();
     const landingStatus = page.getByText(
-      "The question limit has been reached for now.",
+      "Klarantwort has reached its capacity for now.",
     );
     await expect(landingStatus).toBeVisible();
 
     await page.getByRole("button", { name: "DE", exact: true }).click();
     await expect(
-      page.getByText("Das Fragenlimit ist vorerst erreicht."),
+      page.getByText(
+        "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht.",
+      ),
     ).toBeVisible();
+
+    // /source/* pages remain completely counter-free.
+    await page.goto(`${server.baseUrl}/source/step/701888`);
+    await expect(page.getByTestId("daily-quota")).toHaveCount(0);
 
     // Direct API POSTs return 429 rate_limited without disclosing global limits or counts.
     for (const [apiPath, payload] of [
@@ -550,7 +592,7 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
     expect(followUpBody.error.reason).toBe("personal_daily");
     expect(followUpText).not.toMatch(/preview|vorschau|global|\d/i);
 
-    // /ask also refuses the capped /64 with the calm ask-notice and zero global-limit numbers.
+    // /ask also refuses the capped /64 with the personal daily notice and zero global-limit numbers.
     const blockedAskPage = await page.request.get(
       `${server.baseUrl}/ask?q=Grid+charges&l=en`,
       {
@@ -559,7 +601,7 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
     );
     const askHtml = await blockedAskPage.text();
     expect(askHtml).toContain('id="ask-notice"');
-    expect(askHtml).toContain("The question limit has been reached for now.");
+    expect(askHtml).toContain("You have used all of your questions for today.");
     expect(askHtml).not.toMatch(/READER_GLOBAL_DAILY_LIMIT|questionsCount/);
 
     // Cited /source/* routes remain completely unthrottled for the capped IPv6 /64
@@ -589,28 +631,103 @@ test.describe.serial("public mode per-IP / IPv6 /64 throttling", () => {
       });
 
     // First two sequential /ask renders must succeed without hitting the
-    // concurrency cap (maxConcurrent=1) and without rendering rateLimited.
+    // concurrency cap (maxConcurrent=1) and without rendering rate-limit copy.
     const first = await getAsk();
     const firstHtml = await first.text();
     expect(firstHtml).not.toContain(
-      "The question limit has been reached for now.",
+      "You have used all of your questions for today.",
+    );
+    expect(firstHtml).not.toContain(
+      "Klarantwort has reached its capacity for now.",
     );
 
     const second = await getAsk();
     const secondHtml = await second.text();
     expect(secondHtml).not.toContain(
-      "The question limit has been reached for now.",
+      "You have used all of your questions for today.",
+    );
+    expect(secondHtml).not.toContain(
+      "Klarantwort has reached its capacity for now.",
     );
 
     // Third request from the same IP hits the personal daily limit (2).
     const third = await getAsk();
     const thirdHtml = await third.text();
     expect(thirdHtml).toContain('id="ask-notice"');
-    expect(thirdHtml).toContain("The question limit has been reached for now.");
+    expect(thirdHtml).toContain(
+      "You have used all of your questions for today.",
+    );
+  });
+
+  test("burst limit on / keeps typed question intact and offers Retry in EN and DE", async ({
+    page,
+  }) => {
+    await page.goto(`${server.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await expect(page.getByTestId("daily-quota")).toHaveText(
+      "2 of 2 questions left today",
+    );
+
+    // Use a mocked 429 burst response on /api/select to deterministically verify
+    // calm burst copy, preserved question, and retry button in EN and DE.
+    await page.route("**/api/select", (route) =>
+      route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        headers: { "Retry-After": "10" },
+        body: JSON.stringify({
+          error: {
+            code: "rate_limited",
+            reason: "burst",
+            message: "Too fast",
+          },
+        }),
+      }),
+    );
+
+    const input = page.getByLabel("Your question");
+    await input.fill("Housing costs?");
+    await page.getByRole("button", { name: "Ask" }).click();
+
+    await expect(
+      page.getByText("You are sending requests too quickly."),
+    ).toBeVisible();
+    await expect(input).toHaveValue("Housing costs?");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+
+    await page.getByRole("button", { name: "DE", exact: true }).click();
+    await expect(
+      page.getByText("Sie senden gerade zu schnell Anfragen."),
+    ).toBeVisible();
+    await expect(page.getByLabel("Ihre Frage")).toHaveValue("Housing costs?");
+    await expect(
+      page.getByRole("button", { name: "Erneut versuchen" }),
+    ).toBeVisible();
   });
 });
 
-test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /access and /source routes stay HTTP 200", async ({
+test("local auto mode omits the personal daily-questions counter on / and /ask", async ({
+  page,
+}) => {
+  const autoServer = await startInviteServer({
+    READER_ACCESS_MODE: "auto",
+  });
+  try {
+    await page.goto(`${autoServer.baseUrl}/`);
+    await page.getByRole("button", { name: "Understood" }).click();
+    await expect(page.getByTestId("daily-quota")).toHaveCount(0);
+
+    await page.goto(`${autoServer.baseUrl}/ask?q=Housing+costs&l=en`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Housing costs" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("daily-quota")).toHaveCount(0);
+  } finally {
+    await autoServer.stop();
+  }
+});
+
+test("READER_ACCESS_MODE=disabled pauses / and /ask calmly, omits counter, while /access and /source routes stay HTTP 200", async ({
   page,
 }) => {
   const pausedServer = await startInviteServer({
@@ -623,11 +740,13 @@ test("READER_ACCESS_MODE=disabled pauses / and /ask calmly while /access and /so
       page.getByText("Klarantwort is temporarily paused."),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Ask" })).toBeDisabled();
+    await expect(page.getByTestId("daily-quota")).toHaveCount(0);
 
     await page.goto(`${pausedServer.baseUrl}/ask?q=Housing+costs&l=en`);
     await expect(page.locator('#ask-notice[role="status"]')).toContainText(
       "Klarantwort is temporarily paused.",
     );
+    await expect(page.getByTestId("daily-quota")).toHaveCount(0);
 
     const accessPageResponse = await page.goto(
       `${pausedServer.baseUrl}/access`,

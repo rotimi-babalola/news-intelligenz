@@ -30,7 +30,7 @@
       "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
       "forbidden": "Die Suche ist nur auf dieser Seite verfügbar.",
       "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
-      "rate_limited": "Das Fragenlimit ist vorerst erreicht. Bitte versuchen Sie es später erneut.",
+      "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
       "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
       "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
@@ -298,7 +298,7 @@
         "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
         "forbidden": "Nachfragen sind nur auf dieser Seite verfügbar.",
         "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
-        "rate_limited": "Das Fragenlimit ist vorerst erreicht. Bitte versuchen Sie es später erneut.",
+        "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
         "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
         "proceeding_missing": "Der festgelegte Vorgang fehlt; es kann keine Antwort angeboten werden.",
         "proceeding_not_found": "Der festgelegte Vorgang wurde nicht gefunden. Stellen Sie eine neue Frage.",
@@ -313,7 +313,7 @@
     "backToTop": "Nach oben",
     "skipToAnswer": "Zur belegten Antwort springen",
     "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
-    "rateLimited": "Das Fragenlimit ist vorerst erreicht. Verlinkte /source-Seiten bleiben verfügbar; bitte versuchen Sie es später erneut.",
+    "rateLimited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
     "servicePaused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
     "questionTooLong": "Die Frage ist zu lang. Verwenden Sie höchstens {max} Zeichen."
   },
@@ -490,5 +490,17 @@
       "unavailable": "Die Code-Prüfung ist gerade nicht erreichbar. Versuchen Sie es erneut."
     },
     "footer": "Antworten auf Grundlage amtlicher DIP-Datensätze."
+  },
+  "quota": {
+    "remaining": {
+      "one": "Noch {count} Frage von {limit} heute",
+      "other": "Noch {count} von {limit} Fragen heute"
+    },
+    "rateLimits": {
+      "burst": "Sie senden gerade zu schnell Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "concurrency": "Eine andere Antwort wird noch geladen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "personal_daily": "Sie haben alle Ihre Fragen für heute aufgebraucht. Ihr Tageskontingent wird morgen (UTC) zurückgesetzt, und verlinkte /source-Seiten bleiben verfügbar.",
+      "capacity": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut."
+    }
   }
 }

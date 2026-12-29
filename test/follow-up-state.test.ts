@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReaderGroupedAnswer } from "../src/reader/grouped.js";
 import type { SwitchCandidate } from "../src/reader/follow-up.js";
+import { isRetryableRateLimitReason } from "../src/reader/access-policy.js";
 import {
   buildSwitchHref,
   followUpReducer,
@@ -426,11 +427,7 @@ test("reloadCleared flag sets and clears cleanly, reload detection ignores URL f
 });
 
 test("parseFollowUpResponse and followUpReducer preserve typed unauthorized, rate_limited, and service_paused errors", () => {
-  for (const code of [
-    "unauthorized",
-    "rate_limited",
-    "service_paused",
-  ] as const) {
+  for (const code of ["unauthorized", "service_paused"] as const) {
     assert.deepEqual(
       parseFollowUpResponse(false, {
         error: { code, message: "Refused" },
@@ -452,4 +449,62 @@ test("parseFollowUpResponse and followUpReducer preserve typed unauthorized, rat
     assert.equal(state.activity.error, code);
     assert.equal(state.draft, "What changed in the committee?");
   }
+
+  for (const reason of [
+    "burst",
+    "concurrency",
+    "personal_daily",
+    "capacity",
+  ] as const) {
+    assert.deepEqual(
+      parseFollowUpResponse(false, {
+        error: { code: "rate_limited", reason, message: "Refused" },
+      }),
+      { kind: "error", error: "rate_limited", rateLimitReason: reason },
+    );
+
+    let state = followUpReducer(initialFollowUpState(), {
+      type: "draftChanged",
+      value: "What changed in the committee?",
+    });
+    state = followUpReducer(state, { type: "submitRequested", requestId: 1 });
+    state = followUpReducer(state, {
+      type: "requestFailed",
+      requestId: 1,
+      error: "rate_limited",
+      rateLimitReason: reason,
+    });
+    assert.equal(state.activity.status, "idle");
+    if (state.activity.status === "idle") {
+      assert.equal(state.activity.error, "rate_limited");
+      assert.equal(state.activity.rateLimitReason, reason);
+    }
+    assert.equal(state.draft, "What changed in the committee?");
+  }
+
+  assert.deepEqual(
+    parseFollowUpResponse(false, {
+      error: { code: "rate_limited", reason: "unexpected", message: "Refused" },
+    }),
+    { kind: "error", error: "rate_limited", rateLimitReason: "capacity" },
+  );
+  assert.equal(isRetryableRateLimitReason("burst"), true);
+  assert.equal(isRetryableRateLimitReason("concurrency"), true);
+  assert.equal(isRetryableRateLimitReason("personal_daily"), false);
+  assert.equal(isRetryableRateLimitReason("capacity"), false);
+  assert.equal(isRetryableRateLimitReason(undefined), false);
+
+  const answer = sampleAnswer("From 1 January 2029.");
+  assert.deepEqual(
+    parseFollowUpResponse(true, {
+      kind: "answer",
+      answer,
+      personalQuota: { remaining: 4, limit: 20 },
+    }),
+    {
+      kind: "answer",
+      answer,
+      personalQuota: { remaining: 4, limit: 20 },
+    },
+  );
 });

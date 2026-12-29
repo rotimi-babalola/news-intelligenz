@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { AskMessages, Locale } from "../../../src/i18n";
+import type { AskMessages, CountMessages, Locale } from "../../../src/i18n";
+import type { PersonalDailyQuota } from "../../../src/reader/access";
+import { DailyQuotaCounter } from "../_components/daily-quota-counter";
 import styles from "./ask.module.css";
 import { HomeLink } from "./home-link";
 import { ReaderTheme } from "../_components/reader-theme";
@@ -13,6 +15,8 @@ type AskViewProps = {
   languageHrefs?: Record<Locale, string>;
   // Present when the page has an 02 section to jump to.
   skipHref?: string;
+  quota?: PersonalDailyQuota | null;
+  quotaRemainingMessages?: CountMessages;
   children: ReactNode;
 };
 
@@ -21,6 +25,8 @@ export function AskView({
   messages,
   languageHrefs,
   skipHref,
+  quota = null,
+  quotaRemainingMessages,
   children,
 }: AskViewProps) {
   return (
@@ -74,7 +80,17 @@ export function AskView({
         </div>
       </header>
 
-      <main className={`${styles.container} ${styles.main}`}>{children}</main>
+      <main className={`${styles.container} ${styles.main}`}>
+        {quota && quotaRemainingMessages ? (
+          <DailyQuotaCounter
+            initialQuota={quota}
+            language={language}
+            remainingMessages={quotaRemainingMessages}
+            className={styles.quota}
+          />
+        ) : null}
+        {children}
+      </main>
 
       <footer className={styles.footer}>
         <div className={styles.container}>

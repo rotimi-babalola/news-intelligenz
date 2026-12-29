@@ -23,6 +23,16 @@ export function plural(
   return format(category === "one" ? forms.one : forms.other, { count });
 }
 
+export function formatDailyQuota(
+  language: Locale,
+  quota: { remaining: number; limit: number },
+  messages: { remaining: CountMessages },
+): string {
+  return format(plural(language, quota.remaining, messages.remaining), {
+    limit: quota.limit,
+  });
+}
+
 export function formatDate(value: string, language: Locale): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;

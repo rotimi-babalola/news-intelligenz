@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import type { FormEvent } from "react";
-import { plural, type AskMessages, type Locale } from "../../../src/i18n";
-import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
+import {
+  messages as catalog,
+  plural,
+  type AskMessages,
+  type Locale,
+} from "../../../src/i18n";
+import {
+  buildAccessRedirectPath,
+  isRetryableRateLimitReason,
+} from "../../../src/reader/access-policy";
 import type { SourceLinkContext } from "../../../src/reader/source-context";
 import styles from "./ask.module.css";
 import { FollowUpForm } from "./follow-up-form";
@@ -46,10 +54,25 @@ function PinnedFollowUpThread({
 
   const busy = state.activity.status === "submitting";
   const error = state.activity.status === "idle" ? state.activity.error : null;
+  const rateLimitReason =
+    state.activity.status === "idle"
+      ? state.activity.rateLimitReason
+      : undefined;
   const canRetry =
     state.activity.status === "idle" && state.activity.failed !== undefined;
   const calmError = error !== null && isCalmFollowUpNotice(error);
-  const showRetryButton = canRetry && !calmError && error !== "unauthorized";
+  const showRetryButton =
+    canRetry &&
+    error !== "unauthorized" &&
+    (error === "rate_limited"
+      ? isRetryableRateLimitReason(rateLimitReason)
+      : !calmError);
+  const errorMessage =
+    error === "rate_limited"
+      ? catalog[language].quota.rateLimits[rateLimitReason ?? "capacity"]
+      : error
+        ? messages.followUp.errors[error]
+        : null;
   const accessHref = (() => {
     if (!sourceContext?.question) return "/access";
     const params = new URLSearchParams({
@@ -137,12 +160,12 @@ function PinnedFollowUpThread({
         />
       ) : null}
 
-      {error ? (
+      {error && errorMessage ? (
         <div
-          className={styles.followUpAlert}
+          className={calmError ? styles.followUpStatus : styles.followUpAlert}
           role={calmError ? "status" : "alert"}
         >
-          <p>{messages.followUp.errors[error]}</p>
+          <p>{errorMessage}</p>
           {error === "unauthorized" ? (
             <Link className={styles.followUpRetry} href={accessHref}>
               {messages.followUp.accessLink}
@@ -150,7 +173,9 @@ function PinnedFollowUpThread({
           ) : showRetryButton ? (
             <button
               type="button"
-              className={styles.followUpRetry}
+              className={
+                calmError ? styles.followUpStatusRetry : styles.followUpRetry
+              }
               onClick={onRetry}
             >
               {messages.retry}

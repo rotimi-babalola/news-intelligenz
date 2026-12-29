@@ -14,10 +14,17 @@ import {
   type DisclaimerMessages,
   type LandingMessages,
   type Locale,
+  type QuotaMessages,
 } from "../../../src/i18n";
 import { useLanguage } from "../../../src/i18n/use-language";
+import type { PersonalDailyQuota } from "../../../src/reader/access";
+import {
+  isRetryableRateLimitReason,
+  resolveRateLimitReason,
+} from "../../../src/reader/access-policy";
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
+import { dispatchQuotaUpdate } from "./daily-quota-counter";
 import type { StatusNotice } from "./status-alert";
 import {
   readStoredLandingDraft,
@@ -41,6 +48,7 @@ export type LandingController = {
   state: LandingState;
   language: Locale;
   messages: LandingMessages;
+  quotaMessages: QuotaMessages;
   disclaimer: DisclaimerMessages;
   theme: Theme;
   notice: StatusNotice | null;
@@ -57,7 +65,11 @@ export type LandingController = {
 
 export function useLanding({
   paused = false,
-}: { paused?: boolean } = {}): LandingController {
+  initialQuota = null,
+}: {
+  paused?: boolean;
+  initialQuota?: PersonalDailyQuota | null;
+} = {}): LandingController {
   const router = useRouter();
   const { language, chooseLanguage } = useLanguage();
   const { theme, chooseTheme } = useTheme();
@@ -117,11 +129,28 @@ export function useLanding({
         .catch(() => null)) as SelectResponse | null;
 
       if (!response.ok || !payload || "error" in payload) {
+        const error = toErrorCode(
+          payload && "error" in payload ? payload.error.code : undefined,
+        );
+        const rateLimitReason =
+          error === "rate_limited"
+            ? resolveRateLimitReason(
+                payload && "error" in payload
+                  ? payload.error.reason
+                  : undefined,
+              )
+            : undefined;
+        if (rateLimitReason === "personal_daily") {
+          dispatchQuotaUpdate(
+            initialQuota
+              ? { remaining: 0, limit: initialQuota.limit }
+              : { remaining: 0 },
+          );
+        }
         dispatch({
           type: "searchFailed",
-          error: toErrorCode(
-            payload && "error" in payload ? payload.error.code : undefined,
-          ),
+          error,
+          ...(rateLimitReason ? { rateLimitReason } : {}),
         });
         return;
       }
@@ -166,13 +195,33 @@ export function useLanding({
   };
 
   const copy = catalog[language].landing;
+  const quotaMessages = catalog[language].quota;
   const errorCode = currentError(state);
   const busy = isBusy(state);
 
   let notice: StatusNotice | null = null;
   if (paused) {
     notice = { message: copy.errors.service_paused, role: "status" };
-  } else if (errorCode === "rate_limited" || errorCode === "service_paused") {
+  } else if (errorCode === "rate_limited") {
+    const reason =
+      state.status === "idle" && state.rateLimitReason
+        ? state.rateLimitReason
+        : "capacity";
+    notice = {
+      message: quotaMessages.rateLimits[reason],
+      role: "status",
+      ...(isRetryableRateLimitReason(reason)
+        ? {
+            action: {
+              kind: "retry" as const,
+              label: copy.retry,
+              onRetry: startSearch,
+              disabled: busy,
+            },
+          }
+        : {}),
+    };
+  } else if (errorCode === "service_paused") {
     notice = { message: copy.errors[errorCode], role: "status" };
   } else if (errorCode === "unauthorized") {
     notice = {
@@ -197,6 +246,7 @@ export function useLanding({
     state,
     language,
     messages: copy,
+    quotaMessages,
     disclaimer: catalog[language].disclaimer,
     theme,
     notice,

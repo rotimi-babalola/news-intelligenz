@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
@@ -11,7 +12,10 @@ import {
   messages as catalog,
   type Locale,
 } from "../../../src/i18n";
-import { checkReaderPageAccess } from "../../../src/reader/access";
+import {
+  checkReaderPageAccess,
+  getPersonalDailyQuota,
+} from "../../../src/reader/access";
 import { buildAccessRedirectPath } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
 import { inferLanguage } from "../../../src/reader/language";
@@ -169,11 +173,16 @@ export default async function AskPage({
     );
   }
   if (access.status === "rate_limited") {
+    const quota = await getPersonalDailyQuota(requestHeaders);
+    const retryable =
+      access.reason === "burst" || access.reason === "concurrency";
     return (
       <AskView
         language={language}
         messages={messages}
         languageHrefs={languageHrefs}
+        quota={quota}
+        quotaRemainingMessages={catalog[language].quota.remaining}
       >
         <QuestionBlock
           question={question}
@@ -191,16 +200,34 @@ export default async function AskPage({
           role="status"
           className={styles.notice}
         >
-          {messages.rateLimited}
+          {catalog[language].quota.rateLimits[access.reason]}
+          {retryable ? (
+            <>
+              {" "}
+              <Link className={styles.noticeRetry} href={copyHref}>
+                {messages.retry}
+              </Link>
+            </>
+          ) : null}
         </p>
         <AskFocus targetId="ask-notice" />
       </AskView>
     );
   }
 
+  // Read strictly personal daily quota before resolveSelection disconnects sharedPrisma.
+  const quota = await getPersonalDailyQuota(requestHeaders, {
+    prisma: sharedPrisma,
+  });
+
   if (!question) {
     return (
-      <AskView language={language} messages={messages}>
+      <AskView
+        language={language}
+        messages={messages}
+        quota={quota}
+        quotaRemainingMessages={catalog[language].quota.remaining}
+      >
         <p id="ask-notice" tabIndex={-1} className={styles.notice}>
           {messages.missing}
         </p>
@@ -226,6 +253,8 @@ export default async function AskPage({
         language={language}
         messages={messages}
         languageHrefs={languageHrefs}
+        quota={quota}
+        quotaRemainingMessages={catalog[language].quota.remaining}
       >
         <QuestionBlock
           question={question}
@@ -267,6 +296,8 @@ export default async function AskPage({
       messages={messages}
       languageHrefs={languageHrefs}
       skipHref="#answer-section"
+      quota={quota}
+      quotaRemainingMessages={catalog[language].quota.remaining}
     >
       <QuestionBlock
         question={question}

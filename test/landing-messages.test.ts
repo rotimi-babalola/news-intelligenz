@@ -7,7 +7,13 @@ import {
   FOLLOW_UP_ERROR_CODES,
   isLocale,
 } from "../src/i18n/types.js";
-import { format, formatDate, plural } from "../src/i18n/format.js";
+import {
+  format,
+  formatDailyQuota,
+  formatDate,
+  plural,
+} from "../src/i18n/format.js";
+import { READER_RATE_LIMIT_REASONS } from "../src/reader/access-policy.js";
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -129,7 +135,7 @@ test("format interpolates named placeholders and locales are typed", () => {
   assert.equal(isLocale(undefined), false);
 });
 
-test("rate-limit and pause copy avoids preview-only wording and numeric limit disclosure", () => {
+test("rate-limit and pause copy avoids preview-only wording, global disclosure, and numeric limit disclosure", () => {
   const paths = [
     "landing.errors.rate_limited",
     "landing.errors.service_paused",
@@ -138,18 +144,63 @@ test("rate-limit and pause copy avoids preview-only wording and numeric limit di
     "ask.followUp.errors.rate_limited",
     "ask.followUp.errors.service_paused",
     "access.errors.service_paused",
+    ...READER_RATE_LIMIT_REASONS.map((reason) => `quota.rateLimits.${reason}`),
   ];
   for (const language of ["en", "de"] as const) {
+    const catalog = read(language) as unknown as {
+      quota: {
+        rateLimits: Record<string, string>;
+        remaining: { one: string; other: string };
+      };
+    };
+    assert.deepEqual(
+      Object.keys(catalog.quota.rateLimits).sort(),
+      [...READER_RATE_LIMIT_REASONS].sort(),
+      `${language}.quota.rateLimits`,
+    );
     const map = leaves(read(language));
     for (const path of paths) {
       const value = map.get(path);
       assert.equal(typeof value, "string", `${language}.${path}`);
+      assert.ok((value as string).length > 0, `${language}.${path}`);
       assert.doesNotMatch(
         value as string,
-        /preview|vorschau/i,
+        /preview|vorschau|global/i,
         `${language}.${path}`,
       );
       assert.doesNotMatch(value as string, /\d|\{\w+\}/, `${language}.${path}`);
     }
   }
+});
+
+test("formatDailyQuota pluralizes remaining personal daily allowance in EN and DE", () => {
+  const en = read("en") as unknown as {
+    quota: { remaining: { one: string; other: string } };
+  };
+  const de = read("de") as unknown as typeof en;
+
+  assert.equal(
+    formatDailyQuota("en", { remaining: 18, limit: 20 }, en.quota),
+    "18 of 20 questions left today",
+  );
+  assert.equal(
+    formatDailyQuota("en", { remaining: 1, limit: 20 }, en.quota),
+    "1 question of 20 left today",
+  );
+  assert.equal(
+    formatDailyQuota("en", { remaining: 0, limit: 20 }, en.quota),
+    "0 of 20 questions left today",
+  );
+  assert.equal(
+    formatDailyQuota("de", { remaining: 18, limit: 20 }, de.quota),
+    "Noch 18 von 20 Fragen heute",
+  );
+  assert.equal(
+    formatDailyQuota("de", { remaining: 1, limit: 20 }, de.quota),
+    "Noch 1 Frage von 20 heute",
+  );
+  assert.equal(
+    formatDailyQuota("de", { remaining: 0, limit: 20 }, de.quota),
+    "Noch 0 von 20 Fragen heute",
+  );
 });
