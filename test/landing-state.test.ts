@@ -18,6 +18,7 @@ import {
   isBusy,
   isNavigating,
   isSearching,
+  isVerifying,
   landingReducer,
   toErrorCode,
   type LandingState,
@@ -321,4 +322,114 @@ test("landing maps unauthorized, rate_limited, and service_paused API errors to 
       rateLimitReason: reason,
     });
   }
+});
+
+test("verification lifecycle transitions cleanly, preserves typed question on error, and maps verification error codes", () => {
+  for (const code of [
+    "verification_required",
+    "verification_failed",
+    "verification_unavailable",
+  ] as const) {
+    assert.equal(toErrorCode(code), code);
+  }
+
+  // Empty submit during verificationStart stays idle with empty error.
+  assert.deepEqual(
+    landingReducer(initialLandingState("   "), {
+      type: "verificationStarted",
+    }),
+    { status: "idle", question: "   ", error: "empty" },
+  );
+
+  const verifying = landingReducer(typed("Wohnungen"), {
+    type: "verificationStarted",
+  });
+  assert.deepEqual(verifying, { status: "verifying", question: "Wohnungen" });
+  assert.equal(isVerifying(verifying), true);
+  assert.equal(isSearching(verifying), false);
+  assert.equal(isNavigating(verifying), false);
+  assert.equal(isBusy(verifying), true);
+  assert.equal(canSearch(verifying), false);
+  assert.equal(currentError(verifying), null);
+
+  // Success transitions directly to searching so /api/select runs seamlessly.
+  const startedSearch = landingReducer(verifying, {
+    type: "verificationSucceeded",
+  });
+  assert.deepEqual(startedSearch, {
+    status: "searching",
+    question: "Wohnungen",
+  });
+  assert.deepEqual(
+    landingReducer(initialLandingState("Wohnungen"), {
+      type: "verificationSucceeded",
+    }),
+    initialLandingState("Wohnungen"),
+  );
+
+  // Typing while verifying cancels back to idle with updated question.
+  assert.deepEqual(
+    landingReducer(verifying, {
+      type: "questionChanged",
+      value: "Mietpreisbremse",
+    }),
+    { status: "idle", question: "Mietpreisbremse", error: null },
+  );
+
+  // Failure from verifying or idle preserves question and records error (and rateLimitReason).
+  assert.deepEqual(
+    landingReducer(verifying, {
+      type: "verificationFailed",
+      error: "verification_failed",
+    }),
+    {
+      status: "idle",
+      question: "Wohnungen",
+      error: "verification_failed",
+    },
+  );
+  assert.deepEqual(
+    landingReducer(typed("Wohnungen"), {
+      type: "verificationFailed",
+      error: "verification_expired",
+    }),
+    {
+      status: "idle",
+      question: "Wohnungen",
+      error: "verification_expired",
+    },
+  );
+  assert.deepEqual(
+    landingReducer(verifying, {
+      type: "verificationFailed",
+      error: "rate_limited",
+      rateLimitReason: "burst",
+    }),
+    {
+      status: "idle",
+      question: "Wohnungen",
+      error: "rate_limited",
+      rateLimitReason: "burst",
+    },
+  );
+
+  // Failures are ignored while searching or navigating.
+  const searchingState = searching("Wohnungen");
+  assert.deepEqual(
+    landingReducer(searchingState, {
+      type: "verificationFailed",
+      error: "verification_failed",
+    }),
+    searchingState,
+  );
+  const navigatingState = landingReducer(searchingState, {
+    type: "searchSucceeded",
+  });
+  assert.deepEqual(
+    landingReducer(navigatingState, {
+      type: "verificationFailed",
+      error: "verification_failed",
+    }),
+    navigatingState,
+  );
 });

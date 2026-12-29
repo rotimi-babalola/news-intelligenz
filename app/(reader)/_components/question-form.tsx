@@ -8,9 +8,12 @@ type QuestionFormProps = {
   messages: LandingMessages;
   question: string;
   busy: boolean;
+  verifying: boolean;
   searching: boolean;
   navigating: boolean;
+  submitDisabled: boolean;
   notice: StatusNotice | null;
+  turnstileSlot?: ReactNode;
   quotaSlot?: ReactNode;
   paused: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -25,9 +28,12 @@ export function QuestionForm({
   messages,
   question,
   busy,
+  verifying,
   searching,
   navigating,
+  submitDisabled,
   notice,
+  turnstileSlot,
   quotaSlot,
   paused,
   inputRef,
@@ -41,12 +47,16 @@ export function QuestionForm({
     ? messages.openingButton
     : searching
       ? messages.searchingButton
-      : messages.submit;
+      : verifying
+        ? messages.verifyingButton
+        : messages.submit;
   const statusCopy = navigating
     ? messages.opening
     : searching
       ? messages.searching
-      : "";
+      : verifying
+        ? messages.verifying
+        : "";
 
   return (
     <form
@@ -81,12 +91,13 @@ export function QuestionForm({
         <button
           className={styles.submit}
           type="submit"
-          disabled={busy || paused}
+          disabled={submitDisabled}
         >
           {buttonLabel}
         </button>
       </div>
 
+      {turnstileSlot}
       <p className={styles.status} role="status" aria-live="polite">
         {statusCopy}
       </p>

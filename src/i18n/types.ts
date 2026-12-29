@@ -15,6 +15,10 @@ export const ERROR_CODES = [
   "invalid_request",
   "forbidden",
   "unauthorized",
+  "verification_required",
+  "verification_failed",
+  "verification_expired",
+  "verification_unavailable",
   "rate_limited",
   "service_paused",
   "proceeding_missing",
@@ -22,6 +26,18 @@ export const ERROR_CODES = [
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const VERIFICATION_ERROR_CODES = [
+  "verification_required",
+  "verification_failed",
+  "verification_expired",
+  "verification_unavailable",
+  "rate_limited",
+  "service_paused",
+  "network",
+] as const;
+
+export type VerificationErrorCode = (typeof VERIFICATION_ERROR_CODES)[number];
 
 export const FOLLOW_UP_ERROR_CODES = [
   "empty",

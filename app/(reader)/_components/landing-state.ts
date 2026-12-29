@@ -1,16 +1,25 @@
 import type { ErrorCode } from "../../../src/i18n/types";
 import type { ReaderRateLimitReason } from "../../../src/reader/access-policy";
 
+export type LandingVerificationProp =
+  | { status: "none" }
+  | { status: "verified"; siteKey: string; action: string }
+  | { status: "required"; siteKey: string; action: string }
+  | { status: "unavailable" };
+
 export type SelectResponse =
   | { kind: "resolved"; proceedingApiIds: string[] }
   | { error: { code: string; reason?: string; message: string } };
 
-// Codes the select route can return; anything else is treated as a search failure.
+// Codes the select and verify-human routes can return; anything else is treated as a search failure.
 const serverErrorCodes = new Set<ErrorCode>([
   "no_match",
   "invalid_request",
   "forbidden",
   "unauthorized",
+  "verification_required",
+  "verification_failed",
+  "verification_unavailable",
   "rate_limited",
   "service_paused",
   "proceeding_missing",
@@ -30,6 +39,7 @@ export type LandingState =
       error: ErrorCode | null;
       rateLimitReason?: ReaderRateLimitReason;
     }
+  | { status: "verifying"; question: string }
   | { status: "searching"; question: string }
   | { status: "navigating"; question: string };
 
@@ -37,6 +47,13 @@ type LandingAction =
   | { type: "questionChanged"; value: string }
   | { type: "draftRestored"; value: string }
   | { type: "submitEmpty" }
+  | { type: "verificationStarted" }
+  | { type: "verificationSucceeded" }
+  | {
+      type: "verificationFailed";
+      error: ErrorCode;
+      rateLimitReason?: ReaderRateLimitReason;
+    }
   | { type: "searchStarted" }
   | { type: "searchSucceeded" }
   | {
@@ -65,6 +82,26 @@ export function landingReducer(
       if (state.status !== "idle") return state;
       return { ...state, error: "empty" };
 
+    case "verificationStarted":
+      if (state.status !== "idle") return state;
+      if (!state.question.trim()) return { ...state, error: "empty" };
+      return { status: "verifying", question: state.question };
+
+    case "verificationSucceeded":
+      if (state.status !== "verifying") return state;
+      return { status: "searching", question: state.question };
+
+    case "verificationFailed":
+      if (state.status !== "verifying" && state.status !== "idle") return state;
+      return {
+        status: "idle",
+        question: state.question,
+        error: action.error,
+        ...(action.error === "rate_limited"
+          ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
+          : {}),
+      };
+
     case "searchStarted":
       if (state.status !== "idle") return state;
       if (!state.question.trim()) return { ...state, error: "empty" };
@@ -87,6 +124,9 @@ export function landingReducer(
   }
 }
 
+export const isVerifying = (state: LandingState) =>
+  state.status === "verifying";
+
 export const isSearching = (state: LandingState) =>
   state.status === "searching";
 
@@ -94,7 +134,9 @@ export const isNavigating = (state: LandingState) =>
   state.status === "navigating";
 
 export const isBusy = (state: LandingState) =>
-  state.status === "searching" || state.status === "navigating";
+  state.status === "verifying" ||
+  state.status === "searching" ||
+  state.status === "navigating";
 
 export const currentError = (state: LandingState) =>
   state.status === "idle" ? state.error : null;

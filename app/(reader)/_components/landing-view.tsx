@@ -5,7 +5,13 @@ import { DailyQuotaCounter } from "./daily-quota-counter";
 import { Examples } from "./examples";
 import { QuestionForm } from "./question-form";
 import { ThemeMenu } from "./theme-menu";
-import { isBusy, isNavigating, isSearching } from "./landing-state";
+import { TurnstileWidget } from "./turnstile-widget";
+import {
+  isBusy,
+  isNavigating,
+  isSearching,
+  isVerifying,
+} from "./landing-state";
 import type { LandingController } from "./use-landing";
 
 export function LandingView({
@@ -16,6 +22,8 @@ export function LandingView({
   disclaimer,
   theme,
   notice,
+  submitDisabled,
+  verificationWidget,
   showSignOut,
   paused,
   initialQuota = null,
@@ -34,6 +42,7 @@ export function LandingView({
   initialQuota?: PersonalDailyQuota | null;
 }) {
   const busy = isBusy(state);
+  const verifying = isVerifying(state);
   const searching = isSearching(state);
   const navigating = isNavigating(state);
 
@@ -100,9 +109,28 @@ export function LandingView({
               messages={messages}
               question={state.question}
               busy={busy}
+              verifying={verifying}
               searching={searching}
               navigating={navigating}
+              submitDisabled={submitDisabled}
               notice={notice}
+              turnstileSlot={
+                verificationWidget ? (
+                  <TurnstileWidget
+                    className={styles.turnstileWrap}
+                    siteKey={verificationWidget.siteKey}
+                    action={verificationWidget.action}
+                    language={language}
+                    theme={theme}
+                    appearance="interaction-only"
+                    resetCount={verificationWidget.resetCount}
+                    onToken={verificationWidget.onToken}
+                    onExpired={verificationWidget.onExpired}
+                    onError={verificationWidget.onError}
+                    onBeforeInteractive={verificationWidget.onBeforeInteractive}
+                  />
+                ) : null
+              }
               quotaSlot={
                 paused ? null : (
                   <DailyQuotaCounter

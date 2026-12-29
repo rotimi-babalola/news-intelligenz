@@ -473,6 +473,44 @@ function logMisconfigured(missing: string[]): void {
   );
 }
 
+type PageBotVerificationState =
+  | { status: "not_required" }
+  | { status: "unavailable" }
+  | { status: "required"; siteKey: string; action: string }
+  | { status: "verified"; siteKey: string; action: string };
+
+export function evaluatePageBotVerification(
+  headers: HeaderReader,
+  env: Record<string, string | undefined> = process.env,
+  nowMs = Date.now(),
+): PageBotVerificationState {
+  const config = readBotVerificationConfig(env);
+  if (config.status === "inactive" || config.status === "bypassed") {
+    return { status: "not_required" };
+  }
+  if (config.status === "misconfigured") {
+    logMisconfigured(config.missing);
+    return { status: "unavailable" };
+  }
+  const rawCookie = parseCookieValue(
+    headers.get("cookie"),
+    READER_VERIFICATION_COOKIE,
+  );
+  const clientKey = extractClientKey(headers, env);
+  if (verifyVerificationCookie(rawCookie, clientKey, config, nowMs)) {
+    return {
+      status: "verified",
+      siteKey: config.siteKey,
+      action: TURNSTILE_EXPECTED_ACTION,
+    };
+  }
+  return {
+    status: "required",
+    siteKey: config.siteKey,
+    action: TURNSTILE_EXPECTED_ACTION,
+  };
+}
+
 export async function enforcePublicBotVerification(
   request: { url: string; headers: HeaderReader },
   {

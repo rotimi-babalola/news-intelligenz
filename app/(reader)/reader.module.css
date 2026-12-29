@@ -246,6 +246,12 @@
   opacity: 0.82;
 }
 
+.turnstileWrap {
+  margin-top: var(--ka-space-sm);
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 .status {
   min-height: 1lh;
   margin-top: var(--ka-space-sm);

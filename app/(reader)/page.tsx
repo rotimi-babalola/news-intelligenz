@@ -5,7 +5,9 @@ import {
   checkReaderPageAccess,
   getPersonalDailyQuota,
 } from "../../src/reader/access";
+import { evaluatePageBotVerification } from "../../src/reader/bot-verification";
 import { Landing } from "./_components/landing";
+import type { LandingVerificationProp } from "./_components/landing-state";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,17 @@ export default async function Home() {
     if (access.status === "service_paused") {
       return <Landing paused />;
     }
+    const bot = evaluatePageBotVerification(requestHeaders);
+    const verification: LandingVerificationProp =
+      bot.status === "not_required"
+        ? { status: "none" }
+        : bot.status === "unavailable"
+          ? { status: "unavailable" }
+          : {
+              status: bot.status,
+              siteKey: bot.siteKey,
+              action: bot.action,
+            };
     const quota = await getPersonalDailyQuota(requestHeaders, {
       prisma: sharedPrisma,
     });
@@ -34,6 +47,7 @@ export default async function Home() {
       <Landing
         showSignOut={access.status === "allowed" && access.inviteId !== null}
         initialQuota={quota}
+        verification={verification}
       />
     );
   } finally {

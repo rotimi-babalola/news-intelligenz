@@ -4,6 +4,9 @@ import { createServer } from "node:net";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { saveDipEmbedding } from "../src/dip/db/search";
+import { EMBEDDING_DIMENSIONS } from "../src/dip/constants";
+import { embeddingConfig } from "../src/dip/search/embedding";
 import { issueReaderInvite, revokeReaderInvite } from "../src/reader/invites";
 import { provisionSchema } from "../test/provision-schema";
 
@@ -102,6 +105,10 @@ export type InviteE2eServer = {
     dailyLimit?: number,
   ) => Promise<{ id: string; token: string }>;
   revokeInvite: (id: string) => Promise<void>;
+  getGlobalUsageCount: () => Promise<number>;
+  seedMatchingEmbedding: (
+    embeddingEnv: Record<string, string>,
+  ) => Promise<void>;
   stop: () => Promise<void>;
 };
 
@@ -173,6 +180,48 @@ export async function startInviteServer(
     },
     async revokeInvite(id: string) {
       await revokeReaderInvite(prisma, id);
+    },
+    async getGlobalUsageCount() {
+      const aggregate = await prisma.readerUsageDay.aggregate({
+        _sum: { questionsCount: true },
+      });
+      return aggregate._sum.questionsCount ?? 0;
+    },
+    async seedMatchingEmbedding(embeddingEnv: Record<string, string>) {
+      const savedEnv = {
+        DATABASE_URL: process.env.DATABASE_URL,
+        EMBEDDING_API_FORMAT: process.env.EMBEDDING_API_FORMAT,
+        EMBEDDING_MODEL: process.env.EMBEDDING_MODEL,
+        EMBEDDING_BASE_URL: process.env.EMBEDDING_BASE_URL,
+        EMBEDDING_INDEX_ID: process.env.EMBEDDING_INDEX_ID,
+        EMBEDDING_DOCUMENT_INSTRUCTION:
+          process.env.EMBEDDING_DOCUMENT_INSTRUCTION,
+        EMBEDDING_QUERY_INSTRUCTION: process.env.EMBEDDING_QUERY_INSTRUCTION,
+      };
+      try {
+        process.env.DATABASE_URL = schemaUrl.toString();
+        for (const [key, value] of Object.entries(embeddingEnv)) {
+          process.env[key] = value;
+        }
+        const config = embeddingConfig();
+        const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
+          i === 0 ? 1 : 0,
+        );
+        await saveDipEmbedding(prisma, {
+          sourceEntity: "vorgang",
+          apiId: "339848",
+          versionNo: 1,
+          model: config.indexId,
+          documentInstruction: config.documentInstruction,
+          queryInstruction: config.queryInstruction,
+          embedding: vector,
+        });
+      } finally {
+        for (const [key, value] of Object.entries(savedEnv)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      }
     },
     async stop() {
       child.kill("SIGTERM");
