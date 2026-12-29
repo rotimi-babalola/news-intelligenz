@@ -14,11 +14,7 @@ export function AnswerPending({
   retrying = false,
 }: AnswerPendingProps) {
   return (
-    <AskSection
-      id="answer-section"
-      className={styles.answerSection}
-      eyebrow={messages.pending.section}
-    >
+    <AskSection id="answer-section" className={styles.answerSection}>
       <div
         className={styles.pending}
         role="status"

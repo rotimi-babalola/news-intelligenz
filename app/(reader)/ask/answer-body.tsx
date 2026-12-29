@@ -62,7 +62,6 @@ export function AnswerBody({
             <ClaimCard
               key={`${claim.citation.url}-${index}`}
               claim={claim}
-              index={index + 1}
               messages={messages}
             />
           ))}
@@ -73,7 +72,6 @@ export function AnswerBody({
         answer={answer}
         allowLimitation={!outcome}
         messages={messages}
-        startIndex={claims.length + 1}
         headingLevel={headingLevel}
       />
     </>
@@ -84,13 +82,11 @@ function Unknown({
   answer,
   allowLimitation,
   messages,
-  startIndex,
   headingLevel,
 }: {
   answer: ReaderAnswer;
   allowLimitation: boolean;
   messages: AskMessages;
-  startIndex: number;
   headingLevel: HeadingLevel;
 }) {
   const Heading = HEADING_TAG[headingLevel];
@@ -139,7 +135,6 @@ function Unknown({
               <ClaimCard
                 key={`${claim.citation.url}-${index}`}
                 claim={claim}
-                index={startIndex + index}
                 messages={messages}
               />
             ))}

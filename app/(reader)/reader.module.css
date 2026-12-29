@@ -213,11 +213,6 @@
   font-size: 18px;
 }
 
-.input::placeholder {
-  color: var(--ka-muted);
-  opacity: 1;
-}
-
 .input:focus-visible {
   outline: 3px solid var(--ka-focus-input);
   outline-offset: 2px;

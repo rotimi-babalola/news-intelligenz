@@ -153,7 +153,7 @@ test("German landing submission renders the German /ask skeleton while loading",
   await expect(skeleton).toContainText(
     "Parlamentarische Vorgänge zu Ihrer Frage werden geladen…",
   );
-  await expect(skeleton).not.toContainText("01 / DER VORGANG");
+  await expect(skeleton).not.toContainText("Der Vorgang");
 
   releaseAsk();
   await expect(skeleton).toBeHidden();

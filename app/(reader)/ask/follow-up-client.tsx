@@ -97,7 +97,6 @@ function PinnedFollowUpThread({
       className={styles.followUp}
       aria-labelledby="follow-up-heading"
     >
-      <p className={styles.eyebrow}>{messages.followUp.pinnedEyebrow}</p>
       <h2 id="follow-up-heading" className={styles.followUpTitle}>
         {messages.followUp.pinnedHeading}
       </h2>
@@ -188,7 +187,6 @@ function PinnedFollowUpThread({
         language={language}
         messages={messages}
         label={messages.followUp.pinnedLabel}
-        placeholder={messages.followUp.pinnedPlaceholder}
         busy={busy}
         busyStatus={messages.followUp.checkingStatus}
         onSubmit={handleFormSubmit}

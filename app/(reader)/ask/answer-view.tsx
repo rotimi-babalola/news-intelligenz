@@ -36,7 +36,6 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
       <AskSection
         id="answer-section"
         className={styles.answerSection}
-        eyebrow={messages.answer.section}
         title={messages.answer.heading}
         titleId="answer-heading"
         badge={pageBadge ?? undefined}
@@ -57,7 +56,6 @@ export function AnswerView({ answer, messages, retryHref }: AnswerViewProps) {
     <InlineDisclosure
       id="answer-section"
       className={styles.answerSection}
-      eyebrow={messages.answer.section}
       title={messages.answer.heading}
       titleId="answer-heading"
       meta={

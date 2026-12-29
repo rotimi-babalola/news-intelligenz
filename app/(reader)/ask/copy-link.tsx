@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { AskMessages } from "../../../src/i18n";
 import styles from "./ask.module.css";
-import { ArrowUpRight } from "../../_components/icons";
 
 type CopyLinkProps = {
   href: string;
@@ -31,7 +30,6 @@ export function CopyLink({ href, messages }: CopyLinkProps) {
     <span className={styles.copy}>
       <button type="button" className={styles.copyButton} onClick={copy}>
         {messages.label}
-        <ArrowUpRight className={styles.icon} />
       </button>
       <span className={styles.copyStatus} role="status" aria-live="polite">
         {status === "copied"

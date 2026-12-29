@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { format, type SourceMessages } from "../../../../../src/i18n";
 import type { ProjectedSourceDocumentView } from "../../../../../src/reader/source-document";
-import { ArrowLeft, ArrowRight } from "../../../../_components/icons";
 import { ScrollArea } from "../../../_components/scroll-area";
 import { PdfAction } from "../../_components/pdf-action";
 import styles from "../../source.module.css";
@@ -33,20 +32,21 @@ export function DocumentExcerpt({
             {copy.excerptHeading}
           </h2>
           <p className={styles.mutedText}>
-            {format(copy.excerptMetaOf, { page, count: pageCount })}
+            {format(copy.pageOf, { page, count: pageCount })}
           </p>
         </div>
         <article className={styles.excerptFrame}>
           {projected.section ? (
             <p className={styles.excerptSection}>
               <span lang="de">
-                {projected.section.label} · {projected.section.title}
+                {projected.section.label} {projected.section.title}
               </span>
-              {" · "}
-              {format(copy.sectionPages, {
-                start: projected.section.startPage,
-                end: projected.section.endPage,
-              })}
+              <span>
+                {format(copy.sectionPages, {
+                  start: projected.section.startPage,
+                  end: projected.section.endPage,
+                })}
+              </span>
             </p>
           ) : null}
           <ScrollArea
@@ -79,7 +79,6 @@ export function DocumentExcerpt({
                 className={styles.actionLink}
                 href={projected.previousPageHref}
               >
-                <ArrowLeft className={styles.icon} />
                 {copy.previousPage}
               </Link>
             ) : (
@@ -91,7 +90,6 @@ export function DocumentExcerpt({
             {projected.nextPageHref ? (
               <Link className={styles.actionLink} href={projected.nextPageHref}>
                 {copy.nextPage}
-                <ArrowRight className={styles.icon} />
               </Link>
             ) : (
               <span />
@@ -110,7 +108,6 @@ export function DocumentExcerpt({
         <h2 id="related-step-heading" className={styles.sectionHeading}>
           {copy.relatedStepHeading}
         </h2>
-        <p className={styles.mutedText}>{copy.relatedStepBody}</p>
         {projected.stepLabel ? (
           <p
             className={styles.sectionSubheading}
@@ -126,7 +123,6 @@ export function DocumentExcerpt({
         ) : null}
         <Link className={styles.actionLink} href={projected.stepHref}>
           {copy.viewStep}
-          <ArrowRight className={styles.icon} />
         </Link>
       </section>
     </>

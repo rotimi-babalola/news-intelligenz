@@ -42,7 +42,7 @@ export function FollowUpTurn({
     >
       <header className={styles.followUpTurnHeader}>
         <div>
-          <p className={styles.eyebrow}>
+          <p className={styles.turnLabel}>
             {format(messages.followUp.turnLabel, { number: index + 1 })}
           </p>
           <h3

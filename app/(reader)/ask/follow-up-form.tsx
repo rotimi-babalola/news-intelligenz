@@ -8,7 +8,6 @@ type FollowUpFormProps = {
   language: Locale;
   messages: AskMessages;
   label: string;
-  placeholder: string;
   busy: boolean;
   busyStatus: string;
   value: string;
@@ -21,7 +20,6 @@ export function FollowUpForm({
   language,
   messages,
   label,
-  placeholder,
   busy,
   busyStatus,
   value,
@@ -49,7 +47,6 @@ export function FollowUpForm({
             name="q"
             value={value}
             onChange={(event) => onValueChange(event.target.value)}
-            placeholder={placeholder}
             maxLength={MAX_BRIEF_QUESTION_LENGTH}
             autoComplete="off"
             required={required}
