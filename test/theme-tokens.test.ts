@@ -6,14 +6,15 @@ import { test } from "node:test";
 const root = process.cwd();
 const css = readFileSync(join(root, "app", "globals.css"), "utf8");
 
-function block(selector: string): string {
-  const start = css.indexOf(`${selector} {`);
+function block(selector: string, source = css): string {
+  const start = source.indexOf(`${selector} {`);
   assert.notEqual(start, -1, `missing CSS block: ${selector}`);
-  const open = css.indexOf("{", start);
+  const open = source.indexOf("{", start);
   let depth = 0;
-  for (let i = open; i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    else if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    else if (source[i] === "}" && --depth === 0)
+      return source.slice(open + 1, i);
   }
   throw new Error(`unclosed CSS block: ${selector}`);
 }
@@ -56,10 +57,10 @@ const contrast = (foreground: string, background: string) => {
 // content are decorative and only need to be visible.
 const pairs: [string, string, string, number][] = [
   ["body text", "ink", "canvas", 4.5],
-  ["answer text", "ink", "ask-bg", 4.5],
-  ["answer muted", "muted", "ask-bg", 4.5],
-  ["answer link", "ask-link", "ask-bg", 4.5],
+  ["answer link", "ask-link", "canvas", 4.5],
   ["answer card text", "ink", "ask-card", 4.5],
+  ["answer card muted", "muted", "ask-card", 4.5],
+  ["answer card link", "ask-link", "ask-card", 4.5],
   ["answer note text", "ink", "ask-note", 4.5],
   ["answer note muted", "muted", "ask-note", 4.5],
   ["card text", "ink", "surface", 4.5],
@@ -178,4 +179,37 @@ test("view transitions keep pointer events interactive, suppress root animation,
   assert.match(reducedMotion, /::view-transition-group\(\*\)/);
   assert.match(reducedMotion, /animation-duration\s*:\s*0s\s*!important\s*;/);
   assert.match(reducedMotion, /animation-delay\s*:\s*0s\s*!important\s*;/);
+});
+
+test("all reader pages share the home canvas background", () => {
+  assert.equal(light.has("--ka-ask-bg"), false);
+  assert.equal(dark.has("--ka-ask-bg"), false);
+  assert.match(block("body"), /background\s*:\s*var\(--ka-canvas\)\s*;/);
+
+  const pageModules = [
+    join(root, "app", "(reader)", "reader.module.css"),
+    join(root, "app", "(reader)", "ask", "ask.module.css"),
+    join(root, "app", "(reader)", "source", "source.module.css"),
+  ];
+  for (const file of pageModules) {
+    const source = readFileSync(file, "utf8");
+    assert.match(
+      block(".page", source),
+      /background\s*:\s*var\(--ka-canvas\)\s*;/,
+      `${file}: .page should use --ka-canvas`,
+    );
+  }
+
+  const navModules = [
+    join(root, "app", "(reader)", "ask", "ask.module.css"),
+    join(root, "app", "(reader)", "source", "source.module.css"),
+  ];
+  for (const file of navModules) {
+    const source = readFileSync(file, "utf8");
+    assert.match(
+      block(".navShell", source),
+      /background\s*:\s*var\(--ka-canvas\)\s*;/,
+      `${file}: .navShell should use --ka-canvas`,
+    );
+  }
 });

@@ -64,8 +64,7 @@
   --ka-gutter: clamp(20px, 4vw, 64px);
   --ka-nav-h: 72px;
 
-  /* The answer page reads narrower and warmer than the landing page. */
-  --ka-ask-bg: #f7f6f3;
+  /* Answer page cards, callout notes, and links on the shared canvas. */
   --ka-ask-card: #eae7e0;
   --ka-ask-note: #eef2fb;
   --ka-ask-link: #2f5fd0;
@@ -105,9 +104,8 @@
   --ka-warn-surface: #2b2318;
   --ka-warn-line: #6a5326;
 
-  --ka-ask-bg: #0e0f12;
-  --ka-ask-card: #15161a;
-  --ka-ask-note: #1a1c24;
+  --ka-ask-card: #1e1f26;
+  --ka-ask-note: #1d2130;
   --ka-ask-link: #9db4ff;
 }
 
@@ -119,6 +117,11 @@
     -apple-system,
     "Segoe UI",
     sans-serif;
+}
+
+body {
+  background: var(--ka-canvas);
+  color: var(--ka-ink);
 }
 
 :focus-visible {
