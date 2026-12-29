@@ -1,5 +1,7 @@
+import type { PersonalDailyQuota } from "../../../src/reader/access";
 import styles from "../reader.module.css";
 import { AiDisclaimer } from "./ai-disclaimer";
+import { DailyQuotaCounter } from "./daily-quota-counter";
 import { Examples } from "./examples";
 import { QuestionForm } from "./question-form";
 import { ThemeMenu } from "./theme-menu";
@@ -10,11 +12,13 @@ export function LandingView({
   state,
   language,
   messages,
+  quotaMessages,
   disclaimer,
   theme,
   notice,
   showSignOut,
   paused,
+  initialQuota = null,
   inputRef,
   onQuestionChange,
   onSubmit,
@@ -24,7 +28,11 @@ export function LandingView({
   onCompositionStart,
   onCompositionEnd,
   onKeyDown,
-}: LandingController & { showSignOut: boolean; paused: boolean }) {
+}: LandingController & {
+  showSignOut: boolean;
+  paused: boolean;
+  initialQuota?: PersonalDailyQuota | null;
+}) {
   const busy = isBusy(state);
   const searching = isSearching(state);
   const navigating = isNavigating(state);
@@ -95,6 +103,16 @@ export function LandingView({
               searching={searching}
               navigating={navigating}
               notice={notice}
+              quotaSlot={
+                paused ? null : (
+                  <DailyQuotaCounter
+                    initialQuota={initialQuota}
+                    language={language}
+                    remainingMessages={quotaMessages.remaining}
+                    className={styles.quota}
+                  />
+                )
+              }
               paused={paused}
               inputRef={inputRef}
               onQuestionChange={onQuestionChange}

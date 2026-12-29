@@ -66,7 +66,7 @@ export type ReaderAccessDecision =
     }
   | { status: "service_paused" };
 
-type PersonalDailyQuota = {
+export type PersonalDailyQuota = {
   remaining: number;
   limit: number;
 };

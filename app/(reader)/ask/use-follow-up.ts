@@ -4,6 +4,7 @@ import {
   decorateGroupedAnswer,
   type SourceLinkContext,
 } from "../../../src/reader/source-context";
+import { dispatchQuotaUpdate } from "../_components/daily-quota-counter";
 import {
   followUpReducer,
   initialFollowUpState,
@@ -119,7 +120,20 @@ export function useFollowUp({
 
         const parsed = parseFollowUpResponse(response.ok, payload);
         if (parsed.kind === "error") {
-          dispatch({ type: "requestFailed", requestId, error: parsed.error });
+          if (
+            parsed.error === "rate_limited" &&
+            parsed.rateLimitReason === "personal_daily"
+          ) {
+            dispatchQuotaUpdate({ remaining: 0 });
+          }
+          dispatch({
+            type: "requestFailed",
+            requestId,
+            error: parsed.error,
+            ...(parsed.rateLimitReason
+              ? { rateLimitReason: parsed.rateLimitReason }
+              : {}),
+          });
           return;
         }
         if (parsed.kind === "switch") {
@@ -129,6 +143,9 @@ export function useFollowUp({
             candidate: parsed.candidate,
           });
           return;
+        }
+        if (parsed.personalQuota) {
+          dispatchQuotaUpdate(parsed.personalQuota);
         }
         dispatch({
           type: "requestAnswered",

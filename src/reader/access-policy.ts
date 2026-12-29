@@ -11,8 +11,33 @@ export type ReaderAccessMode = "auto" | "invite" | "public" | "disabled";
 export type ReaderAccessErrorCode =
   "forbidden" | "unauthorized" | "service_paused";
 
-export type ReaderRateLimitReason =
-  "burst" | "concurrency" | "personal_daily" | "capacity";
+export const READER_RATE_LIMIT_REASONS = [
+  "burst",
+  "concurrency",
+  "personal_daily",
+  "capacity",
+] as const;
+
+export type ReaderRateLimitReason = (typeof READER_RATE_LIMIT_REASONS)[number];
+
+export function isReaderRateLimitReason(
+  value: unknown,
+): value is ReaderRateLimitReason {
+  return (
+    typeof value === "string" &&
+    READER_RATE_LIMIT_REASONS.includes(value as ReaderRateLimitReason)
+  );
+}
+
+export function resolveRateLimitReason(value: unknown): ReaderRateLimitReason {
+  return isReaderRateLimitReason(value) ? value : "capacity";
+}
+
+export function isRetryableRateLimitReason(
+  reason: ReaderRateLimitReason | undefined,
+): boolean {
+  return reason === "burst" || reason === "concurrency";
+}
 
 export type ReaderQuotaConsume =
   "none" | "burst" | "question" | "question_upgrade";
@@ -42,12 +67,13 @@ const ACCESS_ERROR_RESPONSES: Record<
 
 const RATE_LIMIT_MESSAGES: Record<ReaderRateLimitReason, string> = {
   burst:
-    "Too many requests in a short time. Please wait a moment and try again.",
+    "You are sending requests too quickly. Please wait a moment and try again.",
   concurrency:
-    "Another request is already in progress. Please wait a moment and try again.",
+    "Another answer is still loading. Please wait a moment and try again.",
   personal_daily:
-    "You have reached your daily question limit. Your allowance resets tomorrow.",
-  capacity: "The question limit has been reached for now.",
+    "You have used all of your questions for today. Your allowance resets tomorrow (UTC), and cited /source pages remain available.",
+  capacity:
+    "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later.",
 };
 
 export function readerAccessErrorJson(code: ReaderAccessErrorCode) {

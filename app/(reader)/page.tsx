@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { checkReaderPageAccess } from "../../src/reader/access";
+import {
+  checkReaderPageAccess,
+  getPersonalDailyQuota,
+} from "../../src/reader/access";
 import { Landing } from "./_components/landing";
 
 export const dynamic = "force-dynamic";
@@ -13,16 +16,27 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const access = await checkReaderPageAccess(await headers(), {
+  const requestHeaders = await headers();
+  const access = await checkReaderPageAccess(requestHeaders, {
     detectActiveSession: true,
+    retainClient: true,
   });
-  if (access.status === "unauthorized") redirect("/access");
-  if (access.status === "service_paused") {
-    return <Landing paused />;
+  const sharedPrisma = access.status === "allowed" ? access.prisma : undefined;
+  try {
+    if (access.status === "unauthorized") redirect("/access");
+    if (access.status === "service_paused") {
+      return <Landing paused />;
+    }
+    const quota = await getPersonalDailyQuota(requestHeaders, {
+      prisma: sharedPrisma,
+    });
+    return (
+      <Landing
+        showSignOut={access.status === "allowed" && access.inviteId !== null}
+        initialQuota={quota}
+      />
+    );
+  } finally {
+    await sharedPrisma?.$disconnect();
   }
-  return (
-    <Landing
-      showSignOut={access.status === "allowed" && access.inviteId !== null}
-    />
-  );
 }

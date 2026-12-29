@@ -665,6 +665,47 @@
   text-underline-offset: 3px;
 }
 
+.quota {
+  margin-top: 16px;
+  color: var(--ka-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.followUpStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 10px;
+  background: var(--ka-ask-card);
+  color: var(--ka-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.followUpStatusRetry {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 999px;
+  background: var(--ka-surface);
+  color: var(--ka-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .backToTopRow {
   display: flex;
   justify-content: flex-end;
@@ -748,7 +789,8 @@
     padding: 16px;
   }
   .reloadNotice,
-  .followUpAlert {
+  .followUpAlert,
+  .followUpStatus {
     flex-direction: column;
     align-items: flex-start;
   }

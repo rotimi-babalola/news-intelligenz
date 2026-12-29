@@ -1,4 +1,4 @@
-import type { FormEvent, KeyboardEvent, RefObject } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import type { LandingMessages } from "../../../src/i18n";
 import styles from "../reader.module.css";
 import { QuestionTransition } from "./question-transition";
@@ -11,6 +11,7 @@ type QuestionFormProps = {
   searching: boolean;
   navigating: boolean;
   notice: StatusNotice | null;
+  quotaSlot?: ReactNode;
   paused: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onQuestionChange: (value: string) => void;
@@ -27,6 +28,7 @@ export function QuestionForm({
   searching,
   navigating,
   notice,
+  quotaSlot,
   paused,
   inputRef,
   onQuestionChange,
@@ -89,6 +91,7 @@ export function QuestionForm({
         {statusCopy}
       </p>
       {notice ? <StatusAlert notice={notice} /> : null}
+      {quotaSlot}
     </form>
   );
 }

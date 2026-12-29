@@ -8,6 +8,10 @@ import {
   type DraftStorage,
 } from "../app/(reader)/_components/landing-draft.js";
 import {
+  isRetryableRateLimitReason,
+  resolveRateLimitReason,
+} from "../src/reader/access-policy.js";
+import {
   canSearch,
   currentError,
   initialLandingState,
@@ -273,11 +277,7 @@ test("landing draft helpers degrade safely when storage access throws", () => {
 });
 
 test("landing maps unauthorized, rate_limited, and service_paused API errors to typed states", () => {
-  for (const code of [
-    "unauthorized",
-    "rate_limited",
-    "service_paused",
-  ] as const) {
+  for (const code of ["unauthorized", "service_paused"] as const) {
     assert.equal(toErrorCode(code), code);
     const failed = landingReducer(searching(), {
       type: "searchFailed",
@@ -287,6 +287,38 @@ test("landing maps unauthorized, rate_limited, and service_paused API errors to 
       status: "idle",
       question: "Wohnungen",
       error: code,
+    });
+  }
+
+  assert.equal(toErrorCode("rate_limited"), "rate_limited");
+  assert.equal(resolveRateLimitReason("burst"), "burst");
+  assert.equal(resolveRateLimitReason("concurrency"), "concurrency");
+  assert.equal(resolveRateLimitReason("personal_daily"), "personal_daily");
+  assert.equal(resolveRateLimitReason("capacity"), "capacity");
+  assert.equal(resolveRateLimitReason("unknown"), "capacity");
+  assert.equal(resolveRateLimitReason(undefined), "capacity");
+
+  assert.equal(isRetryableRateLimitReason("burst"), true);
+  assert.equal(isRetryableRateLimitReason("concurrency"), true);
+  assert.equal(isRetryableRateLimitReason("personal_daily"), false);
+  assert.equal(isRetryableRateLimitReason("capacity"), false);
+
+  for (const reason of [
+    "burst",
+    "concurrency",
+    "personal_daily",
+    "capacity",
+  ] as const) {
+    const failed = landingReducer(searching("Wohnungen"), {
+      type: "searchFailed",
+      error: "rate_limited",
+      rateLimitReason: reason,
+    });
+    assert.deepEqual(failed, {
+      status: "idle",
+      question: "Wohnungen",
+      error: "rate_limited",
+      rateLimitReason: reason,
     });
   }
 });

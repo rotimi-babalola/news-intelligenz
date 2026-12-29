@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { FollowUpErrorCode, Locale } from "../../../src/i18n";
 import {
+  resolveRateLimitReason,
+  type ReaderRateLimitReason,
+} from "../../../src/reader/access-policy";
+import {
   FOLLOW_UP_API_ERROR_CODES,
   type SwitchCandidate,
 } from "../../../src/reader/follow-up";
@@ -28,6 +32,7 @@ type FollowUpActivity =
   | {
       status: "idle";
       error: FollowUpErrorCode | null;
+      rateLimitReason?: ReaderRateLimitReason;
       failed?: PendingFollowUp;
     }
   | {
@@ -60,14 +65,29 @@ type FollowUpAction =
       candidate: SwitchCandidate;
     }
   | { type: "switchDeclined"; requestId: number }
-  | { type: "requestFailed"; requestId: number; error: FollowUpErrorCode }
+  | {
+      type: "requestFailed";
+      requestId: number;
+      error: FollowUpErrorCode;
+      rateLimitReason?: ReaderRateLimitReason;
+    }
   | { type: "reloadCleared" }
   | { type: "dismissReloadNotice" };
 
+type ParsedPersonalQuota = { remaining: number; limit: number };
+
 type ParsedFollowUpResponse =
-  | { kind: "answer"; answer: ReaderGroupedAnswer }
+  | {
+      kind: "answer";
+      answer: ReaderGroupedAnswer;
+      personalQuota?: ParsedPersonalQuota;
+    }
   | { kind: "switch"; candidate: SwitchCandidate }
-  | { kind: "error"; error: FollowUpErrorCode };
+  | {
+      kind: "error";
+      error: FollowUpErrorCode;
+      rateLimitReason?: ReaderRateLimitReason;
+    };
 
 const languageSchema = z.enum(["en", "de"]);
 const confidenceSchema = z.enum(["supported", "partial", "abstain"]);
@@ -131,6 +151,11 @@ const readerGroupedAnswerSchema = z.object({
   limitation: z.string().nullable(),
 }) satisfies z.ZodType<ReaderGroupedAnswer>;
 
+const personalQuotaSchema = z.object({
+  remaining: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+});
+
 const followUpSuccessSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("switch"),
@@ -139,12 +164,14 @@ const followUpSuccessSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("answer"),
     answer: readerGroupedAnswerSchema,
+    personalQuota: personalQuotaSchema.optional(),
   }),
 ]);
 
 const followUpErrorSchema = z.object({
   error: z.object({
     code: z.unknown(),
+    reason: z.unknown().optional(),
   }),
 });
 
@@ -172,11 +199,18 @@ export function parseFollowUpResponse(
 ): ParsedFollowUpResponse {
   const errorPayload = followUpErrorSchema.safeParse(payload);
   if (!ok || errorPayload.success) {
+    const error = toFollowUpErrorCode(
+      errorPayload.success ? errorPayload.data.error.code : undefined,
+    );
+    const rawReason = errorPayload.success
+      ? errorPayload.data.error.reason
+      : undefined;
+    const rateLimitReason =
+      error === "rate_limited" ? resolveRateLimitReason(rawReason) : undefined;
     return {
       kind: "error",
-      error: toFollowUpErrorCode(
-        errorPayload.success ? errorPayload.data.error.code : undefined,
-      ),
+      error,
+      ...(rateLimitReason ? { rateLimitReason } : {}),
     };
   }
   const parsed = followUpSuccessSchema.safeParse(payload);
@@ -392,6 +426,9 @@ export function followUpReducer(
         activity: {
           status: "idle",
           error: action.error,
+          ...(action.error === "rate_limited"
+            ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
+            : {}),
           failed: pending,
         },
       };
