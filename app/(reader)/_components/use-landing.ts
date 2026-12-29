@@ -2,11 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import {
-  useCallback,
   useEffect,
   useReducer,
   useRef,
-  useState,
   type FormEvent,
   type KeyboardEvent,
   type RefObject,
@@ -28,39 +26,27 @@ import type { PageBotVerificationState } from "../../../src/reader/bot-verificat
 import type { Theme } from "../../../src/theme";
 import { useTheme } from "../../theme-provider";
 import { dispatchQuotaUpdate } from "./daily-quota-counter";
-import type { StatusNotice } from "./status-alert";
 import {
   readStoredLandingDraft,
   readSyncLandingDraft,
   saveLandingDraft,
 } from "./landing-draft";
 import {
-  canSearch,
   currentError,
   initialLandingState,
   isBusy,
-  isNavigating,
-  isSearching,
-  isVerifying,
   landingReducer,
   toErrorCode,
   type LandingState,
   type SelectResponse,
 } from "./landing-state";
+import type { StatusNotice } from "./status-alert";
 import type {
   TurnstileErrorKind,
   TurnstileWidgetHandle,
 } from "./turnstile-widget";
 
 const VERIFY_WAIT_TIMEOUT_MS = 15_000;
-
-type WidgetSlot =
-  | { status: "pending" }
-  | { status: "interactive" }
-  | { status: "ready"; token: string }
-  | { status: "needs_reset" }
-  | { status: "failed" }
-  | { status: "unavailable" };
 
 export type LandingController = {
   state: LandingState;
@@ -91,6 +77,80 @@ export type LandingController = {
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
+function buildLandingNotice({
+  state,
+  language,
+  paused,
+  verificationUnavailable,
+  onRetry,
+}: {
+  state: LandingState;
+  language: Locale;
+  paused: boolean;
+  verificationUnavailable: boolean;
+  onRetry: () => void;
+}): StatusNotice | null {
+  const copy = catalog[language].landing;
+  const quotaMessages = catalog[language].quota;
+  const errorCode = currentError(state);
+  const busy = isBusy(state);
+
+  if (paused) {
+    return { message: copy.errors.service_paused, role: "status" };
+  }
+  if (verificationUnavailable) {
+    return { message: copy.errors.verification_unavailable, role: "status" };
+  }
+  if (state.activity.status === "verifying" && state.activity.interactive) {
+    return {
+      message: catalog[language].verification.errors.verification_required,
+      role: "status",
+    };
+  }
+  if (!errorCode) return null;
+
+  if (errorCode === "rate_limited") {
+    const reason =
+      state.activity.status === "idle" && state.activity.rateLimitReason
+        ? state.activity.rateLimitReason
+        : "capacity";
+    return {
+      message: quotaMessages.rateLimits[reason],
+      role: "status",
+      ...(isRetryableRateLimitReason(reason)
+        ? {
+            action: {
+              kind: "retry" as const,
+              label: copy.retry,
+              onRetry,
+              disabled: busy,
+            },
+          }
+        : {}),
+    };
+  }
+  if (errorCode === "service_paused") {
+    return { message: copy.errors.service_paused, role: "status" };
+  }
+  if (errorCode === "unauthorized") {
+    return {
+      message: copy.errors.unauthorized,
+      role: "alert",
+      action: { kind: "link", href: "/access", label: copy.accessLink },
+    };
+  }
+  return {
+    message: copy.errors[errorCode],
+    role: errorCode === "verification_unavailable" ? "status" : "alert",
+    action: {
+      kind: "retry",
+      label: copy.retry,
+      onRetry,
+      disabled: busy,
+    },
+  };
+}
+
 export function useLanding({
   paused = false,
   initialQuota = null,
@@ -104,29 +164,26 @@ export function useLanding({
   const { language, chooseLanguage } = useLanguage();
   const { theme, chooseTheme } = useTheme();
   const [state, dispatch] = useReducer(landingReducer, undefined, () =>
-    initialLandingState(readSyncLandingDraft()),
-  );
-  // Tracks whether the current browser session holds a verified cookie so the
-  // widget only mounts when verification is needed or after cookie expiry.
-  const [verified, setVerified] = useState(
-    () =>
-      verification.status === "not_required" ||
-      verification.status === "verified",
+    initialLandingState(readSyncLandingDraft(), verification),
   );
 
   const inputRef = useRef<HTMLInputElement>(null);
   const widgetRef = useRef<TurnstileWidgetHandle>(null);
-  const abortRef = useRef<AbortController | null>(null);
   const composingRef = useRef(false);
-  const widgetSlotRef = useRef<WidgetSlot>({ status: "pending" });
-  // Keep latest state and search handler reachable from stable Turnstile callbacks.
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // Capture the active language when a search starts without aborting on toggle.
   const languageRef = useRef(language);
   languageRef.current = language;
-  const searchRef = useRef<(query: string, turnstileToken?: string) => void>(
-    () => {},
-  );
+
+  const initialQuotaLimit = initialQuota?.limit;
+  const hasWidgetConfig =
+    verification.status === "required" || verification.status === "verified";
+  const verificationUnavailable =
+    !paused && verification.status === "unavailable";
+  const shouldMountWidget =
+    !paused &&
+    hasWidgetConfig &&
+    state.widget.status !== "not_required" &&
+    state.widget.status !== "verified";
 
   useEffect(() => {
     router.prefetch("/ask");
@@ -134,321 +191,145 @@ export function useLanding({
       const stored = readStoredLandingDraft();
       if (stored) dispatch({ type: "draftRestored", value: stored });
     }
-    return () => {
-      abortRef.current?.abort();
-    };
   }, [router]);
 
   const waitingNonInteractive =
-    state.status === "verifying" && !state.interactive;
+    state.activity.status === "verifying" && !state.activity.interactive;
   useEffect(() => {
     if (!waitingNonInteractive) return;
     const timer = setTimeout(() => {
-      dispatch({ type: "verificationFailed", error: "verification_required" });
+      dispatch({ type: "verificationTimedOut" });
     }, VERIFY_WAIT_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [waitingNonInteractive]);
 
-  const hasWidgetConfig =
-    verification.status === "required" || verification.status === "verified";
-  const verificationUnavailable =
-    !paused && verification.status === "unavailable";
-  const shouldMountWidget = !paused && hasWidgetConfig && !verified;
+  useEffect(() => {
+    if (state.widgetResetNonce === 0) return;
+    widgetRef.current?.reset();
+  }, [state.widgetResetNonce]);
 
-  // The landing resolves the capped set so /ask starts with the same records a
-  // cold /ask would resolve. Zero proceedings still navigates: /ask abstains
-  // with the limitation copy.
-  const goToAnswer = (
-    proceedingApiIds: string[],
-    question: string,
-    requestLanguage: Locale,
-  ) => {
-    const trimmed = question.trim();
-    saveLandingDraft(trimmed);
-    const params = new URLSearchParams({ q: trimmed });
-    for (const apiId of proceedingApiIds) params.append("p", apiId);
-    params.set("l", requestLanguage);
-    router.push(`/ask?${params.toString()}`);
-  };
-
-  async function search(query: string, turnstileToken?: string) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+  const searching =
+    state.activity.status === "searching" ? state.activity : null;
+  useEffect(() => {
+    if (!searching) return;
+    const { requestId, query, turnstileToken } = searching;
     const requestLanguage = languageRef.current;
+    const controller = new AbortController();
 
-    try {
-      const response = await fetch("/api/select", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          question: query,
-          language: requestLanguage,
-          ...(turnstileToken ? { turnstileToken } : {}),
-        }),
-        signal: controller.signal,
-      });
-      const payload = (await response
-        .json()
-        .catch(() => null)) as SelectResponse | null;
+    async function run() {
+      try {
+        const response = await fetch("/api/select", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            question: query,
+            language: requestLanguage,
+            ...(turnstileToken ? { turnstileToken } : {}),
+          }),
+          signal: controller.signal,
+        });
+        const payload = (await response
+          .json()
+          .catch(() => null)) as SelectResponse | null;
+        if (controller.signal.aborted) return;
 
-      if (!response.ok || !payload || "error" in payload) {
-        const error = toErrorCode(
-          payload && "error" in payload ? payload.error.code : undefined,
-        );
-        const rateLimitReason =
-          error === "rate_limited"
-            ? resolveRateLimitReason(
-                payload && "error" in payload
-                  ? payload.error.reason
-                  : undefined,
-              )
-            : undefined;
-        if (rateLimitReason === "personal_daily") {
-          dispatchQuotaUpdate(
-            initialQuota
-              ? { remaining: 0, limit: initialQuota.limit }
-              : { remaining: 0 },
+        if (!response.ok || !payload || "error" in payload) {
+          const error = toErrorCode(
+            payload && "error" in payload ? payload.error.code : undefined,
           );
-        }
-        if (
-          (error === "verification_required" ||
-            error === "verification_failed") &&
-          hasWidgetConfig
-        ) {
-          if (verified) {
-            setVerified(false);
-            widgetSlotRef.current = { status: "pending" };
-          } else {
-            widgetSlotRef.current = { status: "needs_reset" };
+          const rateLimitReason =
+            error === "rate_limited"
+              ? resolveRateLimitReason(
+                  payload && "error" in payload
+                    ? payload.error.reason
+                    : undefined,
+                )
+              : undefined;
+          if (rateLimitReason === "personal_daily") {
+            dispatchQuotaUpdate(
+              initialQuotaLimit !== undefined
+                ? { remaining: 0, limit: initialQuotaLimit }
+                : { remaining: 0 },
+            );
           }
+          dispatch({
+            type: "searchFailed",
+            requestId,
+            error,
+            ...(rateLimitReason ? { rateLimitReason } : {}),
+          });
+          return;
         }
-        dispatch({
-          type: "searchFailed",
-          error,
-          ...(rateLimitReason ? { rateLimitReason } : {}),
-        });
-        return;
+
+        // The landing resolves the capped set so /ask starts with the same
+        // records a cold /ask would resolve. Zero proceedings still navigates.
+        saveLandingDraft(query);
+        const params = new URLSearchParams({ q: query });
+        for (const apiId of payload.proceedingApiIds) params.append("p", apiId);
+        params.set("l", requestLanguage);
+        dispatch({ type: "searchSucceeded", requestId });
+        router.push(`/ask?${params.toString()}`);
+      } catch (cause) {
+        if (
+          controller.signal.aborted ||
+          (cause instanceof DOMException && cause.name === "AbortError")
+        ) {
+          return;
+        }
+        dispatch({ type: "searchFailed", requestId, error: "network" });
       }
-
-      setVerified(true);
-      dispatch({ type: "searchSucceeded" });
-      goToAnswer(payload.proceedingApiIds, query, requestLanguage);
-    } catch (cause) {
-      if (
-        controller.signal.aborted ||
-        (cause instanceof DOMException && cause.name === "AbortError")
-      )
-        return;
-      dispatch({ type: "searchFailed", error: "network" });
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
     }
-  }
-  searchRef.current = (query, token) => {
-    void search(query, token);
-  };
 
-  const startSearch = (forceReset = false) => {
-    if (paused || verificationUnavailable || isNavigating(state)) return;
-    if (isSearching(state)) {
-      void search(state.question.trim());
-      return;
-    }
-    if (isVerifying(state)) return;
-    if (!canSearch(state)) {
-      dispatch({ type: "submitEmpty" });
+    void run();
+    return () => controller.abort();
+  }, [searching, initialQuotaLimit, router]);
+
+  const submit = (forceWidgetReset = false) => {
+    if (paused || verificationUnavailable) return;
+    if (state.activity.status === "idle" && !state.question.trim()) {
       inputRef.current?.focus();
-      return;
     }
-    const query = state.question.trim();
-    if (shouldMountWidget) {
-      const slot = widgetSlotRef.current;
-      if (slot.status === "ready" && !forceReset) {
-        widgetSlotRef.current = { status: "needs_reset" };
-        dispatch({ type: "searchStarted" });
-        void search(query, slot.token);
-        return;
-      }
-      if (slot.status === "unavailable" && !forceReset) {
-        dispatch({
-          type: "verificationFailed",
-          error: "verification_unavailable",
-        });
-        return;
-      }
-      if (slot.status === "interactive" && !forceReset) {
-        dispatch({ type: "verificationStarted", interactive: true });
-        return;
-      }
-      dispatch({ type: "verificationStarted" });
-      if (
-        forceReset ||
-        slot.status === "needs_reset" ||
-        slot.status === "failed" ||
-        slot.status === "unavailable"
-      ) {
-        widgetSlotRef.current = { status: "pending" };
-        widgetRef.current?.reset();
-      }
-      return;
-    }
-    dispatch({ type: "searchStarted" });
-    void search(query);
+    dispatch({ type: "submitRequested", forceWidgetReset });
   };
 
-  const onVerificationToken = useCallback((token: string) => {
-    if (stateRef.current.status === "verifying") {
-      widgetSlotRef.current = { status: "needs_reset" };
-      const query = stateRef.current.question.trim();
-      dispatch({ type: "verificationSucceeded" });
-      searchRef.current(query, token);
-      return;
-    }
-    widgetSlotRef.current = { status: "ready", token };
-  }, []);
-
-  const onVerificationBeforeInteractive = useCallback(() => {
-    widgetSlotRef.current = { status: "interactive" };
-    if (stateRef.current.status === "verifying") {
-      dispatch({ type: "verificationInteractive" });
-    }
-  }, []);
-
-  const onVerificationExpired = useCallback(() => {
-    widgetSlotRef.current = { status: "needs_reset" };
-    if (stateRef.current.status === "verifying") {
-      dispatch({ type: "verificationFailed", error: "verification_expired" });
-    }
-  }, []);
-
-  const onVerificationError = useCallback((kind: TurnstileErrorKind) => {
-    widgetSlotRef.current = { status: kind };
-    if (stateRef.current.status === "verifying") {
-      dispatch({
-        type: "verificationFailed",
-        error:
-          kind === "unavailable"
-            ? "verification_unavailable"
-            : "verification_failed",
-      });
-    }
-  }, []);
+  const errorCode = currentError(state);
+  const notice = buildLandingNotice({
+    state,
+    language,
+    paused,
+    verificationUnavailable,
+    onRetry: () =>
+      submit(
+        errorCode === "verification_unavailable" ||
+          (errorCode === "verification_required" &&
+            state.widget.status === "pending"),
+      ),
+  });
 
   const changeQuestion = (value: string) => {
-    if (isSearching(state) || isVerifying(state)) {
-      abortRef.current?.abort();
-    }
     dispatch({ type: "questionChanged", value });
   };
-
-  const chooseExample = (value: string) => {
-    changeQuestion(value);
-    inputRef.current?.focus();
-  };
-
-  const handleLanguageChange = (nextLanguage: Locale) => {
-    if (shouldMountWidget && nextLanguage !== language) {
-      widgetSlotRef.current = { status: "pending" };
-    }
-    chooseLanguage(nextLanguage);
-  };
-
-  const handleThemeChange = (nextTheme: Theme) => {
-    if (shouldMountWidget && nextTheme !== theme) {
-      widgetSlotRef.current = { status: "pending" };
-    }
-    chooseTheme(nextTheme);
-  };
-
-  const copy = catalog[language].landing;
-  const quotaMessages = catalog[language].quota;
-  const errorCode = currentError(state);
-  const busy = isBusy(state);
-  const retryFromError = () => {
-    startSearch(errorCode === "verification_unavailable");
-  };
-
-  let notice: StatusNotice | null = null;
-  if (paused) {
-    notice = { message: copy.errors.service_paused, role: "status" };
-  } else if (verificationUnavailable) {
-    notice = { message: copy.errors.verification_unavailable, role: "status" };
-  } else if (state.status === "verifying" && state.interactive) {
-    notice = {
-      message: catalog[language].verification.errors.verification_required,
-      role: "status",
-    };
-  } else if (errorCode === "rate_limited") {
-    const reason =
-      state.status === "idle" && state.rateLimitReason
-        ? state.rateLimitReason
-        : "capacity";
-    notice = {
-      message: quotaMessages.rateLimits[reason],
-      role: "status",
-      ...(isRetryableRateLimitReason(reason)
-        ? {
-            action: {
-              kind: "retry" as const,
-              label: copy.retry,
-              onRetry: retryFromError,
-              disabled: busy,
-            },
-          }
-        : {}),
-    };
-  } else if (errorCode === "service_paused") {
-    notice = { message: copy.errors[errorCode], role: "status" };
-  } else if (errorCode === "verification_unavailable") {
-    notice = {
-      message: copy.errors.verification_unavailable,
-      role: "status",
-      action: {
-        kind: "retry",
-        label: copy.retry,
-        onRetry: retryFromError,
-        disabled: busy,
-      },
-    };
-  } else if (errorCode === "unauthorized") {
-    notice = {
-      message: copy.errors.unauthorized,
-      role: "alert",
-      action: { kind: "link", href: "/access", label: copy.accessLink },
-    };
-  } else if (errorCode) {
-    notice = {
-      message: copy.errors[errorCode],
-      role: "alert",
-      action: {
-        kind: "retry",
-        label: copy.retry,
-        onRetry: retryFromError,
-        disabled: busy,
-      },
-    };
-  }
 
   return {
     state,
     language,
-    messages: copy,
-    quotaMessages,
+    messages: catalog[language].landing,
+    quotaMessages: catalog[language].quota,
     disclaimer: catalog[language].disclaimer,
     theme,
     notice,
-    submitDisabled: busy || paused || verificationUnavailable,
+    submitDisabled: isBusy(state) || paused || verificationUnavailable,
     verificationWidget:
       shouldMountWidget && hasWidgetConfig
         ? {
             ref: widgetRef,
             siteKey: verification.siteKey,
             action: verification.action,
-            onToken: onVerificationToken,
-            onExpired: onVerificationExpired,
-            onError: onVerificationError,
-            onBeforeInteractive: onVerificationBeforeInteractive,
+            onToken: (token) =>
+              dispatch({ type: "widgetTokenReceived", token }),
+            onExpired: () => dispatch({ type: "widgetExpired" }),
+            onError: (kind) => dispatch({ type: "widgetErrored", kind }),
+            onBeforeInteractive: () => dispatch({ type: "widgetInteractive" }),
           }
         : null,
     inputRef,
@@ -456,11 +337,24 @@ export function useLanding({
     onSubmit: (event) => {
       event.preventDefault();
       if (composingRef.current || paused || verificationUnavailable) return;
-      startSearch();
+      submit();
     },
-    onExample: chooseExample,
-    onLanguageChange: handleLanguageChange,
-    onThemeChange: handleThemeChange,
+    onExample: (value) => {
+      changeQuestion(value);
+      inputRef.current?.focus();
+    },
+    onLanguageChange: (nextLanguage) => {
+      if (shouldMountWidget && nextLanguage !== language) {
+        dispatch({ type: "widgetRemounted" });
+      }
+      chooseLanguage(nextLanguage);
+    },
+    onThemeChange: (nextTheme) => {
+      if (shouldMountWidget && nextTheme !== theme) {
+        dispatch({ type: "widgetRemounted" });
+      }
+      chooseTheme(nextTheme);
+    },
     onCompositionStart: () => {
       composingRef.current = true;
     },
@@ -471,8 +365,9 @@ export function useLanding({
       if (
         event.key === "Enter" &&
         (composingRef.current || event.nativeEvent.isComposing)
-      )
+      ) {
         event.preventDefault();
+      }
     },
   };
 }

@@ -1,5 +1,6 @@
 import type { ErrorCode } from "../../../src/i18n/types";
 import type { ReaderRateLimitReason } from "../../../src/reader/access-policy";
+import type { PageBotVerificationState } from "../../../src/reader/bot-verification";
 
 export type SelectResponse =
   | { kind: "resolved"; proceedingApiIds: string[] }
@@ -26,39 +27,175 @@ export function toErrorCode(value: string | undefined): ErrorCode {
     : "search_failed";
 }
 
-export type LandingState =
+type LandingWidgetState =
+  | { status: "not_required" }
+  | { status: "verified" }
+  | { status: "pending" }
+  | { status: "interactive" }
+  | { status: "ready"; token: string }
+  | { status: "needs_reset" }
+  | { status: "failed" }
+  | { status: "unavailable" };
+
+type LandingActivity =
   | {
       status: "idle";
-      question: string;
       error: ErrorCode | null;
       rateLimitReason?: ReaderRateLimitReason;
     }
-  | { status: "verifying"; question: string; interactive?: boolean }
-  | { status: "searching"; question: string }
-  | { status: "navigating"; question: string };
+  | { status: "verifying"; interactive?: boolean }
+  | {
+      status: "searching";
+      requestId: number;
+      query: string;
+      turnstileToken?: string;
+    }
+  | { status: "navigating" };
+
+export type LandingState = {
+  question: string;
+  activity: LandingActivity;
+  widget: LandingWidgetState;
+  nextRequestId: number;
+  widgetResetNonce: number;
+};
 
 type LandingAction =
   | { type: "questionChanged"; value: string }
   | { type: "draftRestored"; value: string }
-  | { type: "submitEmpty" }
-  | { type: "verificationStarted"; interactive?: boolean }
-  | { type: "verificationInteractive" }
-  | { type: "verificationSucceeded" }
-  | {
-      type: "verificationFailed";
-      error: ErrorCode;
-      rateLimitReason?: ReaderRateLimitReason;
-    }
-  | { type: "searchStarted" }
-  | { type: "searchSucceeded" }
+  | { type: "submitRequested"; forceWidgetReset?: boolean }
+  | { type: "widgetTokenReceived"; token: string }
+  | { type: "widgetInteractive" }
+  | { type: "widgetExpired" }
+  | { type: "widgetErrored"; kind: "failed" | "unavailable" }
+  | { type: "widgetRemounted" }
+  | { type: "verificationTimedOut" }
+  | { type: "searchSucceeded"; requestId: number }
   | {
       type: "searchFailed";
+      requestId: number;
       error: ErrorCode;
       rateLimitReason?: ReaderRateLimitReason;
     };
 
-export function initialLandingState(question = ""): LandingState {
-  return { status: "idle", question, error: null };
+function initialWidgetState(
+  verification: PageBotVerificationState,
+): LandingWidgetState {
+  switch (verification.status) {
+    case "required":
+      return { status: "pending" };
+    case "verified":
+      return { status: "verified" };
+    case "unavailable":
+      return { status: "unavailable" };
+    case "not_required":
+      return { status: "not_required" };
+  }
+}
+
+export function initialLandingState(
+  question = "",
+  verification: PageBotVerificationState = { status: "not_required" },
+): LandingState {
+  return {
+    question,
+    activity: { status: "idle", error: null },
+    widget: initialWidgetState(verification),
+    nextRequestId: 1,
+    widgetResetNonce: 0,
+  };
+}
+
+function reduceSubmit(
+  state: LandingState,
+  forceWidgetReset: boolean,
+): LandingState {
+  if (state.activity.status !== "idle") return state;
+  const query = state.question.trim();
+  if (!query) {
+    return { ...state, activity: { status: "idle", error: "empty" } };
+  }
+
+  switch (state.widget.status) {
+    case "not_required":
+    case "verified":
+      return {
+        ...state,
+        activity: {
+          status: "searching",
+          requestId: state.nextRequestId,
+          query,
+        },
+        nextRequestId: state.nextRequestId + 1,
+      };
+
+    case "ready":
+      if (!forceWidgetReset) {
+        return {
+          ...state,
+          activity: {
+            status: "searching",
+            requestId: state.nextRequestId,
+            query,
+            turnstileToken: state.widget.token,
+          },
+          widget: { status: "needs_reset" },
+          nextRequestId: state.nextRequestId + 1,
+        };
+      }
+      return {
+        ...state,
+        activity: { status: "verifying" },
+        widget: { status: "pending" },
+        widgetResetNonce: state.widgetResetNonce + 1,
+      };
+
+    case "unavailable":
+      if (!forceWidgetReset) {
+        return {
+          ...state,
+          activity: { status: "idle", error: "verification_unavailable" },
+        };
+      }
+      return {
+        ...state,
+        activity: { status: "verifying" },
+        widget: { status: "pending" },
+        widgetResetNonce: state.widgetResetNonce + 1,
+      };
+
+    case "interactive":
+      if (!forceWidgetReset) {
+        return {
+          ...state,
+          activity: { status: "verifying", interactive: true },
+        };
+      }
+      return {
+        ...state,
+        activity: { status: "verifying" },
+        widget: { status: "pending" },
+        widgetResetNonce: state.widgetResetNonce + 1,
+      };
+
+    case "pending":
+      return {
+        ...state,
+        activity: { status: "verifying" },
+        ...(forceWidgetReset
+          ? { widgetResetNonce: state.widgetResetNonce + 1 }
+          : {}),
+      };
+
+    case "needs_reset":
+    case "failed":
+      return {
+        ...state,
+        activity: { status: "verifying" },
+        widget: { status: "pending" },
+        widgetResetNonce: state.widgetResetNonce + 1,
+      };
+  }
 }
 
 export function landingReducer(
@@ -67,86 +204,167 @@ export function landingReducer(
 ): LandingState {
   switch (action.type) {
     case "questionChanged":
-      return { status: "idle", question: action.value, error: null };
+      return {
+        ...state,
+        question: action.value,
+        activity: { status: "idle", error: null },
+      };
 
     case "draftRestored":
-      if (state.status !== "idle" || state.question.length > 0) return state;
-      return { status: "idle", question: action.value, error: null };
-
-    case "submitEmpty":
-      if (state.status !== "idle") return state;
-      return { ...state, error: "empty" };
-
-    case "verificationStarted":
-      if (state.status !== "idle") return state;
-      if (!state.question.trim()) return { ...state, error: "empty" };
+      if (state.activity.status !== "idle" || state.question.length > 0) {
+        return state;
+      }
       return {
-        status: "verifying",
-        question: state.question,
-        ...(action.interactive ? { interactive: true } : {}),
+        ...state,
+        question: action.value,
+        activity: { status: "idle", error: null },
       };
 
-    case "verificationInteractive":
-      if (state.status !== "verifying") return state;
+    case "submitRequested":
+      return reduceSubmit(state, Boolean(action.forceWidgetReset));
+
+    case "widgetTokenReceived":
+      if (state.activity.status === "verifying") {
+        return {
+          ...state,
+          activity: {
+            status: "searching",
+            requestId: state.nextRequestId,
+            query: state.question.trim(),
+            turnstileToken: action.token,
+          },
+          widget: { status: "needs_reset" },
+          nextRequestId: state.nextRequestId + 1,
+        };
+      }
       return {
-        status: "verifying",
-        question: state.question,
-        interactive: true,
+        ...state,
+        widget: { status: "ready", token: action.token },
       };
 
-    case "verificationSucceeded":
-      if (state.status !== "verifying") return state;
-      return { status: "searching", question: state.question };
-
-    case "verificationFailed":
-      if (state.status !== "verifying" && state.status !== "idle") return state;
+    case "widgetInteractive":
       return {
-        status: "idle",
-        question: state.question,
-        error: action.error,
-        ...(action.error === "rate_limited"
-          ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
-          : {}),
+        ...state,
+        widget: { status: "interactive" },
+        activity:
+          state.activity.status === "verifying"
+            ? { status: "verifying", interactive: true }
+            : state.activity,
       };
 
-    case "searchStarted":
-      if (state.status !== "idle") return state;
-      if (!state.question.trim()) return { ...state, error: "empty" };
-      return { status: "searching", question: state.question };
+    case "widgetExpired":
+      return {
+        ...state,
+        widget: { status: "needs_reset" },
+        activity:
+          state.activity.status === "verifying"
+            ? { status: "idle", error: "verification_expired" }
+            : state.activity,
+      };
+
+    case "widgetErrored":
+      return {
+        ...state,
+        widget: { status: action.kind },
+        activity:
+          state.activity.status === "verifying"
+            ? {
+                status: "idle",
+                error:
+                  action.kind === "unavailable"
+                    ? "verification_unavailable"
+                    : "verification_failed",
+              }
+            : state.activity,
+      };
+
+    case "widgetRemounted":
+      if (
+        state.widget.status === "not_required" ||
+        state.widget.status === "verified"
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        widget: { status: "pending" },
+        activity:
+          state.activity.status === "verifying" && state.activity.interactive
+            ? { status: "verifying" }
+            : state.activity,
+      };
+
+    case "verificationTimedOut":
+      if (state.activity.status !== "verifying" || state.activity.interactive) {
+        return state;
+      }
+      return {
+        ...state,
+        activity: { status: "idle", error: "verification_required" },
+      };
 
     case "searchSucceeded":
-      if (state.status !== "searching") return state;
-      return { status: "navigating", question: state.question };
-
-    case "searchFailed":
-      if (state.status !== "searching") return state;
+      if (
+        state.activity.status !== "searching" ||
+        state.activity.requestId !== action.requestId
+      ) {
+        return state;
+      }
       return {
-        status: "idle",
-        question: state.question,
-        error: action.error,
-        ...(action.error === "rate_limited"
-          ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
-          : {}),
+        ...state,
+        activity: { status: "navigating" },
+        widget:
+          state.widget.status === "not_required"
+            ? state.widget
+            : { status: "verified" },
       };
+
+    case "searchFailed": {
+      if (
+        state.activity.status !== "searching" ||
+        state.activity.requestId !== action.requestId
+      ) {
+        return state;
+      }
+      const nextWidget: LandingWidgetState =
+        (action.error === "verification_required" ||
+          action.error === "verification_failed") &&
+        state.widget.status !== "not_required"
+          ? state.widget.status === "verified"
+            ? { status: "pending" }
+            : { status: "needs_reset" }
+          : state.widget;
+      return {
+        ...state,
+        activity: {
+          status: "idle",
+          error: action.error,
+          ...(action.error === "rate_limited"
+            ? { rateLimitReason: action.rateLimitReason ?? "capacity" }
+            : {}),
+        },
+        widget: nextWidget,
+      };
+    }
   }
 }
 
 export const isVerifying = (state: LandingState) =>
-  state.status === "verifying";
+  state.activity.status === "verifying";
 
 export const isSearching = (state: LandingState) =>
-  state.status === "searching";
+  state.activity.status === "searching";
 
 export const isNavigating = (state: LandingState) =>
-  state.status === "navigating";
+  state.activity.status === "navigating";
 
 export const isBusy = (state: LandingState) =>
-  state.status === "verifying" ||
-  state.status === "searching" ||
-  state.status === "navigating";
+  state.activity.status === "verifying" ||
+  state.activity.status === "searching" ||
+  state.activity.status === "navigating";
 
 export const currentError = (state: LandingState) =>
-  state.status === "idle" ? state.error : null;
+  state.activity.status === "idle" ? state.activity.error : null;
 
 export const canSearch = (state: LandingState) =>
-  state.status === "idle" && state.question.trim().length > 0;
+  state.activity.status === "idle" && state.question.trim().length > 0;
