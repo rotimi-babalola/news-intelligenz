@@ -46,7 +46,6 @@ export function UnpinnedFollowUp({
         language={language}
         messages={messages}
         label={messages.followUp.label}
-        placeholder={messages.followUp.placeholder}
         busy={pending}
         busyStatus={messages.followUp.askingStatus}
         value={draft}

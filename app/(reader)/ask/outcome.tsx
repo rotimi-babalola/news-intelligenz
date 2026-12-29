@@ -1,10 +1,8 @@
 import Link from "next/link";
 import type { AskMessages } from "../../../src/i18n";
 import type { SectionReason } from "../../../src/reader/grouped";
-import shell from "./ask.module.css";
 import styles from "./ask-reading.module.css";
 import { HomeLink } from "./home-link";
-import { ArrowUpRight } from "../../_components/icons";
 
 // The reasons that render a card instead of claims. `partial` and
 // `missing_fact` are conveyed by the badge and the unknown block, not a card.
@@ -147,14 +145,10 @@ export function Outcome({
             {label}
           </button>
         ) : action.kind === "home" ? (
-          <HomeLink className={styles.outcomeAction}>
-            {label}
-            <ArrowUpRight className={shell.icon} />
-          </HomeLink>
+          <HomeLink className={styles.outcomeAction}>{label}</HomeLink>
         ) : (
           <Link className={styles.outcomeAction} href={action.href}>
             {label}
-            <ArrowUpRight className={shell.icon} />
           </Link>
         )
       ) : null}

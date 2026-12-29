@@ -1,7 +1,7 @@
 /* Condensed Section 01 proceedings summary and native inline disclosure. */
 
 .disclosureHeader {
-  padding: 18px 0 0;
+  padding: 16px 0 0;
 }
 
 .disclosureSummary {
@@ -9,7 +9,7 @@
 }
 
 .disclosureDetails {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .disclosureButton {
@@ -17,7 +17,7 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0 20px;
   border: 1px solid var(--ka-hairline);
   border-radius: 999px;
   background: var(--ka-surface);
@@ -29,9 +29,9 @@
   cursor: pointer;
   user-select: none;
   transition:
-    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    background-color 150ms ease-out;
 }
 
 .disclosureButton::-webkit-details-marker {
@@ -68,7 +68,7 @@
 }
 
 .disclosureIcon {
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 150ms ease-out;
 }
 
 .disclosureDetails[open] > .disclosureButton .disclosureIcon {
@@ -144,7 +144,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
-  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 150ms ease-out;
 }
 
 .topicToggle:hover {
@@ -152,15 +152,14 @@
 }
 
 .summaryMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   margin-top: 4px;
   color: var(--ka-muted);
   font-size: 14px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
-}
-
-.summaryMetaSep {
-  margin-inline: 7px;
 }
 
 .summaryDate {
@@ -187,7 +186,7 @@
   white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 150ms ease-out;
 }
 
 .summarySourceLink:hover {
@@ -252,7 +251,7 @@
 .summarySkeletonButton {
   width: 224px;
   height: 44px;
-  margin-top: 18px;
+  margin-top: 16px;
   border-radius: 999px;
 }
 

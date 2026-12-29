@@ -141,8 +141,8 @@
   letter-spacing: normal;
   touch-action: manipulation;
   transition:
-    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .modePill:hover {
@@ -172,11 +172,11 @@
 
 .main {
   flex: 1 0 auto;
-  padding-bottom: 56px;
+  padding-bottom: 48px;
 }
 
 .question {
-  padding: 32px 0 56px;
+  padding: 32px 0 48px;
 }
 
 .back {
@@ -198,26 +198,17 @@
   border-radius: 6px;
   background: var(--ka-ask-card);
   color: var(--ka-muted);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
-.eyebrow {
+.turnLabel {
   color: var(--ka-muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.question > .eyebrow {
-  margin-top: 40px;
+  font-size: 12px;
 }
 
 .questionTitle {
   max-width: 980px;
-  margin-top: 10px;
+  margin-top: 32px;
   font-family: var(--font-space-grotesk), var(--ka-font-display);
   font-size: clamp(32px, 3.2vw, 44px);
   font-weight: 500;
@@ -237,6 +228,10 @@
 }
 
 .contextLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
   color: var(--ka-muted);
   font-size: 13px;
 }
@@ -343,13 +338,13 @@
 }
 
 .followUp {
-  margin-top: 56px;
-  padding: 48px 0 56px;
+  margin-top: 48px;
+  padding: 48px 0;
   border-top: 1px solid var(--ka-hairline);
 }
 
 .followUpTitle {
-  margin-top: 8px;
+  margin-top: 0;
   font-family: var(--font-space-grotesk), var(--ka-font-display);
   font-size: 32px;
   font-weight: 500;
@@ -399,8 +394,8 @@
 .followUpThread {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  margin-top: 28px;
+  gap: 24px;
+  margin-top: 24px;
 }
 
 .followUpTurn {
@@ -440,7 +435,6 @@
 .declinedNote {
   margin-bottom: 16px;
   padding: 12px 14px;
-  border: 1px solid var(--ka-hairline);
   border-radius: 8px;
   background: var(--ka-ask-note);
   color: var(--ka-ink);
@@ -476,7 +470,6 @@
 .switchCandidate {
   margin-top: 14px;
   padding: 14px 16px;
-  border: 1px solid var(--ka-hairline);
   border-radius: 8px;
   background: var(--ka-surface);
 }
@@ -521,7 +514,7 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 0 18px;
+  padding: 0 20px;
   border: 1px solid var(--ka-hairline);
   border-radius: 999px;
   background: var(--ka-surface);
@@ -597,10 +590,6 @@
   font-size: 15px;
 }
 
-.input::placeholder {
-  color: var(--ka-muted);
-}
-
 .input:disabled {
   opacity: 0.65;
 }
@@ -612,7 +601,7 @@
   gap: 8px;
   flex: none;
   min-height: 52px;
-  padding: 0 26px;
+  padding: 0 24px;
   border: 0;
   border-radius: 999px;
   background: var(--ka-primary);
@@ -768,8 +757,8 @@
   .question {
     padding: 24px 0 40px;
   }
-  .question > .eyebrow {
-    margin-top: 28px;
+  .questionTitle {
+    margin-top: 24px;
   }
   .context {
     flex-direction: column;

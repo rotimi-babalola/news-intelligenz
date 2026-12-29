@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Locale, SourceMessages } from "../../../../../src/i18n";
 import type { projectSourceStepView } from "../../../../../src/reader/source-views";
-import { ArrowRight, ArrowUpRight } from "../../../../_components/icons";
+import { ArrowUpRight } from "../../../../_components/icons";
 import styles from "../../source.module.css";
 
 type ProjectedStep = ReturnType<typeof projectSourceStepView>;
@@ -82,7 +82,6 @@ export function StepSidebar({
         ) : null}
         <Link className={styles.actionLink} href={projected.proceedingHref}>
           {copy.viewProceeding}
-          <ArrowRight className={styles.icon} />
         </Link>
       </section>
 
@@ -93,7 +92,6 @@ export function StepSidebar({
         <h2 id="check-original-heading" className={styles.sectionSubheading}>
           {copy.checkOriginalHeading}
         </h2>
-        <p className={styles.mutedText}>{copy.checkOriginalBody}</p>
         {projected.linkedDocument?.pdfHref ? (
           <a
             className={styles.actionLink}

@@ -6,7 +6,6 @@ import {
   type SourceMessages,
 } from "../../../../../src/i18n";
 import type { ProjectedSourceDocumentView } from "../../../../../src/reader/source-document";
-import { ArrowRight } from "../../../../_components/icons";
 import { PdfAction } from "../../_components/pdf-action";
 import styles from "../../source.module.css";
 
@@ -83,11 +82,9 @@ export function DocumentUnavailable({
         <div className={styles.sectionList}>
           <Link className={styles.actionLink} href={projected.stepHref}>
             {copy.viewStep}
-            <ArrowRight className={styles.icon} />
           </Link>
           <Link className={styles.actionLink} href={projected.proceedingHref}>
             {copy.viewProceeding}
-            <ArrowRight className={styles.icon} />
           </Link>
         </div>
       </section>

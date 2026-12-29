@@ -20,7 +20,7 @@
 }
 
 .pointsList {
-  margin-top: 18px;
+  margin-top: 16px;
   border-top: 1px solid var(--ka-hairline);
 }
 
@@ -51,7 +51,6 @@
 .sourceChip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   max-width: 100%;
   min-height: 32px;
   padding: 4px 12px;
@@ -66,9 +65,9 @@
   text-decoration: none;
   touch-action: manipulation;
   transition:
-    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 150ms ease-out,
+    background-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .sourceChip {
@@ -99,15 +98,14 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px 20px;
-  padding: 14px 18px;
-  border: 1px solid var(--ka-hairline);
+  padding: 16px 20px;
   border-radius: 10px;
   background: var(--ka-ask-note);
   color: var(--ka-ink);
 }
 
 .summaryGapNote {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .gapCopy {
@@ -134,7 +132,6 @@
 .gapRetry {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   flex: none;
   min-height: 36px;
   padding: 0 14px;
@@ -148,8 +145,8 @@
   text-decoration: none;
   touch-action: manipulation;
   transition:
-    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .gapRetry:hover {
@@ -157,7 +154,7 @@
 }
 
 .sourcesStrip {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   padding: 16px 20px;
   border: 1px solid var(--ka-hairline);
   border-radius: 12px;

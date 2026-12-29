@@ -5,37 +5,34 @@ import reading from "./ask-reading.module.css";
 import styles from "./proceedings-summary.module.css";
 
 type AskSectionHeaderProps = {
-  eyebrow: string;
   title?: string;
   titleId?: string;
-  note?: string;
   meta?: string;
   badge?: string;
 };
 
 function AskSectionHeader({
-  eyebrow,
   title,
   titleId,
-  note,
   meta,
   badge,
 }: AskSectionHeaderProps) {
+  if (!title && !meta && !badge) return null;
   return (
     <header className={styles.disclosureHeader}>
       <div className={reading.sectionBarTop}>
-        <p className={shell.eyebrow}>{eyebrow}</p>
-        <div className={reading.sectionBarActions}>
-          {note ? <p className={reading.sectionNote}>{note}</p> : null}
-          {meta ? <span className={reading.sectionMeta}>{meta}</span> : null}
-          {badge ? <span className={reading.badge}>{badge}</span> : null}
-        </div>
+        {title ? (
+          <h2 id={titleId} className={reading.answerTitle}>
+            {title}
+          </h2>
+        ) : null}
+        {meta || badge ? (
+          <div className={reading.sectionBarActions}>
+            {meta ? <span className={reading.sectionMeta}>{meta}</span> : null}
+            {badge ? <span className={reading.badge}>{badge}</span> : null}
+          </div>
+        ) : null}
       </div>
-      {title ? (
-        <h2 id={titleId} className={reading.answerTitle}>
-          {title}
-        </h2>
-      ) : null}
     </header>
   );
 }
@@ -51,10 +48,8 @@ type AskSectionProps = AskSectionHeaderProps & {
 export function AskSection({
   id,
   className,
-  eyebrow,
   title,
   titleId,
-  note,
   meta,
   badge,
   children,
@@ -66,10 +61,8 @@ export function AskSection({
       className={[reading.section, className].filter(Boolean).join(" ")}
     >
       <AskSectionHeader
-        eyebrow={eyebrow}
         title={title}
         titleId={titleId}
-        note={note}
         meta={meta}
         badge={badge}
       />
@@ -95,10 +88,8 @@ type InlineDisclosureProps = AskSectionHeaderProps & {
 export function InlineDisclosure({
   id,
   className,
-  eyebrow,
   title,
   titleId,
-  note,
   meta,
   badge,
   summary,
@@ -113,10 +104,8 @@ export function InlineDisclosure({
       className={[reading.section, className].filter(Boolean).join(" ")}
     >
       <AskSectionHeader
-        eyebrow={eyebrow}
         title={title}
         titleId={titleId}
-        note={note}
         meta={meta}
         badge={badge}
       />

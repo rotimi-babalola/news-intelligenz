@@ -80,15 +80,6 @@ export default async function SourceDocumentPage({
       },
     );
 
-    const eyebrow =
-      projected.status === "available"
-        ? copy.eyebrow
-        : projected.status === "not-processed"
-          ? copy.eyebrowNotProcessed
-          : projected.status === "metadata-only"
-            ? copy.eyebrowMetadataOnly
-            : copy.eyebrowPageMissing;
-
     const title =
       projected.proceedingTitle ??
       projected.stepTitle ??
@@ -102,12 +93,19 @@ export default async function SourceDocumentPage({
 
     const meta = (
       <>
-        <span lang={projected.documentType.lang}>
-          {projected.documentType.text}
-        </span>{" "}
-        {projected.documentNumber} · {format(copy.metaPage, { page })}
-        {projected.formattedDate ? ` · ${projected.formattedDate}` : ""}
-        {projected.electoralTermText ? ` · ${projected.electoralTermText}` : ""}
+        <span>
+          <span lang={projected.documentType.lang}>
+            {projected.documentType.text}
+          </span>{" "}
+          {projected.documentNumber}
+        </span>
+        <span>{format(copy.metaPage, { page })}</span>
+        {projected.formattedDate ? (
+          <span>{projected.formattedDate}</span>
+        ) : null}
+        {projected.electoralTermText ? (
+          <span>{projected.electoralTermText}</span>
+        ) : null}
       </>
     );
 
@@ -125,7 +123,6 @@ export default async function SourceDocumentPage({
         messages={messages}
         languageHrefs={languageHrefs}
         back={back}
-        eyebrow={eyebrow}
         title={title}
         titleLang={titleLang}
         subtitle={subtitle}

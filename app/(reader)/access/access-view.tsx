@@ -75,7 +75,6 @@ export function AccessView({
         <section className={styles.hero} aria-labelledby="access-title">
           <div className={readerStyles.container}>
             <div className={styles.card}>
-              <p className={styles.eyebrow}>{messages.eyebrow}</p>
               <h1 id="access-title" className={styles.title}>
                 {messages.title}
               </h1>
@@ -130,7 +129,6 @@ export function AccessView({
                     autoComplete="off"
                     spellCheck={false}
                     value={state.code}
-                    placeholder={messages.codePlaceholder}
                     disabled={paused}
                     aria-invalid={
                       error && errorRole === "alert" ? "true" : undefined

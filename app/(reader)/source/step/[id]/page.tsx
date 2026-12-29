@@ -14,7 +14,7 @@ import {
   type SourceQueryParams,
 } from "../../../../../src/reader/source-context";
 import { projectSourceStepView } from "../../../../../src/reader/source-views";
-import { ArrowRight, ArrowUpRight } from "../../../../_components/icons";
+import { ArrowUpRight } from "../../../../_components/icons";
 import { SourceShell } from "../../_components/source-shell";
 import styles from "../../source.module.css";
 import { StepSidebar } from "./step-sidebar";
@@ -64,11 +64,15 @@ export default async function SourceStepPage({
 
     const meta = (
       <>
-        {projected.formattedDate ? `${projected.formattedDate} · ` : ""}
+        {projected.formattedDate ? (
+          <span>{projected.formattedDate}</span>
+        ) : null}
         <span lang={projected.institutionMeta.lang}>
           {projected.institutionMeta.text}
         </span>
-        {projected.electoralTermText ? ` · ${projected.electoralTermText}` : ""}
+        {projected.electoralTermText ? (
+          <span>{projected.electoralTermText}</span>
+        ) : null}
       </>
     );
 
@@ -78,7 +82,6 @@ export default async function SourceStepPage({
         messages={messages}
         languageHrefs={languageHrefs}
         back={back}
-        eyebrow={copy.eyebrow}
         title={projected.heading.text}
         titleLang={projected.heading.lang}
         subtitle={projected.subtitle}
@@ -105,7 +108,6 @@ export default async function SourceStepPage({
           <h2 id="step-passage-heading" className={styles.sectionHeading}>
             {copy.passageHeading}
           </h2>
-          <p className={styles.mutedText}>{copy.passageLead}</p>
           <div className={styles.passageBox}>
             {projected.linkedDocument ? (
               <p className={styles.passageLabel}>
@@ -165,8 +167,8 @@ export default async function SourceStepPage({
           </h2>
           {projected.linkedDocument ? (
             <>
-              <p className={styles.sectionSubheading}>
-                {projected.linkedDocument.number} ·{" "}
+              <p className={`${styles.sectionSubheading} ${styles.inlineMeta}`}>
+                <span>{projected.linkedDocument.number}</span>
                 <span lang={projected.linkedDocument.type.lang}>
                   {projected.linkedDocument.type.text}
                 </span>
@@ -179,7 +181,6 @@ export default async function SourceStepPage({
                 href={projected.linkedDocument.href}
               >
                 {copy.viewDocument}
-                <ArrowRight className={styles.icon} />
               </Link>
               {projected.linkedDocument.sections.length > 0 ? (
                 <div className={styles.section}>
@@ -197,7 +198,7 @@ export default async function SourceStepPage({
                           href={section.href}
                           lang="de"
                         >
-                          {section.label} · {section.title}
+                          {section.label} {section.title}
                         </Link>
                         <span className={styles.mutedText}>
                           (

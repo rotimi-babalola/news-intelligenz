@@ -8,8 +8,6 @@ import {
   type ReaderAnswerSummary,
   type ReaderCitedSource,
 } from "../../../src/reader/answer-summary";
-import { ArrowUpRight } from "../../_components/icons";
-import shell from "./ask.module.css";
 import styles from "./answer-summary.module.css";
 
 function CitationChips({
@@ -33,7 +31,6 @@ function CitationChips({
           <span className={styles.chipLabel} lang={citation.lang}>
             {citation.displayLabel}
           </span>
-          <ArrowUpRight className={shell.icon} />
         </a>
       ))}
     </div>
@@ -62,8 +59,7 @@ export function AnswerGapNote({
       </div>
       {gap.canRetry && retryHref ? (
         <Link className={styles.gapRetry} href={retryHref}>
-          <span>{messages.retry}</span>
-          <ArrowUpRight className={shell.icon} />
+          {messages.retry}
         </Link>
       ) : null}
     </div>
@@ -91,7 +87,6 @@ export function SourceChipList({
             <span className={styles.chipLabel} lang={source.lang}>
               {source.displayLabel}
             </span>
-            <ArrowUpRight className={shell.icon} />
           </a>
         </li>
       ))}

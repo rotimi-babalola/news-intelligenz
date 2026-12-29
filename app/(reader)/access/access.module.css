@@ -9,14 +9,6 @@
   max-width: 720px;
 }
 
-.eyebrow {
-  margin-bottom: var(--ka-space-sm);
-  color: var(--ka-muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-
 .title {
   max-width: 18ch;
   margin-bottom: var(--ka-space-md);
@@ -75,12 +67,17 @@
   align-items: center;
   min-height: 44px;
   padding: 0 var(--ka-space-lg);
+  border: 1px solid var(--ka-ink);
   border-radius: var(--ka-radius-pill);
-  background: var(--ka-primary);
-  color: var(--ka-on-dark);
+  background: transparent;
+  color: var(--ka-ink);
   font-size: 14px;
   font-weight: 500;
   text-decoration: none;
+}
+
+.secondaryLink:hover {
+  background: var(--ka-stone);
 }
 
 .signOutButton {

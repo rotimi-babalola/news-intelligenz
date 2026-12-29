@@ -88,9 +88,6 @@ export function AskLoadingSkeleton({
             </div>
             <div className={simpleStyles.ctaRow}>
               <div
-                className={`${styles.skeletonLine} ${simpleStyles.skeletonCtaHint}`}
-              />
-              <div
                 className={`${styles.skeletonLine} ${simpleStyles.skeletonCtaButton}`}
               />
             </div>
@@ -118,7 +115,7 @@ export function AskLoadingSkeleton({
       <section className={styles.section} aria-hidden="true">
         <div className={summaryStyles.disclosureHeader}>
           <div className={styles.sectionBarTop}>
-            <p className={shell.eyebrow}>{messages.record.section}</p>
+            <h2 className={styles.answerTitle}>{messages.record.section}</h2>
           </div>
         </div>
         <div className={summaryStyles.disclosureSummary}>
@@ -157,9 +154,6 @@ export function AskLoadingSkeleton({
         aria-hidden="true"
       >
         <div className={summaryStyles.disclosureHeader}>
-          <div className={styles.sectionBarTop}>
-            <p className={shell.eyebrow}>{messages.answer.section}</p>
-          </div>
           <div
             className={`${styles.skeletonLine} ${styles.skeletonAnswerHeading}`}
           />

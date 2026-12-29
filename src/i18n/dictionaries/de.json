@@ -6,14 +6,13 @@
     "themeLight": "Hell",
     "themeDark": "Dunkel",
     "title": "Verstehen, was der Bundestag entscheidet.",
-    "lede": "Fragen Sie auf Deutsch oder Englisch, und jede Antwort nennt die amtliche Quelle.",
+    "lede": "Fragen Sie auf Deutsch oder Englisch. Jede Antwort nennt die amtliche Quelle.",
     "label": "Ihre Frage",
-    "placeholder": "Frage eingeben",
     "submit": "Fragen",
     "verifyingButton": "Prüfung läuft",
     "searchingButton": "Suche läuft",
     "openingButton": "Wird geöffnet",
-    "examplesLabel": "Oder beginnen Sie mit einer dieser Fragen",
+    "examplesLabel": "Beispielfragen",
     "examples": [
       "Welche Vorhaben sollen die Baukosten für Wohnungen senken?",
       "Wie sollen die Stromnetzentgelte ab 2029 neu geordnet werden?",
@@ -36,7 +35,7 @@
       "verification_failed": "Ihr Browser konnte nicht bestätigt werden. Bitte versuchen Sie es erneut.",
       "verification_expired": "Ihre Browser-Prüfung ist abgelaufen. Bitte versuchen Sie es erneut.",
       "verification_unavailable": "Die Browser-Prüfung ist vorübergehend nicht verfügbar. Verlinkte /source-Seiten bleiben verfügbar.",
-      "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
+      "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar. Bitte versuchen Sie es später erneut.",
       "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
       "search_failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut."
@@ -49,9 +48,8 @@
     "themeSystem": "System",
     "themeLight": "Hell",
     "themeDark": "Dunkel",
-    "questionLabel": "Ihre Frage",
     "back": "Andere Frage stellen",
-    "example": "DESIGNBEISPIEL · Beispielhafte Datensätze und Quellen, keine geprüften parlamentarischen Belege.",
+    "example": "Designbeispiel: beispielhafte Datensätze und Quellen, keine geprüften parlamentarischen Belege.",
     "missing": "Es wurde keine Frage eingegeben.",
     "answerLanguage": "Deutsche Antwort",
     "answering": {
@@ -82,9 +80,8 @@
       "detailed": "Ausführlich"
     },
     "record": {
-      "section": "01 / DER VORGANG",
-      "sectionMany": "01 / DIE VORGÄNGE",
-      "sectionNote": "Der dokumentierte Stand, vor der Antwort.",
+      "section": "Der Vorgang",
+      "sectionMany": "Die Vorgänge",
       "typeLabel": "Typ",
       "stageLabel": "Beratungsstand",
       "lastActivityLabel": "Letzte gespeicherte Aktivität",
@@ -127,13 +124,11 @@
       }
     },
     "answer": {
-      "section": "02 / IHRE BELEGTE ANTWORT",
       "heading": "Was die Dokumente sagen",
       "sourceLabel": "Quelle",
-      "boundary": "Grundlage ist der gespeicherte DIP-Datensatz. Öffnen Sie die Quelle neben einer Aussage, um den Kontext zu prüfen.",
       "unknownHeading": "Was offen bleibt",
       "unknownCaveat": "Ein Vorschlag ist keine umgesetzte Maßnahme. Diese Antwort deckt nur die verfügbaren Datensätze ab.",
-      "missingHeading": "Gefragte Angaben, die die Datensätze nicht nennen",
+      "missingHeading": "In den Datensätzen nicht genannt",
       "unresolvedHeading": "Was die Datensätze offenlassen",
       "badges": {
         "partial": "Teilweise Antwort",
@@ -229,8 +224,7 @@
         "one": "Basierend auf 1 Parlamentsdatensatz",
         "other": "Basierend auf {count} Parlamentsdatensätzen"
       },
-      "digDeeper": "Mehr Details ansehen",
-      "digDeeperHint": "Passende Vorgänge und Belege zu jeder Aussage ansehen",
+      "digDeeper": "Vorgänge und Belege ansehen",
       "fallbackLead": {
         "one": "Wichtigste geprüfte Angaben aus dem passenden Parlamentsdatensatz:",
         "other": "Wichtigste geprüfte Angaben aus den {count} passenden Parlamentsdatensätzen:"
@@ -247,7 +241,6 @@
       "statusManyUnknown": "Stand über {count} parlamentarische Vorgänge: noch kein Beratungsstand dokumentiert."
     },
     "pending": {
-      "section": "02 / IHRE BELEGTE ANTWORT",
       "heading": "Die belegte Antwort wird vorbereitet",
       "body": "Die gespeicherten Belege werden geprüft. Sie können den Vorgang bereits einsehen.",
       "retryingHeading": "Erneuter Versuch…",
@@ -258,7 +251,6 @@
       "context": "Passende Vorgänge werden ermittelt…"
     },
     "failed": {
-      "section": "02 / IHRE BELEGTE ANTWORT",
       "heading": "Die Antwort konnte nicht erstellt werden",
       "body": "Vorgang und Verlauf sind weiterhin verfügbar. Versuchen Sie es erneut, um die belegte Antwort zu erstellen."
     },
@@ -266,15 +258,12 @@
     "followUp": {
       "heading": "Andere Frage stellen",
       "pinnedHeading": "Nachfrage stellen",
-      "pinnedEyebrow": "03 / NACHFRAGEN",
       "pinnedScope": {
         "one": "Auf diesen Vorgang festgelegt. Nachfragen bleiben nur in diesem Tab und werden beim Neuladen nicht gespeichert.",
         "other": "Auf diese {count} Vorgänge festgelegt. Nachfragen bleiben nur in diesem Tab und werden beim Neuladen nicht gespeichert."
       },
       "label": "Ihre Frage",
       "pinnedLabel": "Ihre Nachfrage",
-      "placeholder": "Frage eingeben",
-      "pinnedPlaceholder": "Nachfrage zu diesem Vorgang stellen",
       "submit": "Fragen",
       "help": "Fragen Sie auf Deutsch oder Englisch. Jede belegte Aussage nennt ihre Quelle.",
       "asking": "Suche läuft…",
@@ -284,7 +273,7 @@
       "reloadCleared": "Vorherige Nachfragen wurden beim Neuladen entfernt, weil dieser Verlauf nicht gespeichert wird. Ihre erste Frage und Antwort stehen weiterhin oben.",
       "dismiss": "Schließen",
       "switchPrompt": {
-        "heading": "Das scheint ein anderer Vorgang zu sein — wechseln?",
+        "heading": "Zu einem anderen Vorgang wechseln?",
         "body": "Ihre Nachfrage passt deutlich besser zu einem anderen parlamentarischen Vorgang als zu dem hier festgelegten. Es wurde noch nicht gewechselt.",
         "typeFallback": "Parlamentarischer Vorgang",
         "accept": "Zu diesem Vorgang wechseln",
@@ -304,7 +293,7 @@
         "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
         "forbidden": "Nachfragen sind nur auf dieser Seite verfügbar.",
         "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
-        "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
+        "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar. Bitte versuchen Sie es später erneut.",
         "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
         "proceeding_missing": "Der festgelegte Vorgang fehlt; es kann keine Antwort angeboten werden.",
         "proceeding_not_found": "Der festgelegte Vorgang wurde nicht gefunden. Stellen Sie eine neue Frage.",
@@ -319,14 +308,14 @@
     "backToTop": "Nach oben",
     "skipToAnswer": "Zur belegten Antwort springen",
     "searchFailed": "Die Fragensuche ist gerade nicht verfügbar. Versuchen Sie es erneut.",
-    "rateLimited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
+    "rateLimited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar. Bitte versuchen Sie es später erneut.",
     "servicePaused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
     "questionTooLong": "Die Frage ist zu lang. Verwenden Sie höchstens {max} Zeichen."
   },
   "disclaimer": {
     "title": "KI-Assistent für parlamentarische Vorgänge",
-    "body": "Bitte beachten Sie, dass die generierten Antworten zwar aus offiziellen Dokumenten erstellt wurden, aber keine verbindliche Antwort darstellen. Aktuelle KI-Sprachmodelle können zuweilen Informationen inkorrekt aufbereiten. Wir empfehlen, die verlinkten Quellenangaben zu überprüfen.",
-    "summary": "KI-generiert aus amtlichen Dokumenten. Keine verbindliche Antwort — prüfen Sie die verlinkten Quellen.",
+    "body": "Die Antworten stammen aus offiziellen Dokumenten, sind aber nicht verbindlich. KI-Sprachmodelle können Fehler machen. Prüfen Sie die verlinkten Quellen.",
+    "summary": "KI-generiert aus amtlichen Dokumenten. Keine verbindliche Antwort. Prüfen Sie die verlinkten Quellen.",
     "dismiss": "Verstanden",
     "close": "Schließen"
   },
@@ -343,18 +332,16 @@
     "pageSectionsLabel": "Auf dieser Seite",
     "sidebarLabel": "Kontext zur Quelle",
     "sourceLanguageNote": "Die Quelle bleibt auf Deutsch. Die Spracheinstellung ändert nur die Oberfläche.",
-    "externalLinkHost": "Externer Link · {host}",
+    "externalLinkHost": "Öffnet auf {host}",
     "noPdfLink": "Für diesen Datensatz ist kein Link zum Original-PDF gespeichert.",
-    "footerPublic": "Öffentliche Quelle · Ohne Anmeldung",
+    "footerPublic": "Öffentliche Quelle, ohne Anmeldung.",
     "footerDisclaimer": "Klarantwort erklärt parlamentarische Vorgänge anhand offizieller DIP-Daten. DIP bildet nicht das gesamte Regierungshandeln ab.",
     "step": {
-      "eyebrow": "QUELLE / VERFAHRENSSCHRITT",
       "anchorPassage": "Zitierte Textstelle",
       "anchorDocument": "Zugehöriges Dokument",
       "parentMissing": "Der zugehörige Vorgang ist nicht gespeichert. Nur dieser Verfahrensschritt und seine Dokumentreferenz sind verfügbar.",
       "passageHeading": "Die zitierte Textstelle",
-      "passageLead": "Originaltext aus dem gespeicherten Verfahrensschritt.",
-      "passageDocumentLabel": "DOKUMENT {number}",
+      "passageDocumentLabel": "Dokument {number}",
       "passageMissing": "Für diesen Verfahrensschritt ist in DIP kein Schritttext gespeichert.",
       "openPdf": "Original-PDF öffnen",
       "aboutHeading": "Einordnung dieses Schritts",
@@ -371,11 +358,9 @@
       "documentLabel": "Dokument",
       "relatedProceedingHeading": "Zugehöriger Vorgang",
       "viewProceeding": "Vorgang und Verlauf ansehen",
-      "checkOriginalHeading": "Selbst nachlesen",
-      "checkOriginalBody": "Öffentliche Parlamentsunterlagen aus DIP."
+      "checkOriginalHeading": "Selbst nachlesen"
     },
     "proceeding": {
-      "eyebrow": "QUELLE / VORGANG",
       "missingTitle": "Vorgangsdatensatz fehlt",
       "anchorTimeline": "Verlauf",
       "anchorDocuments": "Dokumente",
@@ -385,7 +370,7 @@
       "evidenceAsOf": "Hier gezeigte Nachweise: Stand {date}. Dieser Verlauf ist keine Aussage über das heute geltende Recht.",
       "evidenceUndated": "Dieser Verlauf umfasst nur die hier gespeicherten Schritte und ist keine Aussage über das heute geltende Recht.",
       "stepsHeading": "Dokumentierte Schritte",
-      "stepsOrderNote": "Chronologisch · ältester zuerst",
+      "stepsOrderNote": "Ältester zuerst",
       "stepsEmpty": "Keine Verfahrensschritte gespeichert.",
       "viewStep": "Schritt ansehen",
       "documentsHeading": "Dokumente",
@@ -402,22 +387,16 @@
       "institutionsLabel": "Institutionen",
       "stepsCountLabel": "Dokumentierte Schritte",
       "originalsHeading": "Die Originalunterlagen",
-      "originalsBody": "Amtliche Parlamentsunterlagen aus dem Dokumentations- und Informationssystem DIP des Bundestages.",
       "openLatestPdf": "Aktuellstes Original-PDF öffnen",
       "scopeHeading": "Zu Parlamentsdaten",
       "scopeBody": "DIP erfasst parlamentarische Vorgänge und verknüpfte Dokumente in Bundestag und Bundesrat. Es bildet nicht sämtliche Regierungsentscheidungen oder Verwaltungspraxis ab."
     },
     "document": {
-      "eyebrow": "QUELLE / DOKUMENT",
-      "eyebrowNotProcessed": "QUELLE / DOKUMENT · NICHT VERARBEITET",
-      "eyebrowMetadataOnly": "QUELLE / DOKUMENT · NUR METADATEN",
-      "eyebrowPageMissing": "QUELLE / DOKUMENT · SEITE NICHT GESPEICHERT",
       "headingFallback": "Dokument {number}",
       "metaPage": "Seite {page}",
       "anchorExcerpt": "Zum zitierten Text springen",
       "anchorStep": "Zugehöriger Verfahrensschritt",
       "excerptHeading": "Zitierte Seite",
-      "excerptMetaOf": "Seite {page} von {count} · Deutsches Original",
       "sectionPages": "Seiten {start}–{end}",
       "excerptMore": "Weiterlesen",
       "excerptNotice": "Dies ist der gespeicherte extrahierte Seitentext aus dem amtlichen Dokument, nicht das vollständige PDF.",
@@ -427,7 +406,6 @@
       "nextPage": "Nächste Seite",
       "pageOf": "Seite {page} von {count}",
       "relatedStepHeading": "Kontext im Vorgang",
-      "relatedStepBody": "Dieses Dokument ist mit dem folgenden parlamentarischen Verfahrensschritt verknüpft.",
       "viewStep": "Verfahrensschritt ansehen",
       "unavailableNotProcessedHeading": "Der Text dieses Dokuments wurde noch nicht verarbeitet",
       "unavailableStaleHeading": "Die aktualisierte Fassung dieses Dokuments wurde noch nicht verarbeitet",
@@ -446,7 +424,7 @@
         "one": "Für dieses Dokument ist nur {count} Seite gespeichert. Für Seite {page} kann kein gespeicherter Seitentext angezeigt werden.",
         "other": "Für dieses Dokument sind nur {count} Seiten gespeichert. Für Seite {page} kann kein gespeicherter Seitentext angezeigt werden."
       },
-      "meaningHeading": "Was das für die Quelle bedeutet",
+      "meaningHeading": "Was das bedeutet",
       "meaningBody": "Fehlender gespeicherter Text bedeutet weder, dass die Antwort falsch ist, noch belegt er die Aussage. Öffnen Sie das Original-PDF, um den Wortlaut direkt zu prüfen.",
       "meaningBodyNoPdf": "Fehlender gespeicherter Text bedeutet weder, dass die Antwort falsch ist, noch belegt er die Aussage. Prüfen Sie den gespeicherten Datensatz über den verknüpften Verfahrensschritt und den Vorgangsverlauf unten.",
       "otherWaysHeading": "Weitere Prüfmöglichkeiten",
@@ -476,11 +454,9 @@
     "themeSystem": "System",
     "themeLight": "Hell",
     "themeDark": "Dunkel",
-    "eyebrow": "PRIVATE VORSCHAU",
     "title": "Geben Sie Ihren Einladungscode ein, um Klarantwort zu nutzen.",
-    "lede": "Klarantwort wird privat mit eingeladenen Leserinnen und Lesern für Rückmeldungen geteilt. Geben Sie den erhaltenen Code ein, um fortzufahren.",
+    "lede": "Klarantwort wird privat mit eingeladenen Leserinnen und Lesern für Rückmeldungen geteilt.",
     "codeLabel": "Einladungscode",
-    "codePlaceholder": "Einladungscode einfügen",
     "submit": "Weiter",
     "submitting": "Einladung wird geprüft…",
     "signedInNotice": "Auf diesem Gerät ist derzeit eine aktive Einladungssitzung gespeichert.",
@@ -506,15 +482,14 @@
       "burst": "Sie senden gerade zu schnell Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "concurrency": "Eine andere Antwort wird noch geladen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "personal_daily": "Sie haben alle Ihre Fragen für heute aufgebraucht. Ihr Tageskontingent wird morgen (UTC) zurückgesetzt, und verlinkte /source-Seiten bleiben verfügbar.",
-      "capacity": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut."
+      "capacity": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar. Bitte versuchen Sie es später erneut."
     }
   },
   "verification": {
-    "eyebrow": "SICHERHEITSPRÜFUNG",
     "heading": "Kurze Prüfung vor dem Laden Ihrer Antwort",
     "body": "Eine kurze Browser-Prüfung hält Klarantwort ohne Benutzerkonten offen. Danach wird Ihre Frage automatisch geladen.",
     "checking": "Browser wird geprüft…",
-    "verifying": "Prüfung läuft — Ihre Antwort wird geöffnet…",
+    "verifying": "Prüfung läuft, Ihre Antwort wird geöffnet…",
     "retry": "Erneut versuchen",
     "noJs": "Für die Browser-Prüfung zum Laden dieser Antwort wird JavaScript benötigt. Verlinkte Parlamentsquellen unter /source bleiben auch ohne JavaScript lesbar.",
     "errors": {

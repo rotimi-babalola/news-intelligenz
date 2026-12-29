@@ -11,7 +11,6 @@ import {
   type SourceQueryParams,
 } from "../../../../../src/reader/source-context";
 import { projectSourceProceedingView } from "../../../../../src/reader/source-views";
-import { ArrowRight } from "../../../../_components/icons";
 import { SourceShell } from "../../_components/source-shell";
 import styles from "../../source.module.css";
 import { ProceedingSidebar } from "./proceeding-sidebar";
@@ -72,12 +71,7 @@ export default async function SourceProceedingPage({
       metaParts.push(<span key="term">{projected.electoralTermText}</span>);
     }
 
-    const meta =
-      metaParts.length > 0
-        ? metaParts.flatMap((part, index) =>
-            index === 0 ? [part] : [" · ", part],
-          )
-        : undefined;
+    const meta = metaParts.length > 0 ? metaParts : undefined;
 
     return (
       <SourceShell
@@ -85,7 +79,6 @@ export default async function SourceProceedingPage({
         messages={messages}
         languageHrefs={languageHrefs}
         back={back}
-        eyebrow={copy.eyebrow}
         title={projected.title ?? copy.missingTitle}
         titleLang={projected.title ? "de" : undefined}
         meta={meta}
@@ -146,8 +139,8 @@ export default async function SourceProceedingPage({
                     {step.number}
                   </span>
                   <div className={styles.stepBody}>
-                    <p className={styles.mutedText}>
-                      {step.date ? `${step.date} · ` : ""}
+                    <p className={`${styles.mutedText} ${styles.inlineMeta}`}>
+                      {step.date ? <span>{step.date}</span> : null}
                       <span lang={step.institution.lang}>
                         {step.institution.text}
                       </span>
@@ -166,7 +159,6 @@ export default async function SourceProceedingPage({
                     <div className={styles.sectionListItem}>
                       <Link className={styles.actionLink} href={step.href}>
                         {copy.viewStep}
-                        <ArrowRight className={styles.icon} />
                       </Link>
                       {step.document ? (
                         <Link
@@ -177,7 +169,6 @@ export default async function SourceProceedingPage({
                             {step.document.type.text}
                           </span>{" "}
                           {step.document.number}
-                          <ArrowRight className={styles.icon} />
                         </Link>
                       ) : null}
                     </div>
@@ -216,12 +207,14 @@ export default async function SourceProceedingPage({
             <ul className={styles.documentList}>
               {projected.documents.map((doc) => (
                 <li key={doc.referenceId} className={styles.documentItem}>
-                  <h3 className={styles.sectionSubheading}>
-                    {doc.number} ·{" "}
+                  <h3
+                    className={`${styles.sectionSubheading} ${styles.inlineMeta}`}
+                  >
+                    <span>{doc.number}</span>
                     <span lang={doc.type.lang}>{doc.type.text}</span>
                   </h3>
-                  <p className={styles.mutedText}>
-                    {doc.date ? `${doc.date} · ` : ""}
+                  <p className={`${styles.mutedText} ${styles.inlineMeta}`}>
+                    {doc.date ? <span>{doc.date}</span> : null}
                     <span lang={doc.institution.lang}>
                       {doc.institution.text}
                     </span>
@@ -231,7 +224,6 @@ export default async function SourceProceedingPage({
                   </p>
                   <Link className={styles.actionLink} href={doc.href}>
                     {copy.viewDocument}
-                    <ArrowRight className={styles.icon} />
                   </Link>
                 </li>
               ))}

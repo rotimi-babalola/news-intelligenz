@@ -6,7 +6,6 @@ import {
   type SourceMessages,
 } from "../../../../../src/i18n";
 import type { ProjectedSourceDocumentView } from "../../../../../src/reader/source-document";
-import { ArrowRight } from "../../../../_components/icons";
 import styles from "../../source.module.css";
 
 export function DocumentSidebar({
@@ -97,7 +96,6 @@ export function DocumentSidebar({
         ) : null}
         <Link className={styles.actionLink} href={projected.proceedingHref}>
           {copy.viewProceeding}
-          <ArrowRight className={styles.icon} />
         </Link>
       </section>
 

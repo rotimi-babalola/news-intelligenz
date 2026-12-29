@@ -1,7 +1,6 @@
 "use client";
 
 import styles from "./ask.module.css";
-import { ArrowUp } from "../../_components/icons";
 
 type BackToTopProps = {
   label: string;
@@ -22,7 +21,6 @@ export function BackToTop({ label }: BackToTopProps) {
   return (
     <button type="button" className={styles.backToTop} onClick={backToTop}>
       {label}
-      <ArrowUp className={styles.icon} />
     </button>
   );
 }

@@ -36,13 +36,13 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 24px;
   max-width: 68ch;
 }
 
 .pointItem {
   position: relative;
-  padding-left: 18px;
+  padding-left: 16px;
   color: var(--ka-ink);
   font-size: 16px;
   line-height: 1.6;
@@ -69,18 +69,15 @@
 }
 
 .statusBox {
-  padding: 14px 18px;
-  border: 1px solid var(--ka-hairline);
+  padding: 16px 20px;
   border-radius: 10px;
   background: var(--ka-ask-note);
 }
 
 .statusLabel {
   color: var(--ka-muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .statusText {
@@ -94,7 +91,7 @@
 }
 
 .footer {
-  margin-top: 28px;
+  margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid var(--ka-hairline);
 }
@@ -124,7 +121,7 @@
 .ctaRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px 20px;
   flex-wrap: wrap;
   margin-top: 24px;
@@ -132,18 +129,12 @@
   border-top: 1px solid var(--ka-hairline);
 }
 
-.ctaHint {
-  color: var(--ka-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .digDeeper {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  padding: 0 18px;
+  padding: 0 20px;
   border: 1px solid var(--ka-hairline);
   border-radius: 999px;
   background: var(--ka-surface);
@@ -154,8 +145,8 @@
   white-space: nowrap;
   touch-action: manipulation;
   transition:
-    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 150ms ease-out,
+    color 150ms ease-out;
 }
 
 .digDeeper:hover {
@@ -192,7 +183,7 @@
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  padding: 0 18px;
+  padding: 0 20px;
   border-radius: 999px;
   background: var(--ka-primary);
   color: var(--ka-on-dark);
@@ -241,8 +232,7 @@
 
 .skeletonStatusBox {
   margin-top: 24px;
-  padding: 14px 18px;
-  border: 1px solid var(--ka-hairline);
+  padding: 16px 20px;
   border-radius: 10px;
   background: var(--ka-ask-note);
   display: grid;
@@ -282,11 +272,6 @@
   width: 132px;
   height: 40px;
   border-radius: 999px;
-}
-
-.skeletonCtaHint {
-  width: min(280px, 75%);
-  height: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
