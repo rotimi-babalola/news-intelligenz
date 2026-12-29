@@ -12,7 +12,6 @@ import {
   type PreDbAccessResult,
   type ReaderAccessMode,
   type ReaderQuotaConsume,
-  type ReaderRateLimitReason,
 } from "./access-policy";
 import { extractClientKey } from "./client-identity";
 import {
@@ -22,48 +21,32 @@ import {
   verifyReaderInviteCode,
 } from "./invites";
 import {
-  createPublicClientLimiter,
+  authorizePublicAccess,
+  getDefaultPublicLimiter,
+  isGlobalDailyCapReached,
+  resolvePrisma,
+  tryConsumeGlobalDailySlot,
+  type PrismaProvider,
+} from "./public-access";
+import {
   readPublicClientLimits,
   type PublicClientLimiter,
-  type PublicLimitAdmission,
 } from "./public-limiter";
+import type { PublicSpendGuard, ReaderRateLimitDecision } from "./spend-guard";
 
 const DEFAULT_GLOBAL_DAILY_LIMIT = 150;
 const DEFAULT_BURST_LIMIT_PER_MINUTE = 10;
 const BURST_WINDOW_MS = 60_000;
 
-// Store the default limiter on globalThis so separate Next.js route-handler and
-// RSC bundles share one process-wide burst, personal-daily, and concurrency state
-// (mirroring sharedDatabase in src/db.ts).
-const globalForPublicLimiter = globalThis as typeof globalThis & {
-  __klarantwortPublicLimiter?: PublicClientLimiter;
-};
-
-function getDefaultPublicLimiter(): PublicClientLimiter {
-  if (!globalForPublicLimiter.__klarantwortPublicLimiter) {
-    globalForPublicLimiter.__klarantwortPublicLimiter =
-      createPublicClientLimiter();
-  }
-  return globalForPublicLimiter.__klarantwortPublicLimiter;
-}
-
-type ReaderRateLimitScope =
-  | "invite_burst"
-  | "invite_daily"
-  | "global_daily"
-  | "public_burst"
-  | "public_daily"
-  | "public_concurrency";
-
 export type ReaderAccessDecision =
-  | { status: "allowed"; inviteId: string | null; release?: () => void }
-  | { status: "unauthorized" }
   | {
-      status: "rate_limited";
-      scope: ReaderRateLimitScope;
-      reason: ReaderRateLimitReason;
-      retryAfterSeconds?: number;
+      status: "allowed";
+      inviteId: string | null;
+      release?: () => void;
+      spendGuard?: PublicSpendGuard;
     }
+  | { status: "unauthorized" }
+  | ReaderRateLimitDecision
   | { status: "service_paused" };
 
 export type PersonalDailyQuota = {
@@ -80,12 +63,6 @@ type LockedInviteRow = {
   usage_day: string;
   questions_today: number;
 };
-
-type PrismaProvider = PrismaClient | (() => PrismaClient);
-
-function resolvePrisma(provider: PrismaProvider): PrismaClient {
-  return typeof provider === "function" ? provider() : provider;
-}
 
 function globalDailyLimit(
   env: Record<string, string | undefined> = process.env,
@@ -105,148 +82,19 @@ function burstLimitPerMinute(
   );
 }
 
-type RawQueryRunner = Pick<PrismaClient, "$queryRawUnsafe">;
-
-async function isGlobalDailyCapReached(
-  db: RawQueryRunner,
-  usageTable: string,
-  today: string,
-  globalCap: number,
-): Promise<boolean> {
-  const usageRows = await db.$queryRawUnsafe<{ questions_count: number }[]>(
-    `SELECT questions_count FROM ${usageTable} WHERE day = $1`,
-    today,
-  );
-  return (usageRows[0]?.questions_count ?? 0) >= globalCap;
-}
-
-async function tryConsumeGlobalDailySlot(
-  db: RawQueryRunner,
-  usageTable: string,
-  today: string,
-  now: Date,
-  globalCap: number,
-): Promise<boolean> {
-  const admitted = await db.$queryRawUnsafe<{ questions_count: number }[]>(
-    `INSERT INTO ${usageTable} (day, questions_count, updated_at)
-     VALUES ($1, 1, $2)
-     ON CONFLICT (day) DO UPDATE
-       SET questions_count = ${usageTable}.questions_count + 1,
-           updated_at = EXCLUDED.updated_at
-       WHERE ${usageTable}.questions_count < $3
-     RETURNING questions_count`,
-    today,
-    now,
-    globalCap,
-  );
-  return admitted.length > 0;
-}
-
-type AllowedPublicAdmission = Extract<PublicLimitAdmission, { allowed: true }>;
-
-function toPublicRefusal(
-  admission: Exclude<PublicLimitAdmission, { allowed: true }>,
-): ReaderAccessDecision {
-  return {
-    status: "rate_limited",
-    scope: admission.scope,
-    reason: admission.reason,
-    ...(admission.retryAfterSeconds !== undefined
-      ? { retryAfterSeconds: admission.retryAfterSeconds }
-      : {}),
-  };
-}
-
-function admitPublicPreDb(
-  headers: HeaderReader,
-  {
-    consume,
-    now,
-    env,
-    publicLimiter,
-  }: {
-    consume: "burst" | "question" | "question_upgrade";
-    now: Date;
-    env: Record<string, string | undefined>;
-    publicLimiter: PublicClientLimiter;
-  },
-): PublicLimitAdmission {
-  return publicLimiter.tryAdmit(extractClientKey(headers, env), {
-    nowMs: now.getTime(),
-    today: utcDayString(now),
-    consume,
-    limits: readPublicClientLimits(env),
-  });
-}
-
-function rollbackPublicAdmission(admission: AllowedPublicAdmission): void {
-  admission.refundDaily();
-  admission.release();
-}
-
-async function authorizePublicGlobalQuota(
-  prisma: PrismaClient,
-  admission: AllowedPublicAdmission,
-  {
-    consume,
-    now,
-    env,
-  }: {
-    consume: "burst" | "question" | "question_upgrade";
-    now: Date;
-    env: Record<string, string | undefined>;
-  },
-): Promise<ReaderAccessDecision> {
-  const usageTable = qualifiedTable("reader_usage_days");
-  const today = utcDayString(now);
-  const globalCap = globalDailyLimit(env);
-
-  if (consume === "burst") {
-    const capped = await isGlobalDailyCapReached(
-      prisma,
-      usageTable,
-      today,
-      globalCap,
-    );
-    if (capped) {
-      rollbackPublicAdmission(admission);
-      return {
-        status: "rate_limited",
-        scope: "global_daily",
-        reason: "capacity",
-      };
-    }
-    return { status: "allowed", inviteId: null, release: admission.release };
-  }
-  const admitted = await tryConsumeGlobalDailySlot(
-    prisma,
-    usageTable,
-    today,
-    now,
-    globalCap,
-  );
-  if (!admitted) {
-    rollbackPublicAdmission(admission);
-    return {
-      status: "rate_limited",
-      scope: "global_daily",
-      reason: "capacity",
-    };
-  }
-  return { status: "allowed", inviteId: null, release: admission.release };
-}
-
 async function authorizeWithPreDb(
   prismaOrFactory: PrismaProvider,
   headers: HeaderReader,
   pre: PreDbAccessResult,
   {
     consume,
+    lazySpend = false,
     now,
     env,
     publicLimiter,
   }: {
     consume: ReaderQuotaConsume;
+    lazySpend?: boolean;
     now: Date;
     env: Record<string, string | undefined>;
     publicLimiter: PublicClientLimiter;
@@ -260,35 +108,25 @@ async function authorizeWithPreDb(
     return pre;
   }
 
+  const globalCap = globalDailyLimit(env);
   if (pre.status === "check_global_quota") {
     const spendingConsume =
       consume === "question" || consume === "question_upgrade"
         ? consume
         : "burst";
-    const admission = admitPublicPreDb(headers, {
+    return authorizePublicAccess(prismaOrFactory, headers, {
       consume: spendingConsume,
+      lazySpend,
       now,
       env,
       publicLimiter,
+      globalCap,
     });
-    if (!admission.allowed) return toPublicRefusal(admission);
-    try {
-      const db = resolvePrisma(prismaOrFactory);
-      return await authorizePublicGlobalQuota(db, admission, {
-        consume: spendingConsume,
-        now,
-        env,
-      });
-    } catch (cause) {
-      rollbackPublicAdmission(admission);
-      throw cause;
-    }
   }
 
   const prisma = resolvePrisma(prismaOrFactory);
   const usageTable = qualifiedTable("reader_usage_days");
   const today = utcDayString(now);
-  const globalCap = globalDailyLimit(env);
   const countBurst = consume !== "question_upgrade";
 
   const invitesTable = qualifiedTable("reader_invites");
@@ -439,12 +277,14 @@ export async function authorizeReaderSession(
   headers: HeaderReader,
   {
     consume = "none",
+    lazySpend = false,
     mode = readAccessMode(),
     now = new Date(),
     env = process.env,
     publicLimiter = getDefaultPublicLimiter(),
   }: {
     consume?: ReaderQuotaConsume;
+    lazySpend?: boolean;
     mode?: ReaderAccessMode;
     now?: Date;
     env?: Record<string, string | undefined>;
@@ -454,6 +294,7 @@ export async function authorizeReaderSession(
   const pre = evaluatePreDbAccess(headers, mode, consume);
   return authorizeWithPreDb(prismaOrFactory, headers, pre, {
     consume,
+    lazySpend,
     now,
     env,
     publicLimiter,
@@ -490,9 +331,11 @@ export async function checkReaderPageAccess(
   headers: HeaderReader,
   options: {
     consume?: ReaderQuotaConsume;
+    lazySpend?: boolean;
     detectActiveSession?: boolean;
     retainClient?: boolean;
     prisma?: PrismaClient;
+    prismaProvider?: PrismaProvider;
   } = {},
 ): Promise<ReaderPageAccessResult> {
   const mode = readAccessMode();
@@ -514,14 +357,23 @@ export async function checkReaderPageAccess(
 
   let ownedClient: ReturnType<typeof database> | undefined;
   const getPrisma = () => options.prisma ?? (ownedClient ??= database());
+  const lazyProvider = options.prismaProvider ?? getPrisma;
   let handedOff = false;
   try {
-    const decision = await authorizeWithPreDb(getPrisma, headers, pre, {
-      consume,
-      now: new Date(),
-      env: process.env,
-      publicLimiter: getDefaultPublicLimiter(),
-    });
+    const decision = await authorizeWithPreDb(
+      options.lazySpend && pre.status === "check_global_quota"
+        ? lazyProvider
+        : getPrisma,
+      headers,
+      pre,
+      {
+        consume,
+        lazySpend: options.lazySpend,
+        now: new Date(),
+        env: process.env,
+        publicLimiter: getDefaultPublicLimiter(),
+      },
+    );
     if (decision.status === "allowed" && options.retainClient && ownedClient) {
       handedOff = true;
       return { ...decision, prisma: ownedClient };

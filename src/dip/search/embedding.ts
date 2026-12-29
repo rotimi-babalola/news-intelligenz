@@ -264,9 +264,11 @@ export function createEmbeddingProvider({
     async embedText(
       text: string,
       kind: "query" | "document" = "document",
+      options: { beforeSpend?: () => Promise<void> } = {},
     ): Promise<number[]> {
       const config = loadConfig();
       if (kind !== "query") {
+        await options.beforeSpend?.();
         const [embedding] = await requestEmbeddings([text], kind, config);
         return embedding!;
       }
@@ -276,14 +278,23 @@ export function createEmbeddingProvider({
         cachedQueries++;
         return cached;
       }
-      return coalesce(cacheKey, async () => {
-        const [embedding] = await requestEmbeddings([text], kind, config);
-        if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
-          const oldest = queryEmbeddings.keys().next().value;
-          if (oldest !== undefined) queryEmbeddings.delete(oldest);
-        }
-        queryEmbeddings.set(cacheKey, embedding!);
-        return embedding!;
+      return coalesce.guarded(cacheKey, {
+        check: async () => {
+          const hit = queryEmbeddings.get(cacheKey);
+          if (!hit) return { hit: false };
+          cachedQueries++;
+          return { hit: true, value: hit };
+        },
+        beforeSpend: options.beforeSpend,
+        run: async () => {
+          const [embedding] = await requestEmbeddings([text], kind, config);
+          if (queryEmbeddings.size >= QUERY_EMBEDDING_CACHE_LIMIT) {
+            const oldest = queryEmbeddings.keys().next().value;
+            if (oldest !== undefined) queryEmbeddings.delete(oldest);
+          }
+          queryEmbeddings.set(cacheKey, embedding!);
+          return embedding!;
+        },
       });
     },
   };
@@ -298,8 +309,9 @@ export function embeddingCost() {
 export function embedText(
   text: string,
   kind: "query" | "document" = "document",
+  options?: { beforeSpend?: () => Promise<void> },
 ): Promise<number[]> {
-  return defaultProvider.embedText(text, kind);
+  return defaultProvider.embedText(text, kind, options);
 }
 
 export function embedTexts(

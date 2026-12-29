@@ -335,7 +335,7 @@ test("public API routes emit opaque capacity 429s without running selection/gene
       "POST /api/select",
     );
 
-    let selectCalled = false;
+    let providerCalled = false;
     let answerCalled = false;
     await assertOpaqueCapacity429(
       await handleAskPost(
@@ -352,9 +352,11 @@ test("public API routes emit opaque capacity 429s without running selection/gene
         {
           database,
           authorize: authorizeReaderSession,
-          selectForAnswer: async () => {
-            selectCalled = true;
-            throw new Error("should not call selectForAnswer");
+          selectForAnswer: async (_client, params) => {
+            // Simulate an uncached embedding call invoking the lazy spend guard.
+            await params.beforeSpend?.();
+            providerCalled = true;
+            throw new Error("should not run provider call when capped");
           },
           answerProceedings: async () => {
             answerCalled = true;
@@ -364,7 +366,7 @@ test("public API routes emit opaque capacity 429s without running selection/gene
       ),
       "POST /api/ask",
     );
-    assert.equal(selectCalled, false);
+    assert.equal(providerCalled, false);
     assert.equal(answerCalled, false);
 
     await assertOpaqueCapacity429(

@@ -24,11 +24,20 @@ export type EmbedQuery = (text: string) => Promise<number[]>;
 export async function resolveQueryEmbedding(
   query: string,
   embed?: EmbedQuery,
+  options: {
+    beforeSpend?: () => Promise<void>;
+  } = {},
 ): Promise<{ config: EmbeddingConfig; embedding: number[] }> {
   const config = embeddingConfig();
-  const embedding = embed
-    ? await embed(embeddingInput(query, "query", config))
-    : await embedText(query, "query");
+  let embedding: number[];
+  if (embed) {
+    await options.beforeSpend?.();
+    embedding = await embed(embeddingInput(query, "query", config));
+  } else {
+    embedding = await embedText(query, "query", {
+      beforeSpend: options.beforeSpend,
+    });
+  }
   assertEmbedding(embedding);
   return { config, embedding };
 }

@@ -101,6 +101,7 @@ export function generateSimpleSummary(
   prisma: PrismaClient,
   { question, language, dossiers, proceedings, sections }: SimpleSummaryRequest,
   provider: ExplainerProvider = chatCompletionsProvider(),
+  options: { beforeSpend?: () => Promise<void> } = {},
 ): Promise<GeneratedSimpleSummary | null> {
   const compactProceedings = buildSimplePromptProceedings(proceedings);
   return runClaimSummary<GeneratedSimpleSummary>(prisma, {
@@ -117,6 +118,7 @@ export function generateSimpleSummary(
       simpleSnapshotFingerprint(dossiers, compactProceedings, boundedSections),
     validate: validateSimpleSummaryInternal,
     canCallProvider: Boolean(provider.summarizeSimple),
+    beforeSpend: options.beforeSpend,
     callProvider: (boundedSections) =>
       provider.summarizeSimple!({
         question: question.trim(),

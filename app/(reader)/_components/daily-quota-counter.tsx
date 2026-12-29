@@ -73,3 +73,10 @@ export function DailyQuotaCounter({
     </p>
   );
 }
+
+export function DailyQuotaSync({ quota }: { quota: PersonalDailyQuota }) {
+  useEffect(() => {
+    dispatchQuotaUpdate(quota);
+  }, [quota.remaining, quota.limit]);
+  return null;
+}

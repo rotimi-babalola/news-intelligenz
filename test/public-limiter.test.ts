@@ -560,3 +560,79 @@ test("readerRateLimitErrorJson emits distinct safe reasons without digits or pre
   }
   assert.equal(messages.size, reasons.length);
 });
+
+test("upfront admission enforces burst and concurrency without checking or mutating daily quota, and tryClaimDaily enforces personal cap", () => {
+  const limiter = createPublicClientLimiter();
+  const limits = {
+    burstLimitPerMinute: 2,
+    dailyLimit: 1,
+    maxConcurrent: 1,
+  };
+
+  // Exhaust personal daily quota.
+  const firstClaim = limiter.tryClaimDaily("u-cache", {
+    today: "2026-12-28",
+    limits,
+  });
+  assert.equal(firstClaim.allowed, true);
+  assert.equal(limiter.getDailyUsed("u-cache", "2026-12-28"), 1);
+  assert.deepEqual(
+    limiter.tryClaimDaily("u-cache", { today: "2026-12-28", limits }),
+    { allowed: false, scope: "public_daily", reason: "personal_daily" },
+  );
+
+  // Upfront admission still allows a cached request despite dailyLimit=0 left.
+  const a1 = limiter.tryAdmit("u-cache", {
+    nowMs: 1_000,
+    today: "2026-12-28",
+    consume: "upfront",
+    limits,
+  });
+  assert.equal(a1.allowed, true);
+  assert.equal(limiter.getDailyUsed("u-cache", "2026-12-28"), 1);
+
+  // Concurrency still applies to upfront admission.
+  assert.deepEqual(
+    limiter.tryAdmit("u-cache", {
+      nowMs: 1_001,
+      today: "2026-12-28",
+      consume: "upfront",
+      limits,
+    }),
+    {
+      allowed: false,
+      scope: "public_concurrency",
+      reason: "concurrency",
+      retryAfterSeconds: 5,
+    },
+  );
+  if (a1.allowed) a1.release();
+
+  // Burst limit still applies to upfront admission.
+  const a2 = limiter.tryAdmit("u-cache", {
+    nowMs: 1_002,
+    today: "2026-12-28",
+    consume: "upfront",
+    limits,
+  });
+  assert.equal(a2.allowed, true);
+  if (a2.allowed) a2.release();
+
+  const blockedBurst = limiter.tryAdmit("u-cache", {
+    nowMs: 1_003,
+    today: "2026-12-28",
+    consume: "upfront",
+    limits,
+  });
+  assert.equal(blockedBurst.allowed, false);
+  if (!blockedBurst.allowed) {
+    assert.equal(blockedBurst.reason, "burst");
+  }
+
+  // Refunding a daily claim restores the slot idempotently.
+  if (firstClaim.allowed) {
+    firstClaim.refundDaily();
+    firstClaim.refundDaily();
+  }
+  assert.equal(limiter.getDailyUsed("u-cache", "2026-12-28"), 0);
+});

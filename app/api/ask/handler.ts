@@ -82,14 +82,16 @@ export async function handleAskPost(
       request.headers,
       {
         consume: "question",
+        lazySpend: true,
         getDatabase: deps.database,
         authorize: deps.authorize,
       },
-      async (client) => {
+      async (client, spendGuard) => {
         const selection = await deps.selectForAnswer(client, {
           question,
           language,
           proceedingApiIds: parsed.data.proceedingApiIds,
+          beforeSpend: spendGuard?.claim,
         });
         if (selection.kind === "error")
           return failure(
@@ -104,6 +106,7 @@ export async function handleAskPost(
           dossiers: selection.dossiers,
           matched: selection.matched,
           summaryMode: parsed.data.mode ?? "detailed",
+          beforeSpend: spendGuard?.claim,
         });
         return Response.json({
           kind: "answer",

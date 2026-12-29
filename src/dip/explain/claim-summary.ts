@@ -210,6 +210,7 @@ export async function runClaimSummary<TSummary extends Prisma.InputJsonValue>(
     validate,
     canCallProvider,
     callProvider,
+    beforeSpend,
     extraLogFields,
   }: {
     kind: "answer" | "simple";
@@ -232,6 +233,7 @@ export async function runClaimSummary<TSummary extends Prisma.InputJsonValue>(
     callProvider: (
       boundedSections: readonly AnswerSummarySectionRecord[],
     ) => Promise<unknown>;
+    beforeSpend?: () => Promise<void>;
     extraLogFields?: (summary: TSummary) => Record<string, unknown>;
   },
 ): Promise<TSummary | null> {
@@ -261,6 +263,8 @@ export async function runClaimSummary<TSummary extends Prisma.InputJsonValue>(
     key,
     kind,
     language,
+    canGenerate: canCallProvider,
+    beforeSpend,
     parseCached: (raw) => {
       const parsed = validate(raw, allowedIds);
       return parsed && parsed.complete ? parsed.summary : null;

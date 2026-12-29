@@ -214,6 +214,7 @@ export async function generateProceedingsSummary(
   prisma: PrismaClient,
   { question, language, dossiers }: ProceedingsSummaryRequest,
   provider: ExplainerProvider = chatCompletionsProvider(),
+  options: { beforeSpend?: () => Promise<void> } = {},
 ): Promise<GeneratedProceedingsSummary | null> {
   if (!dossiers.length) return null;
   if (!question.trim() || question.length > MAX_BRIEF_QUESTION_LENGTH)
@@ -233,6 +234,8 @@ export async function generateProceedingsSummary(
     key,
     kind: "proceedings",
     language,
+    canGenerate: Boolean(provider.summarizeProceedings),
+    beforeSpend: options.beforeSpend,
     parseCached: (raw) => {
       const parsed = validateProceedingsSummaryResponse(raw, allowedIds);
       return parsed && parsed.items.length === allowedIds.length
