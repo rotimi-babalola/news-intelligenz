@@ -10,6 +10,7 @@
     "label": "Your question",
     "placeholder": "Type your question",
     "submit": "Ask",
+    "verifyingButton": "Verifying",
     "searchingButton": "Searching",
     "openingButton": "Opening",
     "examplesLabel": "Or start with one of these",
@@ -18,6 +19,7 @@
       "How should electricity grid charges be reorganised from 2029?",
       "How many people with a migration background joined employment support measures in 2024?"
     ],
+    "verifying": "Checking your browser…",
     "searching": "Searching proceedings…",
     "opening": "Opening your answer…",
     "retry": "Try again",
@@ -30,6 +32,10 @@
       "invalid_request": "Enter a question of up to 1,000 characters.",
       "forbidden": "Search is only available from this page.",
       "unauthorized": "Your invite session has ended. Enter your invite code to continue.",
+      "verification_required": "Please complete the quick browser check, then try again.",
+      "verification_failed": "We could not verify your browser. Please try again.",
+      "verification_expired": "Your browser check expired. Please try again.",
+      "verification_unavailable": "Browser verification is temporarily unavailable. Cited /source pages remain available.",
       "rate_limited": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later.",
       "service_paused": "Klarantwort is temporarily paused. Cited /source pages remain available.",
       "proceeding_missing": "The proceeding record for this timeline is missing.",
@@ -501,6 +507,24 @@
       "concurrency": "Another answer is still loading. Please wait a moment and try again.",
       "personal_daily": "You have used all of your questions for today. Your allowance resets tomorrow (UTC), and cited /source pages remain available.",
       "capacity": "Klarantwort has reached its capacity for now. Cited /source pages remain available — please try again later."
+    }
+  },
+  "verification": {
+    "eyebrow": "HUMAN VERIFICATION",
+    "heading": "Quick check before loading your answer",
+    "body": "A quick browser check keeps Klarantwort open without user accounts. Once complete, your question loads automatically.",
+    "checking": "Checking your browser…",
+    "verifying": "Verifying and opening your answer…",
+    "retry": "Try again",
+    "noJs": "Browser verification requires JavaScript to load this answer. Cited parliamentary records on /source pages remain readable without JavaScript.",
+    "errors": {
+      "verification_required": "Please complete the quick browser check to load your answer.",
+      "verification_failed": "We could not verify your browser. Please try again.",
+      "verification_expired": "Your browser check expired. Please try again.",
+      "verification_unavailable": "Browser verification is temporarily unavailable. Cited /source pages remain available.",
+      "rate_limited": "Too many verification attempts right now. Please wait a moment and try again.",
+      "service_paused": "Klarantwort is temporarily paused. Cited /source pages remain available.",
+      "network": "Verification could not be completed right now. Check your connection and try again."
     }
   }
 }

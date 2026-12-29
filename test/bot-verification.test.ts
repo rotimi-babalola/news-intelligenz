@@ -5,6 +5,7 @@ import {
   buildVerificationCookieHeader,
   createVerificationBurstThrottle,
   DEFAULT_TURNSTILE_SITEVERIFY_URL,
+  evaluatePageBotVerification,
   isTurnstileActive,
   READER_VERIFICATION_COOKIE,
   readBotVerificationConfig,
@@ -382,4 +383,101 @@ test("createVerificationBurstThrottle enforces rolling per-client burst window",
   assert.deepEqual(throttle.tryConsume("ip1", { nowMs: 61_001, limit: 2 }), {
     allowed: true,
   });
+});
+
+test("evaluatePageBotVerification returns not_required, unavailable, required, or verified with zero DB access", () => {
+  const nowMs = Date.parse("2026-12-29T12:00:00.000Z");
+  const config = activeConfig({ ttlSeconds: 600 });
+
+  for (const env of [
+    { READER_ACCESS_MODE: "auto" },
+    { READER_ACCESS_MODE: "invite" },
+    { READER_ACCESS_MODE: "disabled" },
+    { READER_ACCESS_MODE: "public", READER_BOT_VERIFICATION_BYPASS: "1" },
+  ]) {
+    assert.deepEqual(
+      evaluatePageBotVerification(
+        new Headers({ "x-forwarded-for": "203.0.113.10" }),
+        env,
+        nowMs,
+      ),
+      { status: "not_required" },
+    );
+  }
+
+  assert.deepEqual(
+    evaluatePageBotVerification(
+      new Headers({ "x-forwarded-for": "203.0.113.10" }),
+      { READER_ACCESS_MODE: "public" },
+      nowMs,
+    ),
+    { status: "unavailable" },
+  );
+
+  // Missing, malformed, expired, tampered, and wrong-IP/subnet cookies require verification.
+  const validIpv4 = signVerificationCookie("203.0.113.10", config, nowMs);
+  const validIpv6 = signVerificationCookie(
+    "2001:0db8:abcd:0012::/64",
+    config,
+    nowMs,
+  );
+  for (const [label, cookie, ip, checkTime] of [
+    ["missing", undefined, "203.0.113.10", nowMs],
+    ["malformed", "not-a-cookie", "203.0.113.10", nowMs],
+    ["expired", validIpv4, "203.0.113.10", nowMs + 600_000],
+    ["tampered", `${validIpv4.slice(0, -1)}A`, "203.0.113.10", nowMs],
+    ["wrong-ipv4", validIpv4, "203.0.113.11", nowMs],
+    ["wrong-ipv6-subnet", validIpv6, "2001:db8:abcd:13::1", nowMs],
+  ] as const) {
+    assert.deepEqual(
+      evaluatePageBotVerification(
+        new Headers({
+          "x-forwarded-for": ip,
+          ...(cookie
+            ? { cookie: `${READER_VERIFICATION_COOKIE}=${cookie}` }
+            : {}),
+        }),
+        ACTIVE_ENV,
+        checkTime,
+      ),
+      {
+        status: "required",
+        siteKey: config.siteKey,
+        action: TURNSTILE_EXPECTED_ACTION,
+      },
+      label,
+    );
+  }
+
+  // Valid cookie matching IPv4 or IPv6 /64 returns verified.
+  assert.deepEqual(
+    evaluatePageBotVerification(
+      new Headers({
+        "x-forwarded-for": "203.0.113.10",
+        cookie: `${READER_VERIFICATION_COOKIE}=${validIpv4}`,
+      }),
+      ACTIVE_ENV,
+      nowMs + 599_000,
+    ),
+    {
+      status: "verified",
+      siteKey: config.siteKey,
+      action: TURNSTILE_EXPECTED_ACTION,
+    },
+  );
+  assert.deepEqual(
+    evaluatePageBotVerification(
+      new Headers({
+        "x-forwarded-for": "2001:db8:abcd:12::beef",
+        cookie: `${READER_VERIFICATION_COOKIE}=${validIpv6}`,
+      }),
+      ACTIVE_ENV,
+      nowMs,
+    ),
+    {
+      status: "verified",
+      siteKey: config.siteKey,
+      action: TURNSTILE_EXPECTED_ACTION,
+    },
+  );
 });

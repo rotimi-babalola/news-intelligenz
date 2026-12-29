@@ -1,0 +1,110 @@
+.verifyCard {
+  max-width: 640px;
+  padding: 24px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 12px;
+  background: var(--ka-surface);
+  overflow-x: clip;
+}
+
+.verifyEyebrow {
+  color: var(--ka-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.verifyHeading {
+  margin-top: 10px;
+  font-family: var(--font-space-grotesk), var(--ka-font-display);
+  font-size: clamp(22px, 2.5vw, 28px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: break-word;
+}
+
+.verifyBody {
+  margin-top: 10px;
+  color: var(--ka-muted);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+.verifyInteractive {
+  margin-top: 20px;
+}
+
+.verifyWidget {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.verifyStatus {
+  margin-top: 12px;
+  color: var(--ka-muted);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.verifyStatusBox,
+.verifyError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.verifyStatusBox {
+  border: 1px solid var(--ka-hairline);
+  background: var(--ka-ask-card);
+  color: var(--ka-ink);
+}
+
+.verifyError {
+  border: 1px solid var(--ka-error);
+  background: var(--ka-surface);
+  color: var(--ka-error);
+}
+
+.verifyRetry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ka-primary);
+  color: var(--ka-on-dark);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.verifyRetry:focus-visible {
+  outline: 3px solid var(--ka-focus);
+  outline-offset: 2px;
+}
+
+.verifyNoJs {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ka-hairline);
+  border-radius: 8px;
+  background: var(--ka-ask-card);
+  color: var(--ka-ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

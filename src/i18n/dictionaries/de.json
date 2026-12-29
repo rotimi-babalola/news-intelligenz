@@ -10,6 +10,7 @@
     "label": "Ihre Frage",
     "placeholder": "Frage eingeben",
     "submit": "Fragen",
+    "verifyingButton": "Prüfung läuft",
     "searchingButton": "Suche läuft",
     "openingButton": "Wird geöffnet",
     "examplesLabel": "Oder beginnen Sie mit einer dieser Fragen",
@@ -18,6 +19,7 @@
       "Wie sollen die Stromnetzentgelte ab 2029 neu geordnet werden?",
       "Wie nahmen Menschen mit Migrationshintergrund 2024 an Arbeitsförderung teil?"
     ],
+    "verifying": "Browser wird geprüft…",
     "searching": "Vorgänge werden durchsucht…",
     "opening": "Antwort wird geöffnet…",
     "retry": "Erneut versuchen",
@@ -30,6 +32,10 @@
       "invalid_request": "Geben Sie eine Frage mit höchstens 1.000 Zeichen ein.",
       "forbidden": "Die Suche ist nur auf dieser Seite verfügbar.",
       "unauthorized": "Ihre Einladungssitzung ist abgelaufen. Geben Sie Ihren Einladungscode erneut ein.",
+      "verification_required": "Bitte schließen Sie die kurze Browser-Prüfung ab und versuchen Sie es erneut.",
+      "verification_failed": "Ihr Browser konnte nicht bestätigt werden. Bitte versuchen Sie es erneut.",
+      "verification_expired": "Ihre Browser-Prüfung ist abgelaufen. Bitte versuchen Sie es erneut.",
+      "verification_unavailable": "Die Browser-Prüfung ist vorübergehend nicht verfügbar. Verlinkte /source-Seiten bleiben verfügbar.",
       "rate_limited": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut.",
       "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
       "proceeding_missing": "Der Vorgang zu dieser Chronologie fehlt.",
@@ -501,6 +507,24 @@
       "concurrency": "Eine andere Antwort wird noch geladen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "personal_daily": "Sie haben alle Ihre Fragen für heute aufgebraucht. Ihr Tageskontingent wird morgen (UTC) zurückgesetzt, und verlinkte /source-Seiten bleiben verfügbar.",
       "capacity": "Klarantwort hat derzeit seine Kapazitätsgrenze erreicht. Verlinkte /source-Seiten bleiben verfügbar — bitte versuchen Sie es später erneut."
+    }
+  },
+  "verification": {
+    "eyebrow": "SICHERHEITSPRÜFUNG",
+    "heading": "Kurze Prüfung vor dem Laden Ihrer Antwort",
+    "body": "Eine kurze Browser-Prüfung hält Klarantwort ohne Benutzerkonten offen. Danach wird Ihre Frage automatisch geladen.",
+    "checking": "Browser wird geprüft…",
+    "verifying": "Prüfung läuft — Ihre Antwort wird geöffnet…",
+    "retry": "Erneut versuchen",
+    "noJs": "Für die Browser-Prüfung zum Laden dieser Antwort wird JavaScript benötigt. Verlinkte Parlamentsquellen unter /source bleiben auch ohne JavaScript lesbar.",
+    "errors": {
+      "verification_required": "Bitte schließen Sie die kurze Browser-Prüfung ab, um Ihre Antwort zu laden.",
+      "verification_failed": "Ihr Browser konnte nicht bestätigt werden. Bitte versuchen Sie es erneut.",
+      "verification_expired": "Ihre Browser-Prüfung ist abgelaufen. Bitte versuchen Sie es erneut.",
+      "verification_unavailable": "Die Browser-Prüfung ist vorübergehend nicht verfügbar. Verlinkte /source-Seiten bleiben verfügbar.",
+      "rate_limited": "Gerade zu viele Prüfungsversuche. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
+      "service_paused": "Klarantwort ist vorübergehend pausiert. Verlinkte /source-Seiten bleiben verfügbar.",
+      "network": "Die Prüfung konnte gerade nicht abgeschlossen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
     }
   }
 }

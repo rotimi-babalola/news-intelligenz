@@ -20,6 +20,7 @@ import {
   type ReaderRateLimitReason,
 } from "../../../src/reader/access-policy";
 import { selectForAnswer } from "../../../src/reader/ask";
+import { evaluatePageBotVerification } from "../../../src/reader/bot-verification";
 import { inferLanguage } from "../../../src/reader/language";
 import { mayGenerateAnswer } from "../../../src/reader/request-gate";
 import {
@@ -43,6 +44,7 @@ import styles from "./ask.module.css";
 import { FollowUp } from "./follow-up";
 import { QuestionBlock, QuestionContextLoading } from "./question-block";
 import { RateLimitNotice } from "./rate-limit-notice";
+import { AskVerificationInterstitial } from "./verification-interstitial";
 
 export const metadata: Metadata = {
   title: "Klarantwort",
@@ -154,6 +156,56 @@ export default async function AskPage({
     Boolean(question) &&
     question.length <= MAX_BRIEF_QUESTION_LENGTH &&
     mayGenerateAnswer(requestHeaders);
+
+  if (willSpend) {
+    const bot = evaluatePageBotVerification(requestHeaders);
+    if (bot.status === "unavailable") {
+      return (
+        <AskView
+          language={language}
+          messages={messages}
+          languageHrefs={languageHrefs}
+        >
+          <QuestionBlock
+            question={question}
+            questionLanguage={questionLanguage}
+            language={language}
+            messages={messages}
+            copyHref={copyHref}
+          />
+          <p
+            id="ask-notice"
+            tabIndex={-1}
+            role="status"
+            className={styles.notice}
+          >
+            {catalog[language].verification.errors.verification_unavailable}
+          </p>
+          <AskFocus targetId="ask-notice" />
+        </AskView>
+      );
+    }
+    if (bot.status === "required") {
+      return (
+        <AskView
+          language={language}
+          messages={messages}
+          languageHrefs={languageHrefs}
+        >
+          <AskVerificationInterstitial
+            question={question}
+            questionLanguage={questionLanguage}
+            language={language}
+            askMessages={messages}
+            verificationMessages={catalog[language].verification}
+            copyHref={copyHref}
+            siteKey={bot.siteKey}
+            action={bot.action}
+          />
+        </AskView>
+      );
+    }
+  }
 
   const accessRedirectHref = buildAccessRedirectPath(
     "/ask",

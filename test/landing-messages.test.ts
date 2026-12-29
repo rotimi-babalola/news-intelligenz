@@ -6,6 +6,7 @@ import {
   ERROR_CODES,
   FOLLOW_UP_ERROR_CODES,
   isLocale,
+  VERIFICATION_ERROR_CODES,
 } from "../src/i18n/types.js";
 import {
   format,
@@ -69,6 +70,7 @@ test("every error code has copy in both catalogs", () => {
     const catalog = read(language) as unknown as {
       landing: { errors: Record<string, string> };
       ask: { followUp: { errors: Record<string, string> } };
+      verification: { errors: Record<string, string> };
     };
     assert.deepEqual(
       Object.keys(catalog.landing.errors).sort(),
@@ -85,6 +87,14 @@ test("every error code has copy in both catalogs", () => {
     );
     for (const [code, copy] of Object.entries(catalog.ask.followUp.errors)) {
       assert.ok(copy.length > 0, `${language}.ask.followUp.${code}`);
+    }
+    assert.deepEqual(
+      Object.keys(catalog.verification.errors).sort(),
+      [...VERIFICATION_ERROR_CODES].sort(),
+      language,
+    );
+    for (const [code, copy] of Object.entries(catalog.verification.errors)) {
+      assert.ok(copy.length > 0, `${language}.verification.errors.${code}`);
     }
   }
 });
@@ -139,11 +149,17 @@ test("rate-limit and pause copy avoids preview-only wording, global disclosure, 
   const paths = [
     "landing.errors.rate_limited",
     "landing.errors.service_paused",
+    "landing.errors.verification_required",
+    "landing.errors.verification_failed",
+    "landing.errors.verification_expired",
+    "landing.errors.verification_unavailable",
     "ask.rateLimited",
     "ask.servicePaused",
     "ask.followUp.errors.rate_limited",
     "ask.followUp.errors.service_paused",
     "access.errors.service_paused",
+    "verification.noJs",
+    ...VERIFICATION_ERROR_CODES.map((code) => `verification.errors.${code}`),
     ...READER_RATE_LIMIT_REASONS.map((reason) => `quota.rateLimits.${reason}`),
   ];
   for (const language of ["en", "de"] as const) {

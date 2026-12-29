@@ -5,6 +5,7 @@ import {
   checkReaderPageAccess,
   getPersonalDailyQuota,
 } from "../../src/reader/access";
+import { evaluatePageBotVerification } from "../../src/reader/bot-verification";
 import { Landing } from "./_components/landing";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export default async function Home() {
     if (access.status === "service_paused") {
       return <Landing paused />;
     }
+    const verification = evaluatePageBotVerification(requestHeaders);
     const quota = await getPersonalDailyQuota(requestHeaders, {
       prisma: sharedPrisma,
     });
@@ -34,6 +36,7 @@ export default async function Home() {
       <Landing
         showSignOut={access.status === "allowed" && access.inviteId !== null}
         initialQuota={quota}
+        verification={verification}
       />
     );
   } finally {

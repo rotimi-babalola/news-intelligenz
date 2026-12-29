@@ -4,6 +4,9 @@ import { createServer } from "node:net";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { saveDipEmbedding } from "../src/dip/db/search";
+import { EMBEDDING_DIMENSIONS } from "../src/dip/constants";
+import { embeddingConfig } from "../src/dip/search/embedding";
 import { issueReaderInvite, revokeReaderInvite } from "../src/reader/invites";
 import { provisionSchema } from "../test/provision-schema";
 
@@ -102,6 +105,10 @@ export type InviteE2eServer = {
     dailyLimit?: number,
   ) => Promise<{ id: string; token: string }>;
   revokeInvite: (id: string) => Promise<void>;
+  getGlobalUsageCount: () => Promise<number>;
+  seedMatchingEmbedding: (
+    embeddingEnv: Record<string, string>,
+  ) => Promise<void>;
   stop: () => Promise<void>;
 };
 
@@ -173,6 +180,44 @@ export async function startInviteServer(
     },
     async revokeInvite(id: string) {
       await revokeReaderInvite(prisma, id);
+    },
+    async getGlobalUsageCount() {
+      const aggregate = await prisma.readerUsageDay.aggregate({
+        _sum: { questionsCount: true },
+      });
+      return aggregate._sum.questionsCount ?? 0;
+    },
+    async seedMatchingEmbedding(embeddingEnv: Record<string, string>) {
+      // qualifiedTable() reads the schema query param from process.env.DATABASE_URL.
+      const overrides: Record<string, string> = {
+        DATABASE_URL: schemaUrl.toString(),
+        ...embeddingEnv,
+      };
+      const savedEnv = new Map<string, string | undefined>();
+      for (const [key, value] of Object.entries(overrides)) {
+        savedEnv.set(key, process.env[key]);
+        process.env[key] = value;
+      }
+      try {
+        const config = embeddingConfig();
+        const vector = Array.from({ length: EMBEDDING_DIMENSIONS }, (_, i) =>
+          i === 0 ? 1 : 0,
+        );
+        await saveDipEmbedding(prisma, {
+          sourceEntity: "vorgang",
+          apiId: "339848",
+          versionNo: 1,
+          model: config.indexId,
+          documentInstruction: config.documentInstruction,
+          queryInstruction: config.queryInstruction,
+          embedding: vector,
+        });
+      } finally {
+        for (const [key, previous] of savedEnv) {
+          if (previous === undefined) delete process.env[key];
+          else process.env[key] = previous;
+        }
+      }
     },
     async stop() {
       child.kill("SIGTERM");
