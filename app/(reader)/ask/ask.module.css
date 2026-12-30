@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  background: var(--ka-ask-bg);
+  background: var(--ka-canvas);
   color: var(--ka-ink);
   font-family: var(--font-inter), var(--ka-font-body);
   font-size: 16px;
@@ -70,7 +70,7 @@
   top: 0;
   z-index: 30;
   border-bottom: 1px solid var(--ka-hairline);
-  background: var(--ka-ask-bg);
+  background: var(--ka-canvas);
 }
 
 .nav {
