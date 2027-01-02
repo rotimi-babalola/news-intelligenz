@@ -421,3 +421,5 @@ tracks removal of legacy news code and the later backed-up data and schema clean
 This repository is public so the work can be read and evaluated. It is **not open source**: all rights are reserved, and no permission is granted to reuse, redistribute or deploy the code without written permission.
 
 Collected DIP material remains subject to the [official DIP terms](https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf), including source attribution, document reproduction rules, and possible third-party rights.
+
+kkfkfk
