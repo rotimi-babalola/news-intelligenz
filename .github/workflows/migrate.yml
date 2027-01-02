@@ -16,6 +16,7 @@ jobs:
   migrate:
     name: Deploy production database migrations
     runs-on: ubuntu-latest
+    environment: production
     env:
       DATABASE_URL_UNPOOLED: ${{ secrets.PRODUCTION_DATABASE_URL_UNPOOLED }}
     steps:

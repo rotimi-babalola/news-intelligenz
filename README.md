@@ -46,8 +46,9 @@ Migrations use `DATABASE_URL_UNPOOLED`; application queries use the pooled
 
 The [production migration workflow](.github/workflows/migrate.yml) runs
 committed migrations on the existing Neon production branch on pushes to `main`
-(including merged pull requests), and on a manual workflow run. Add a repository
-Actions secret named `PRODUCTION_DATABASE_URL_UNPOOLED` containing that branch's
+(including merged pull requests), and on a manual workflow run. Add a
+`PRODUCTION_DATABASE_URL_UNPOOLED` secret to the protected `production`
+GitHub Actions environment containing that branch's
 **direct** connection string (without `-pooler` in the hostname). The migration
 job fails clearly if the secret is missing. It runs `pnpm db:migrate`, so
 repeated runs only apply pending migrations. A manual run from `main` can retry
